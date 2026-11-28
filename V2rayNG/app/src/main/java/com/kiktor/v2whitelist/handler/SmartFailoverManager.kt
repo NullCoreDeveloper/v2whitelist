@@ -3,7 +3,9 @@ package com.kiktor.v2whitelist.handler
 import android.app.Service
 import android.content.Context
 import android.net.ConnectivityManager
+import android.net.Network
 import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.util.Log
 import com.kiktor.v2whitelist.AppConfig
 import com.kiktor.v2whitelist.util.MessageUtil
@@ -13,6 +15,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -45,16 +49,122 @@ object SmartFailoverManager {
     @Volatile
     private var isMonitoring = false
 
+    private val _isPhysicalNetworkOffline = MutableStateFlow(false)
+    val isPhysicalNetworkOffline: StateFlow<Boolean> = _isPhysicalNetworkOffline
+
+    private var appContext: Context? = null
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    private var networkCheckJob: Job? = null
+    private var offlineRecoveryJob: Job? = null
+
+    @Volatile
+    private var lastRefreshTimeMs = 0L
+
+    private fun updatePhysicalOfflineState(offline: Boolean) {
+        if (_isPhysicalNetworkOffline.value != offline) {
+            _isPhysicalNetworkOffline.value = offline
+            NotificationManager.setNetworkOfflineState(offline)
+        }
+        if (offline) {
+            startOfflineRecoveryPoller()
+        } else {
+            offlineRecoveryJob?.cancel()
+            offlineRecoveryJob = null
+        }
+    }
+
+    private fun startOfflineRecoveryPoller() {
+        if (offlineRecoveryJob?.isActive == true) return
+        val ctx = appContext ?: return
+        offlineRecoveryJob = scope.launch {
+            while (isActive && _isPhysicalNetworkOffline.value && V2RayServiceManager.isRunning()) {
+                delay(6_000L)
+                if (!isActive || !_isPhysicalNetworkOffline.value || !V2RayServiceManager.isRunning()) break
+                val state = arbitratePhysicalNetwork(ctx)
+                if (state != PhysicalNetworkState.NO_INTERNET) {
+                    GeekModeLogger.log("Failover", "Offline recovery poller: physical network restored ($state)")
+                    updatePhysicalOfflineState(false)
+                    break
+                }
+            }
+        }
+    }
+
+    private fun schedulePhysicalNetworkCheck(context: Context, delayMs: Long = 600L) {
+        networkCheckJob?.cancel()
+        networkCheckJob = scope.launch {
+            delay(delayMs)
+            if (!isActive || !V2RayServiceManager.isRunning()) return@launch
+            val state = arbitratePhysicalNetwork(context)
+            updatePhysicalOfflineState(state == PhysicalNetworkState.NO_INTERNET)
+        }
+    }
+
+    private fun startPhysicalNetworkObserver(context: Context) {
+        stopPhysicalNetworkObserver()
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
+        val request = NetworkRequest.Builder()
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            .build()
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                val caps = cm.getNetworkCapabilities(network)
+                if (caps?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true) return
+                schedulePhysicalNetworkCheck(context, 600L)
+            }
+
+            override fun onLost(network: Network) {
+                schedulePhysicalNetworkCheck(context, 600L)
+            }
+        }
+        runCatching {
+            cm.registerNetworkCallback(request, callback)
+            networkCallback = callback
+        }.onFailure { e ->
+            Log.w(AppConfig.TAG, "Failed to register physical network callback: ${e.message}")
+        }
+    }
+
+    private fun stopPhysicalNetworkObserver() {
+        networkCheckJob?.cancel()
+        networkCheckJob = null
+        offlineRecoveryJob?.cancel()
+        offlineRecoveryJob = null
+        val cb = networkCallback ?: return
+        networkCallback = null
+        val ctx = appContext ?: return
+        val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
+        runCatching { cm.unregisterNetworkCallback(cb) }
+    }
+
+    suspend fun refreshPhysicalNetworkState(context: Context, force: Boolean = false) {
+        if (!V2RayServiceManager.isRunning() ||
+            !MmkvManager.decodeSettingsBool(AppConfig.PREF_NETWORK_CHECK_ENABLED, true)
+        ) {
+            updatePhysicalOfflineState(false)
+            return
+        }
+        val now = System.currentTimeMillis()
+        if (!force && now - lastRefreshTimeMs < 2_000L) return
+        lastRefreshTimeMs = now
+        val state = arbitratePhysicalNetwork(context)
+        updatePhysicalOfflineState(state == PhysicalNetworkState.NO_INTERNET)
+    }
+
     /**
      * Запускает фоновый мониторинг доступности сервера.
      */
     fun startFailoverMonitor(service: Service) {
+        stopFailoverMonitor()
+        appContext = service.applicationContext
+        updatePhysicalOfflineState(false)
+        startPhysicalNetworkObserver(service.applicationContext)
+
         if (!MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_FAILOVER, true)) {
             Log.d(AppConfig.TAG, "Failover: disabled in preferences")
             return
         }
 
-        stopFailoverMonitor()
         isMonitoring = true
         isProbing.set(false)
 
@@ -92,6 +202,8 @@ object SmartFailoverManager {
         monitorJob = null
         stallDetector?.reset()
         isProbing.set(false)
+        stopPhysicalNetworkObserver()
+        updatePhysicalOfflineState(false)
         Log.d(AppConfig.TAG, "Failover monitor stopped")
     }
 
@@ -133,10 +245,12 @@ object SmartFailoverManager {
                         handleServerFailure(service, reason)
                     } else {
                         stallDetector?.reset()
+                        updatePhysicalOfflineState(false)
                         GeekModeLogger.log("Failover", "Express probe retry passed ($retryDelay ms). Tunnel is alive, false alarm.")
                     }
                 } else {
                     stallDetector?.reset()
+                    updatePhysicalOfflineState(false)
                     GeekModeLogger.log("Failover", "Express probe passed ($delayMs ms). Tunnel is alive, false alarm.")
                 }
             } finally {
@@ -160,8 +274,11 @@ object SmartFailoverManager {
                     GeekModeLogger.log("Failover", "Heartbeat retry failed ($retryDelay ms). Initiating failover...")
                     handleServerFailure(service, "Heartbeat check failed twice")
                 } else {
+                    updatePhysicalOfflineState(false)
                     GeekModeLogger.log("Failover", "Heartbeat retry succeeded ($retryDelay ms)")
                 }
+            } else {
+                updatePhysicalOfflineState(false)
             }
         } finally {
             isProbing.set(false)
@@ -198,9 +315,11 @@ object SmartFailoverManager {
         GeekModeLogger.log("Failover", "Physical network arbitration result: $physicalState (Trigger: $reason)")
 
         if (!com.kiktor.v2whitelist.core.domain.failover.FailoverServerSelector.shouldProceedWithFailover(physicalState)) {
+            updatePhysicalOfflineState(true)
             GeekModeLogger.log("Failover", "Physical network is down. Aborting failover, staying on current node.")
             return
         }
+        updatePhysicalOfflineState(false)
 
         val personalCfg = PersonalServersManager.getConfig()
         var alreadyRechecked = false

@@ -40,6 +40,12 @@ object NotificationManager {
     private var speedNotificationJob: Job? = null
     private var mNotificationManager: NotificationManager? = null
 
+    @Volatile
+    private var currentServerRemarks: String = ""
+
+    @Volatile
+    private var isNetworkOffline: Boolean = false
+
     /** Live speed in bytes/sec: Pair(rx, tx). Collected by GeekModeViewModel. */
     val speedFlow = kotlinx.coroutines.flow.MutableSharedFlow<Pair<Double, Double>>(replay = 1, extraBufferCapacity = 8)
 
@@ -108,7 +114,7 @@ object NotificationManager {
                 speedFlow.tryEmit(Pair(rxSpeed, txSpeed))
 
                 tickCount++
-                if (showSpeedNotification && (tickCount % 3 == 0 || !smartFailoverActive)) {
+                if (showSpeedNotification && !isNetworkOffline && (tickCount % 3 == 0 || !smartFailoverActive)) {
                     if (!zeroSpeed || !lastZeroSpeed) {
                         if (proxyTotal == 0L) {
                             appendSpeedString(text, outboundTags?.firstOrNull(), 0.0, 0.0)
@@ -163,6 +169,8 @@ object NotificationManager {
             }
 
         val remarks = currentConfig?.remarks ?: service.getString(R.string.notification_content_connecting)
+        currentServerRemarks = remarks
+        isNetworkOffline = SmartFailoverManager.isPhysicalNetworkOffline.value
 
         mBuilder = NotificationCompat.Builder(service, channelId)
             .setSmallIcon(R.drawable.ic_stat_name)
@@ -187,6 +195,10 @@ object NotificationManager {
                 service.getString(R.string.notification_action_restart_v2ray),
                 restartV2RayPendingIntent
             )
+
+        if (isNetworkOffline) {
+            mBuilder?.let { applyOfflineStyleToBuilder(service, it) }
+        }
 
         service.startForeground(NOTIFICATION_ID, mBuilder?.build())
     }
@@ -263,6 +275,39 @@ object NotificationManager {
         speedNotificationJob?.cancel()
         speedNotificationJob = null
         mNotificationManager = null
+        isNetworkOffline = false
+        currentServerRemarks = ""
+    }
+
+    private fun applyOfflineStyleToBuilder(service: Service, builder: NotificationCompat.Builder) {
+        val detail = if (currentServerRemarks.isNotBlank()) {
+            service.getString(R.string.notification_no_internet_content_with_server, currentServerRemarks)
+        } else {
+            service.getString(R.string.notification_no_internet_content)
+        }
+        builder.setSmallIcon(R.drawable.ic_stat_name)
+        builder.setContentTitle(service.getString(R.string.notification_no_internet_title))
+        builder.setContentText(detail)
+        builder.setStyle(NotificationCompat.BigTextStyle().bigText(detail))
+    }
+
+    /**
+     * Обновляет постоянное уведомление VPN при потере или восстановлении физического интернета.
+     */
+    fun setNetworkOfflineState(offline: Boolean) {
+        isNetworkOffline = offline
+        val service = getService() ?: return
+        val builder = mBuilder ?: return
+        if (!V2RayServiceManager.isRunning()) return
+
+        if (offline) {
+            applyOfflineStyleToBuilder(service, builder)
+        } else {
+            builder.setContentTitle(currentServerRemarks.ifBlank { service.getString(R.string.app_display_name) })
+            builder.setContentText(null)
+            builder.setStyle(null)
+        }
+        getNotificationManager(service)?.notify(NOTIFICATION_ID, builder.build())
     }
 
     /**
