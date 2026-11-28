@@ -470,7 +470,7 @@ class DesktopFullScanManager(
     fun pingVipNative(): Boolean {
         val vips = serverRepo.getVipServerGuids().toList()
         if (vips.isEmpty()) {
-            GeekModeLogger.log("FullScan", "Список VIP пуст — нечего пинговать.")
+            GeekModeLogger.log("FullScan", "Список топ-серверов пуст — нечего пинговать.")
             return false
         }
         return startScanInternal(
@@ -488,7 +488,7 @@ class DesktopFullScanManager(
             .map { it.first }
             .shuffled()
         if (filtered.isEmpty()) {
-            GeekModeLogger.log("FullScan", "Нет подходящих серверов для пополнения VIP.")
+            GeekModeLogger.log("FullScan", "Нет подходящих серверов для пополнения топ-серверов.")
             return false
         }
         val vipLimit = vipCacheLimitProvider().coerceAtLeast(1)

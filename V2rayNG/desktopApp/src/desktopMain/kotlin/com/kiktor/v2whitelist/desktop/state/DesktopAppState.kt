@@ -2672,7 +2672,7 @@ class DesktopAppState(
 
     fun removeVipServer(guid: String) {
         serverRepo.removeVipServer(guid)
-        GeekModeLogger.log("GeekMode", "Сервер удален из VIP списка")
+        GeekModeLogger.log("GeekMode", "Сервер удален из списка топ-серверов")
     }
 
     fun setGlobalSni(sni: String) {

@@ -31,7 +31,7 @@
                 android:layout_height="wrap_content"
                 android:textAppearance="@style/TextAppearance.Material3.BodyMedium"
                 android:textStyle="bold"
-                tools:text="Всего: 420 • Рабочих: 64 • VIP: 4 • Дубликатов удалено: 18" />
+                tools:text="Всего: 420 • Рабочих: 64 • Топ: 4 • Дубликатов удалено: 18" />
 
             <TextView
                 android:id="@+id/tv_scan_meta"

@@ -472,9 +472,9 @@
     <string name="location_filter_empty">موقعیتی در دسترس نیست. اشتراک را به‌روزرسانی کنید.</string>
     <string name="location_filter_server_count">سرورها: %d</string>
     <string name="geek_mode_btn_ping_test">تست پینگ</string>
-    <string name="geek_mode_btn_find_vip">یافتن VIP</string>
-    <string name="geek_mode_btn_ping_vip">پینگ VIP</string>
-    <string name="geek_mode_vip_cache">حافظه پنهان VIP:</string>
+    <string name="geek_mode_btn_find_vip">یافتن برتر</string>
+    <string name="geek_mode_btn_ping_vip">پینگ برتر</string>
+    <string name="geek_mode_vip_cache">حافظه پنهان سرورهای برتر:</string>
     <string name="geek_mode_logs_title">لاگ‌ها (زنده):</string>
     <string name="geek_mode_no_server">هیچ سروری انتخاب نشده است</string>
     <string name="geek_mode_unknown_config">پیکربندی نامشخص</string>
@@ -622,7 +622,7 @@
     <string name="summary_pref_check_update_pre_release">امکان دانلود نسخه‌های آزمایشی و تست</string>
     <string name="title_pref_custom_user_agent">User-Agent سفارشی</string>
     <string name="summary_pref_custom_user_agent">تنظیم User-Agent برای دانلود اشتراک‌ها</string>
-    <string name="title_pref_vip_cache_limit">محدودیت حافظه موقت سرورهای VIP</string>
+    <string name="title_pref_vip_cache_limit">محدودیت حافظه موقت سرورهای برتر</string>
     <string name="summary_pref_vip_cache_limit">حداکثر تعداد سرورهای برتر برای اتصال فوق سریع</string>
     <string name="title_auto_failover_settings">تغییر خودکار سرور (Failover)</string>
     <string name="title_pref_auto_failover">تغییر خودکار در صورت قطعی</string>

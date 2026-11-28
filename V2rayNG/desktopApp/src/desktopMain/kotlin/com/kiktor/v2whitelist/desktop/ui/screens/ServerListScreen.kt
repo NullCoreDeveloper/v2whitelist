@@ -146,9 +146,9 @@ fun ServerListScreen(
                     )
                     Text(
                         text = if (appLanguage.equals("EN", ignoreCase = true)) {
-                            "Total: ${stats.totalServers} • Alive: ${stats.aliveCount} • VIP: ${stats.vipCount} • Dupes removed: ${stats.removedDuplicatesCount}"
+                            "Total: ${stats.totalServers} • Alive: ${stats.aliveCount} • Top: ${stats.vipCount} • Dupes removed: ${stats.removedDuplicatesCount}"
                         } else {
-                            "Всего: ${stats.totalServers} • Рабочих: ${stats.aliveCount} • VIP: ${stats.vipCount} • Дубликатов удалено: ${stats.removedDuplicatesCount}"
+                            "Всего: ${stats.totalServers} • Рабочих: ${stats.aliveCount} • Топ: ${stats.vipCount} • Дубликатов удалено: ${stats.removedDuplicatesCount}"
                         },
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,

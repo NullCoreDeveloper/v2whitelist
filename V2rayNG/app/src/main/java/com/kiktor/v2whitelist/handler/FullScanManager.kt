@@ -407,7 +407,7 @@ object FullScanManager {
 
                 GeekModeLogger.log(
                     "FullScan",
-                    "Starting VIP_FIND via v2w-core scanner: candidates=${prioritized.size} (alive=${knownAlive.size}, unknown=${unknown.size}, dead=${knownDead.size}), target=$needed, fullVerify=$fullVerifyMode"
+                    "Starting TOP_FIND via v2w-core scanner: candidates=${prioritized.size} (alive=${knownAlive.size}, unknown=${unknown.size}, dead=${knownDead.size}), target=$needed, fullVerify=$fullVerifyMode"
                 )
 
                 val channel = Channel<V2WScannerEngine.V2WScanCandidate>(Channel.UNLIMITED)
@@ -429,7 +429,7 @@ object FullScanManager {
                             servers = prioritized
                         )
                         if (candidate != null && seenGuids.add(candidate.guid)) {
-                            GeekModeLogger.log("FullScan", "VIP candidate responded: ${candidate.profile.remarks} (${delay}ms, v2wChecked=${candidate.checkedByV2W})")
+                            GeekModeLogger.log("FullScan", "Top candidate responded: ${candidate.profile.remarks} (${delay}ms, v2wChecked=${candidate.checkedByV2W})")
                             channel.trySend(candidate)
                         }
                     }
@@ -465,7 +465,7 @@ object FullScanManager {
                             }
                         } catch (e: Exception) {
                             if (e is kotlinx.coroutines.CancellationException) throw e
-                            GeekModeLogger.log("FullScan", "VIP_FIND scanner error: ${e.message}")
+                            GeekModeLogger.log("FullScan", "TOP_FIND scanner error: ${e.message}")
                         } finally {
                             channel.close()
                         }
@@ -499,7 +499,7 @@ object FullScanManager {
                             }
                             ServerListStore.refreshVipFromMmkv()
                             vipAdded++
-                            GeekModeLogger.log("FullScan", "VIP_FIND added ${candidate.profile.remarks} ($vipAdded/$needed, delay=${finalDelay}ms)")
+                            GeekModeLogger.log("FullScan", "TOP_FIND added ${candidate.profile.remarks} ($vipAdded/$needed, delay=${finalDelay}ms)")
                             _state.update {
                                 it.copy(
                                     completedCount = vipAdded,
@@ -525,7 +525,7 @@ object FullScanManager {
                 }
             } catch (e: Exception) {
                 if (e !is kotlinx.coroutines.CancellationException) {
-                    GeekModeLogger.log("FullScan", "VIP_FIND error: ${e.message}")
+                    GeekModeLogger.log("FullScan", "TOP_FIND error: ${e.message}")
                 }
             } finally {
                 try {
@@ -534,7 +534,7 @@ object FullScanManager {
                 ServerListStore.refreshVipFromMmkv()
                 ServerListStore.bumpRevision()
                 if (sessionSeq.get() == sessionId) {
-                    GeekModeLogger.log("FullScan", "VIP_FIND complete: added=$vipAdded, rejected=$vipFailed")
+                    GeekModeLogger.log("FullScan", "TOP_FIND complete: added=$vipAdded, rejected=$vipFailed")
                     _state.update {
                         it.copy(
                             isScanning = false,

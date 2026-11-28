@@ -465,9 +465,9 @@
     <string name="location_filter_server_count">节点数: %d</string>
     <string name="location_filter_unknown">未知地区</string>
     <string name="geek_mode_btn_ping_test">Ping 测试</string>
-    <string name="geek_mode_btn_find_vip">查找 VIP</string>
-    <string name="geek_mode_btn_ping_vip">Ping VIP</string>
-    <string name="geek_mode_vip_cache">VIP 缓存:</string>
+    <string name="geek_mode_btn_find_vip">查找优选</string>
+    <string name="geek_mode_btn_ping_vip">测速优选</string>
+    <string name="geek_mode_vip_cache">优选缓存:</string>
     <string name="geek_mode_logs_title">实时日志:</string>
     <string name="geek_mode_no_server">未选择节点</string>
     <string name="geek_mode_unknown_config">未知配置</string>
@@ -588,7 +588,7 @@
     <string name="status_updating_subscription">正在更新节点列表…</string>
     <string name="status_starting_smart_connect">正在为您寻找最佳节点…</string>
     <string name="status_testing_servers">正在测试节点延迟与速率…</string>
-    <string name="status_checking_vip_servers">正在通过 VIP 节点快速连接…</string>
+    <string name="status_checking_vip_servers">正在通过优选节点快速连接…</string>
     <string name="status_found_best">已找到优质节点！正在连接…</string>
     <string name="status_connecting_to">正在连接至 %s…</string>
     <string name="status_using_cached_server">快速连接至 %s…</string>
@@ -615,7 +615,7 @@
     <string name="summary_pref_check_update_pre_release">允许检查并下载测试预览版</string>
     <string name="title_pref_custom_user_agent">自定义 User-Agent</string>
     <string name="summary_pref_custom_user_agent">下载订阅时使用的客户端标识</string>
-    <string name="title_pref_vip_cache_limit">VIP 节点缓存数量</string>
+    <string name="title_pref_vip_cache_limit">优选节点缓存数量</string>
     <string name="summary_pref_vip_cache_limit">保留用于极速连接的最佳节点数量上限</string>
     <string name="title_auto_failover_settings">自动故障转移 (Failover)</string>
     <string name="title_pref_auto_failover">断线自动切换</string>

@@ -33,7 +33,7 @@
 
     <string name="status_starting_smart_connect">Looking for the best server…</string>
     <string name="status_testing_servers">Testing server speeds…</string>
-    <string name="status_checking_vip_servers">Fast checking top VIP servers…</string>
+    <string name="status_checking_vip_servers">Fast checking top servers…</string>
     <string name="status_found_best">Found a great server! Connecting…</string>
     <string name="status_connecting_to">Connecting to %s…</string>
     <string name="status_using_cached_server">Fast connecting to %s…</string>
@@ -307,8 +307,8 @@
     <string name="summary_pref_use_hev_tunnel">When enabled, TUN will use hev-socks5-tunnel; otherwise, it will use xray-core.</string>
     <string name="title_pref_hev_tunnel_loglevel">Hev Tun Log Level</string>
     <string name="title_pref_hev_tunnel_rw_timeout">Hev Tun read/write timeout (seconds) (tcp,udp default 300,60)</string>
-    <string name="title_pref_vip_cache_limit">VIP Cache Limit</string>
-    <string name="summary_pref_vip_cache_limit">Maximum number of servers to keep in the VIP fast-connect cache</string>
+    <string name="title_pref_vip_cache_limit">Top Servers Limit</string>
+    <string name="summary_pref_vip_cache_limit">Maximum number of servers to keep in the Top fast-connect cache</string>
     <string name="title_auto_failover_settings">Auto Failover Settings</string>
     <string name="title_pref_auto_failover">Auto Failover</string>
     <string name="summary_pref_auto_failover">Automatically switch to next server if current does not respond</string>
@@ -564,9 +564,9 @@
 
     <!-- Geek Mode -->
     <string name="geek_mode_btn_ping_test">Ping Test</string>
-    <string name="geek_mode_btn_find_vip">Find VIP</string>
-    <string name="geek_mode_btn_ping_vip">Ping VIP</string>
-    <string name="geek_mode_vip_cache">VIP Cache:</string>
+    <string name="geek_mode_btn_find_vip">Find Top</string>
+    <string name="geek_mode_btn_ping_vip">Ping Top</string>
+    <string name="geek_mode_vip_cache">Top Cache:</string>
     <string name="geek_mode_logs_title">Logs (Real-time):</string>
     <string name="geek_mode_btn_share_logs">Share Logs (ZIP)</string>
     <string name="geek_mode_btn_clear_logs">Clear</string>
@@ -977,14 +977,14 @@
     <!-- Server List & Full Scan -->
     <string name="title_server_list">Server List</string>
     <string name="server_list_open_desc">Open server list</string>
-    <string name="server_list_vip_section">VIP Servers</string>
+    <string name="server_list_vip_section">Top Servers</string>
     <string name="server_list_all_section">All Servers</string>
     <string name="server_list_btn_full_scan">Full Scan</string>
     <string name="server_list_btn_stop_scan">Stop</string>
     <string name="server_list_btn_filters">Filters</string>
     <string name="server_list_btn_filters_count">Filters (%1$d)</string>
     <string name="server_list_search_hint">Search by name, subscription, IP, country…</string>
-    <string name="server_list_stats_summary">Total: %1$d • Alive: %2$d • VIP: %3$d • Duplicates removed: %4$d</string>
+    <string name="server_list_stats_summary">Total: %1$d • Alive: %2$d • Top: %3$d • Duplicates removed: %4$d</string>
     <string name="server_list_scan_progress">Scanning: %1$d / %2$d • Alive: %3$d</string>
     <string name="server_list_last_scan_time">Last scan: %1$s</string>
     <string name="server_list_last_scan_with_cond">Last scan: %1$s • %2$s</string>
@@ -1003,8 +1003,8 @@
     <string name="server_list_connected_badge">Connected</string>
     <string name="server_list_btn_connect">Connect</string>
     <string name="server_list_btn_speed_test">Speed test</string>
-    <string name="server_list_btn_add_vip">Add VIP</string>
-    <string name="server_list_btn_remove_vip">Remove VIP</string>
+    <string name="server_list_btn_add_vip">Add to Top</string>
+    <string name="server_list_btn_remove_vip">Remove Top</string>
     <string name="server_list_btn_retest">Retest</string>
     <string name="server_list_speed_testing">Measuring speed…</string>
     <string name="server_list_speed_result">Speed: %1$.2f Mbps</string>
@@ -1063,9 +1063,9 @@
     <string name="toast_geo_updating">Updating geoip.dat and geosite.dat…</string>
     <string name="toast_geo_update_success">geoip.dat and geosite.dat updated</string>
     <string name="toast_geo_update_failed">Failed to update: %1$s</string>
-    <string name="server_list_finding_vip">Searching VIP…</string>
-    <string name="server_list_pinging_vip">Pinging VIP…</string>
-    <string name="server_list_no_vip">VIP list is empty</string>
+    <string name="server_list_finding_vip">Searching Top…</string>
+    <string name="server_list_pinging_vip">Pinging Top…</string>
+    <string name="server_list_no_vip">Top list is empty</string>
     <string name="server_list_loading">Loading server list…</string>
     <string name="server_list_load_more">Show more (%1$d remaining)</string>
     <string name="server_list_switch_check_services">Check services during scan</string>

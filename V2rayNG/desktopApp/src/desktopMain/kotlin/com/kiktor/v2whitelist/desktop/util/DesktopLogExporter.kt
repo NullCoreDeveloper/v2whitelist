@@ -168,7 +168,7 @@ object DesktopLogExporter {
         val selectedPing = selectedGuid?.let { state.pingMap.value[it] }
 
         sb.appendLine("--- Servers ---")
-        sb.appendLine("Total: ${allServers.size} (regular=$regularCount, personal=$personalCount), VIP cache=${state.vipGuids.value.size}")
+        sb.appendLine("Total: ${allServers.size} (regular=$regularCount, personal=$personalCount), Top cache=${state.vipGuids.value.size}")
         if (selectedServer != null) {
             sb.appendLine(
                 "Selected: remarks='${selectedServer.remarks}', type=${selectedServer.configType}, " +

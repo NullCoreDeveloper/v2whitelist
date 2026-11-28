@@ -546,9 +546,9 @@
 
     <!-- Geek Mode -->
     <string name="geek_mode_btn_ping_test">Пинг-тест</string>
-    <string name="geek_mode_btn_find_vip">Искать VIP</string>
-    <string name="geek_mode_btn_ping_vip">Пинг VIP</string>
-    <string name="geek_mode_vip_cache">VIP Кэш:</string>
+    <string name="geek_mode_btn_find_vip">Найти топ</string>
+    <string name="geek_mode_btn_ping_vip">Пинг топа</string>
+    <string name="geek_mode_vip_cache">Топ-кэш:</string>
     <string name="geek_mode_logs_title">Логи (Real-time):</string>
     <string name="geek_mode_btn_share_logs">Отправить логи (ZIP)</string>
     <string name="geek_mode_btn_clear_logs">Очистить</string>
@@ -664,8 +664,8 @@
     <string name="title_v2w_core_settings">Сканирующее ядро v2w-core</string>
     <string name="title_profile_check_settings">Проверка профилей</string>
     <string name="title_v2whitelist_settings_misc">Дополнительные настройки</string>
-    <string name="title_pref_vip_cache_limit">Лимит VIP-кэша</string>
-    <string name="summary_pref_vip_cache_limit">Максимальное число серверов в кэше быстрого переподключения VIP</string>
+    <string name="title_pref_vip_cache_limit">Лимит топ-серверов</string>
+    <string name="summary_pref_vip_cache_limit">Максимальное число серверов в кэше быстрого переподключения (топ-серверы)</string>
     <string name="title_pref_logcat">Журнал логов</string>
     <string name="summary_pref_logcat">Просмотр системных логов ядра v2ray и приложения</string>
 
@@ -970,14 +970,14 @@
     <!-- Server List & Full Scan -->
     <string name="title_server_list">Список серверов</string>
     <string name="server_list_open_desc">Открыть список серверов</string>
-    <string name="server_list_vip_section">VIP-серверы</string>
+    <string name="server_list_vip_section">Топ-серверы</string>
     <string name="server_list_all_section">Все серверы</string>
     <string name="server_list_btn_full_scan">Полное сканирование</string>
     <string name="server_list_btn_stop_scan">Остановить</string>
     <string name="server_list_btn_filters">Фильтры</string>
     <string name="server_list_btn_filters_count">Фильтры (%1$d)</string>
     <string name="server_list_search_hint">Поиск по названию, подписке, IP, стране…</string>
-    <string name="server_list_stats_summary">Всего: %1$d • Рабочих: %2$d • VIP: %3$d • Дубликатов удалено: %4$d</string>
+    <string name="server_list_stats_summary">Всего: %1$d • Рабочих: %2$d • Топ: %3$d • Дубликатов удалено: %4$d</string>
     <string name="server_list_scan_progress">Сканирование: %1$d / %2$d • Рабочих: %3$d</string>
     <string name="server_list_last_scan_time">Последний скан: %1$s</string>
     <string name="server_list_last_scan_with_cond">Последний скан: %1$s • %2$s</string>
@@ -996,8 +996,8 @@
     <string name="server_list_connected_badge">Подключён</string>
     <string name="server_list_btn_connect">Подключиться</string>
     <string name="server_list_btn_speed_test">Скорость</string>
-    <string name="server_list_btn_add_vip">В VIP</string>
-    <string name="server_list_btn_remove_vip">Убрать VIP</string>
+    <string name="server_list_btn_add_vip">В топ</string>
+    <string name="server_list_btn_remove_vip">Из топа</string>
     <string name="server_list_btn_retest">Тест</string>
     <string name="server_list_speed_testing">Замер скорости…</string>
     <string name="server_list_speed_result">Скорость: %1$.2f Мбит/с</string>
@@ -1056,9 +1056,9 @@
     <string name="toast_geo_updating">Обновление geoip.dat и geosite.dat…</string>
     <string name="toast_geo_update_success">Базы geoip.dat и geosite.dat обновлены</string>
     <string name="toast_geo_update_failed">Не удалось обновить: %1$s</string>
-    <string name="server_list_finding_vip">Поиск VIP…</string>
-    <string name="server_list_pinging_vip">Пинг VIP…</string>
-    <string name="server_list_no_vip">Список VIP пуст</string>
+    <string name="server_list_finding_vip">Поиск топ-серверов…</string>
+    <string name="server_list_pinging_vip">Пинг топ-серверов…</string>
+    <string name="server_list_no_vip">Список топ-серверов пуст</string>
     <string name="server_list_loading">Загрузка списка серверов…</string>
     <string name="server_list_load_more">Показать ещё (осталось %1$d)</string>
     <string name="server_list_switch_check_services">Проверять сервисы при сканировании</string>

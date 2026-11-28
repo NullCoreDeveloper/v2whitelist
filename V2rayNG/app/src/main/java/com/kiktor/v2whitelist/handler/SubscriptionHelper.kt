@@ -602,7 +602,7 @@ object SubscriptionHelper {
             }
 
             if (vipRecords.isNotEmpty()) {
-                Log.i(AppConfig.TAG, "updateSubscription: снимок VIP-кэша: ${vipRecords.size} серверов")
+                Log.i(AppConfig.TAG, "updateSubscription: снимок кэша топ-серверов: ${vipRecords.size} серверов")
             }
 
             val onlyViaVpn = MmkvManager.decodeSettingsBool(AppConfig.PREF_UPDATE_SUB_ONLY_VIA_VPN, false)
@@ -798,7 +798,7 @@ object SubscriptionHelper {
                     }
                     if (remapped.isNotEmpty()) {
                         MmkvManager.replaceVipCache(remapped.distinct())
-                        Log.i(AppConfig.TAG, "updateSubscription: VIP-кэш ремаппирован: ${remapped.size}/${vipRecords.size} серверов сохранено")
+                        Log.i(AppConfig.TAG, "updateSubscription: кэш топ-серверов ремаппирован: ${remapped.size}/${vipRecords.size} серверов сохранено")
                     }
                 }
             }

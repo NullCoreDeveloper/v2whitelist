@@ -441,11 +441,11 @@ object NodeTesterManager {
                                 preMeasuredLatencyMs = candidate.third
                             )
                         ) {
-                            GeekModeLogger.log("NodeTester", "Background: added ${candidate.second.remarks} to VIP cache")
+                            GeekModeLogger.log("NodeTester", "Background: added ${candidate.second.remarks} to Top cache")
                             MmkvManager.addVipServer(candidate.first)
                         }
                     } else {
-                        GeekModeLogger.log("NodeTester", "Background: added ${candidate.second.remarks} to VIP cache (no deep check)")
+                        GeekModeLogger.log("NodeTester", "Background: added ${candidate.second.remarks} to Top cache (no deep check)")
                         MmkvManager.addVipServer(candidate.first)
                     }
                 }

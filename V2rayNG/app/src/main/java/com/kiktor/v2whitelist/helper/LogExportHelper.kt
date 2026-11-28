@@ -108,7 +108,7 @@ object LogExportHelper {
         val selectedPing = selectedGuid?.let { MmkvManager.decodeServerAffiliationInfo(it)?.testDelayMillis }
 
         sb.appendLine("--- Servers ---")
-        sb.appendLine("Total: ${allGuids.size} (regular=$regularCount, personal=$personalCount), VIP cache=${MmkvManager.getVipCache().size}")
+        sb.appendLine("Total: ${allGuids.size} (regular=$regularCount, personal=$personalCount), Top cache=${MmkvManager.getVipCache().size}")
         if (selectedConfig != null) {
             sb.appendLine(
                 "Selected: remarks='${selectedConfig.remarks}', type=${selectedConfig.configType}, " +
