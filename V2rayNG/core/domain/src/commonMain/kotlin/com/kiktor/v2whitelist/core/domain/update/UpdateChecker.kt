@@ -33,6 +33,7 @@ object UpdateChecker {
     val jsonParser = Json {
         ignoreUnknownKeys = true
         isLenient = true
+        coerceInputValues = true
     }
 
     /**

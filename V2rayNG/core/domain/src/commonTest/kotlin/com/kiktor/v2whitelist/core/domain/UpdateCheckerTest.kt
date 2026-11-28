@@ -98,4 +98,36 @@ class UpdateCheckerTest {
         val hashMissing = UpdateChecker.extractExpectedChecksum(sha256Content, "nonexistent.apk")
         assertEquals(null, hashMissing)
     }
+
+    @Test
+    fun testParseReleasesWithNullFields() {
+        val mockJson = """
+            [
+              {
+                "tag_name": "v1.3.4-beta1",
+                "body": null,
+                "prerelease": true,
+                "published_at": null,
+                "assets": []
+              },
+              {
+                "tag_name": "v1.3.3",
+                "body": "Release notes",
+                "prerelease": false,
+                "published_at": "2026-11-28T10:00:00Z",
+                "assets": []
+              }
+            ]
+        """.trimIndent()
+
+        val releases = UpdateChecker.parseReleases(mockJson)
+        assertEquals(2, releases.size)
+        assertEquals("v1.3.4-beta1", releases[0].tagName)
+        assertEquals(null, releases[0].body)
+        assertEquals("", releases[0].publishedAt)
+        assertEquals(true, releases[0].prerelease)
+        assertEquals("v1.3.3", releases[1].tagName)
+        assertEquals("Release notes", releases[1].body)
+        assertEquals(false, releases[1].prerelease)
+    }
 }

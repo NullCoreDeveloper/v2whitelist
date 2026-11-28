@@ -8,7 +8,7 @@ data class GitHubRelease(
     @SerialName("tag_name")
     val tagName: String = "",
     @SerialName("body")
-    val body: String = "",
+    val body: String? = null,
     @SerialName("assets")
     val assets: List<Asset> = emptyList(),
     @SerialName("prerelease")
