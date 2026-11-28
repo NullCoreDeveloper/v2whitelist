@@ -46,6 +46,7 @@ import com.kiktor.v2whitelist.handler.PersonalServersManager
 import com.kiktor.v2whitelist.handler.SettingsChangeManager
 import com.kiktor.v2whitelist.handler.SettingsManager
 import com.kiktor.v2whitelist.handler.SmartConnectManager
+import com.kiktor.v2whitelist.handler.SmartFailoverManager
 import com.kiktor.v2whitelist.handler.SpeedtestManager
 import com.kiktor.v2whitelist.handler.V2RayServiceManager
 import com.kiktor.v2whitelist.util.Utils
@@ -553,16 +554,25 @@ class MainActivity : HelperBaseActivity() {
         }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                var wasFullScanning = false
-                FullScanManager.state.collect { scan ->
-                    if (scan.isScanning) {
-                        wasFullScanning = true
-                        if (!SmartConnectManager.isScanning.get() && !isSubscriptionUpdating && !isTaskRunning) {
-                            applyFullScanUiState(scan)
+                launch {
+                    var wasFullScanning = false
+                    FullScanManager.state.collect { scan ->
+                        if (scan.isScanning) {
+                            wasFullScanning = true
+                            if (!SmartConnectManager.isScanning.get() && !isSubscriptionUpdating && !isTaskRunning) {
+                                applyFullScanUiState(scan)
+                            }
+                        } else if (wasFullScanning) {
+                            wasFullScanning = false
+                            if (!SmartConnectManager.isScanning.get() && !isSubscriptionUpdating && !isTaskRunning) {
+                                updateUIState(mainViewModel.isRunning.value == true)
+                            }
                         }
-                    } else if (wasFullScanning) {
-                        wasFullScanning = false
-                        if (!SmartConnectManager.isScanning.get() && !isSubscriptionUpdating && !isTaskRunning) {
+                    }
+                }
+                launch {
+                    SmartFailoverManager.isPhysicalNetworkOffline.collect {
+                        if (!isTaskRunning && !SmartConnectManager.isScanning.get() && !FullScanManager.state.value.isScanning && !isShowingError) {
                             updateUIState(mainViewModel.isRunning.value == true)
                         }
                     }
@@ -861,7 +871,8 @@ class MainActivity : HelperBaseActivity() {
             return
         }
         PersonalServersManager.sanitizeExitNode()
-        com.kiktor.v2whitelist.util.PremiumUiHelper.updateGradientState(this, binding.root, isRunning)
+        val isOffline = isRunning && SmartFailoverManager.isPhysicalNetworkOffline.value
+        com.kiktor.v2whitelist.util.PremiumUiHelper.updateGradientState(this, binding.root, isRunning, isOffline)
         // Не трогаем activeJob здесь — это делает caller (finally-блок).
         // Иначе observer может обнулить activeJob пока корутина ещё работает.
         binding.btnBigConnect.isEnabled = true
@@ -907,7 +918,20 @@ class MainActivity : HelperBaseActivity() {
                 endpointProfile.server == runningConfig.server && endpointProfile.serverPort == runningConfig.serverPort
             val effectiveEndpointEnabled = isCustomEndpointEnabled && !ignoreExitForCurrent && !isSelfLoop
 
-            if (effectiveEndpointEnabled && endpointUrl.isNullOrBlank()) {
+            if (isOffline) {
+                customEndpointCheckJob?.cancel()
+                customEndpointCheckJob = null
+                val warnColor = ContextCompat.getColor(this, R.color.color_fab_active)
+                binding.tvStatus.text = getString(R.string.tv_status_no_internet)
+                binding.tvStatus.setTextColor(warnColor)
+                binding.ivStatusIcon.setColorFilter(warnColor)
+                binding.btnBigConnect.backgroundTintList = ColorStateList.valueOf(warnColor)
+                binding.tvStatusDetail.text = if (serverName.isNotEmpty()) {
+                    getString(R.string.notification_no_internet_content_with_server, serverName)
+                } else {
+                    getString(R.string.tv_status_no_internet_detail)
+                }
+            } else if (effectiveEndpointEnabled && endpointUrl.isNullOrBlank()) {
                 val warnColor = ContextCompat.getColor(this, R.color.color_fab_active)
                 binding.tvStatus.text = "⚠️ Конечный узел не настроен"
                 binding.tvStatus.setTextColor(warnColor)
@@ -1084,6 +1108,9 @@ class MainActivity : HelperBaseActivity() {
             }
             if (!isTaskRunning && !SmartConnectManager.isScanning.get() && !isShowingError) {
                 updateUIState(true)
+            }
+            lifecycleScope.launch(Dispatchers.IO) {
+                SmartFailoverManager.refreshPhysicalNetworkState(applicationContext)
             }
         }
     }

@@ -515,6 +515,11 @@
 
     <string name="tv_status_protected">Connected</string>
     <string name="tv_status_protected_detail">Connection via %s is active</string>
+    <string name="tv_status_no_internet">No internet</string>
+    <string name="tv_status_no_internet_detail">Waiting for network connection</string>
+    <string name="notification_no_internet_title">No internet</string>
+    <string name="notification_no_internet_content">Waiting for network connection</string>
+    <string name="notification_no_internet_content_with_server">Waiting for network • %s</string>
     <string name="tv_status_disconnected_detail">Tap Start to connect</string>
     <string name="btn_label_start">Start</string>
     <string name="btn_label_stop">Stop</string>

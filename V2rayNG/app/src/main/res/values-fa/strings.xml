@@ -431,6 +431,11 @@
     </string-array>
     <string name="tv_status_protected">متصل شد</string>
     <string name="tv_status_protected_detail">اتصال از طریق %s فعال است</string>
+    <string name="tv_status_no_internet">عدم دسترسی به اینترنت</string>
+    <string name="tv_status_no_internet_detail">در انتظار اتصال به شبکه</string>
+    <string name="notification_no_internet_title">عدم دسترسی به اینترنت</string>
+    <string name="notification_no_internet_content">در انتظار اتصال به شبکه</string>
+    <string name="notification_no_internet_content_with_server">در انتظار شبکه • %s</string>
     <string name="tv_status_disconnected_detail">برای اتصال روی شروع ضربه بزنید</string>
     <string name="btn_label_start">شروع</string>
     <string name="btn_label_stop">توقف</string>

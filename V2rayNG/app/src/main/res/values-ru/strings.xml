@@ -490,6 +490,11 @@
 
     <string name="tv_status_protected">Подключено</string>
     <string name="tv_status_protected_detail">Соединение через %s активно</string>
+    <string name="tv_status_no_internet">Нет интернета</string>
+    <string name="tv_status_no_internet_detail">Ожидание подключения к сети</string>
+    <string name="notification_no_internet_title">Нет интернета</string>
+    <string name="notification_no_internet_content">Ожидание подключения к сети</string>
+    <string name="notification_no_internet_content_with_server">Ожидание сети • %s</string>
     <string name="tv_status_disconnected_detail">Нажмите Start для подключения</string>
     <string name="btn_label_start">Старт</string>
     <string name="btn_label_stop">Стоп</string>

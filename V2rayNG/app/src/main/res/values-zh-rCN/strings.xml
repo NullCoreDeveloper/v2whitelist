@@ -423,6 +423,11 @@
     </string-array>
     <string name="tv_status_protected">已连接</string>
     <string name="tv_status_protected_detail">已通过 %s 连接</string>
+    <string name="tv_status_no_internet">无网络连接</string>
+    <string name="tv_status_no_internet_detail">正在等待网络连接</string>
+    <string name="notification_no_internet_title">无网络连接</string>
+    <string name="notification_no_internet_content">正在等待网络连接</string>
+    <string name="notification_no_internet_content_with_server">等待网络 • %s</string>
     <string name="tv_status_disconnected_detail">点击 Start 开始连接</string>
     <string name="btn_label_start">开始</string>
     <string name="btn_label_stop">停止</string>

@@ -124,16 +124,34 @@ object PremiumUiHelper {
         // Skeleton & Pulse are typically handled in data loading and connection states respectively
     }
 
-    fun updateGradientState(context: Context, rootView: View, isConnected: Boolean) {
+    fun updateGradientState(
+        context: Context,
+        rootView: View,
+        isConnected: Boolean,
+        isOffline: Boolean = false
+    ) {
+        if (!MmkvManager.decodeSettingsBool(AppConfig.PREF_PREMIUM_GRADIENTS, false)) return
         val animStyle = MmkvManager.decodeSettingsString(AppConfig.PREF_PREMIUM_GRADIENT_ANIM)
-        if (animStyle != "reactive" || !MmkvManager.decodeSettingsBool(AppConfig.PREF_PREMIUM_GRADIENTS, false)) return
+        val isReactive = animStyle == "reactive"
+        val isConnectedOffline = isConnected && isOffline
+        if (!isReactive && !isConnectedOffline && rootView.getTag(R.id.gradient_base_color1 + 100) == null) {
+            return
+        }
 
         val bgColor = rootView.getTag(R.id.gradient_bg_color) as? Int ?: return
         val baseColor1 = rootView.getTag(R.id.gradient_base_color1) as? Int ?: return
         val baseColor2 = rootView.getTag(R.id.gradient_base_color2) as? Int ?: return
 
-        val targetColor1 = if (isConnected) ContextCompat.getColor(context, R.color.colorPing) else baseColor1
-        val targetColor2 = if (isConnected) androidx.core.graphics.ColorUtils.blendARGB(bgColor, targetColor1, 0.4f) else baseColor2
+        val targetColor1 = when {
+            isConnectedOffline -> ContextCompat.getColor(context, R.color.color_fab_active)
+            isReactive && isConnected -> ContextCompat.getColor(context, R.color.colorPing)
+            else -> baseColor1
+        }
+        val targetColor2 = when {
+            isConnectedOffline || (isReactive && isConnected) ->
+                androidx.core.graphics.ColorUtils.blendARGB(bgColor, targetColor1, 0.4f)
+            else -> baseColor2
+        }
 
         // Optional: Animate the transition
         val currentGradient = rootView.background as? android.graphics.drawable.GradientDrawable
