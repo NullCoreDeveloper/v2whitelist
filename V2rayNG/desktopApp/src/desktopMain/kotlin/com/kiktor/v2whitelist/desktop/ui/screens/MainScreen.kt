@@ -62,6 +62,7 @@ fun MainScreen(
     val exitIp by state.exitIp.collectAsState()
     val meshEnabled by state.meshGradientEnabled.collectAsState()
     val isManualSelection by state.isManualSelection.collectAsState()
+    val isPhysicalNetworkOffline by state.isPhysicalNetworkOffline.collectAsState()
 
     var qrProfile by remember { mutableStateOf<ProfileItem?>(null) }
 
@@ -295,12 +296,14 @@ fun MainScreen(
 
             // ================= 2. СТАТУС-КАРТОЧКА =================
             val isFullScanning = fullScanState.isScanning
+            val isConnectedOffline = coreState == DesktopCoreState.RUNNING && isPhysicalNetworkOffline
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (meshEnabled) 0.82f else 1f),
                 border = BorderStroke(
                     1.dp,
                     when {
+                        isConnectedOffline -> AccentAmber.copy(alpha = 0.7f)
                         coreState == DesktopCoreState.RUNNING -> AccentMint.copy(alpha = 0.5f)
                         coreState == DesktopCoreState.STARTING || isFullScanning -> AccentAmber.copy(alpha = 0.5f)
                         coreState == DesktopCoreState.ERROR -> AccentRed.copy(alpha = 0.5f)
@@ -317,6 +320,7 @@ fun MainScreen(
                 ) {
                     // Индикатор состояния
                     val dotColor = when {
+                        isConnectedOffline -> AccentAmber
                         coreState == DesktopCoreState.RUNNING -> AccentMint
                         coreState == DesktopCoreState.STARTING || isFullScanning -> AccentAmber
                         coreState == DesktopCoreState.ERROR -> AccentRed
@@ -335,6 +339,7 @@ fun MainScreen(
                         Text(
                             text = when {
                                 isFullScanning && coreState != DesktopCoreState.RUNNING -> strings.serverListFullScanRunning
+                                isConnectedOffline -> strings.statusNoInternet
                                 coreState == DesktopCoreState.RUNNING -> strings.statusConnected
                                 coreState == DesktopCoreState.STARTING -> strings.statusTesting
                                 coreState == DesktopCoreState.ERROR -> strings.statusError
@@ -344,6 +349,7 @@ fun MainScreen(
                             fontSize = 16.sp,
                             color = when {
                                 isFullScanning && coreState != DesktopCoreState.RUNNING -> AccentAmber
+                                isConnectedOffline -> AccentAmber
                                 coreState == DesktopCoreState.RUNNING -> AccentMint
                                 coreState == DesktopCoreState.STARTING -> AccentAmber
                                 coreState == DesktopCoreState.ERROR -> AccentRed
@@ -354,6 +360,10 @@ fun MainScreen(
                         val detailText = when {
                             isFullScanning && coreState != DesktopCoreState.RUNNING -> {
                                 "${fullScanState.completedCount} / ${fullScanState.totalCount} • ${fullScanState.aliveCount}"
+                            }
+                            isConnectedOffline -> {
+                                val name = activeProfile?.remarks.orEmpty().ifBlank { activeProfile?.server.orEmpty() }
+                                if (name.isNotBlank()) "${strings.statusNoInternetDetail} • $name" else strings.statusNoInternetDetail
                             }
                             coreState == DesktopCoreState.STARTING -> {
                                 smartConnectStatus?.ifBlank { null } ?: strings.statusTestingServers
@@ -377,7 +387,7 @@ fun MainScreen(
                             overflow = TextOverflow.Ellipsis
                         )
 
-                        if (coreState == DesktopCoreState.RUNNING && !exitIp.isNullOrBlank()) {
+                        if (coreState == DesktopCoreState.RUNNING && !isConnectedOffline && !exitIp.isNullOrBlank()) {
                             Text(
                                 text = "Exit IP: $exitIp",
                                 fontSize = 11.sp,

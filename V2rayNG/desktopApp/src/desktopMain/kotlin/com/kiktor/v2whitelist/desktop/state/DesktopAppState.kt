@@ -282,6 +282,7 @@ class DesktopAppState(
     val meshGradientMode = MutableStateFlow(settingsRepo.getString("pref_mesh_gradient_mode", "STATIC")) // STATIC, BREATHING, REACTIVE
 
     val networkStatus = MutableStateFlow(NetworkStatusChecker.STATUS_FULL_INTERNET)
+    val isPhysicalNetworkOffline = MutableStateFlow(false)
     val publicIpInfo = MutableStateFlow<String?>(null)
     val isCheckingNetwork = MutableStateFlow(false)
 
@@ -661,6 +662,9 @@ class DesktopAppState(
                     if (coreState.value == DesktopCoreState.RUNNING) {
                         checkGeoAssetsAutoUpdateIfDue()
                     }
+                }
+                if (currentState != DesktopCoreState.RUNNING) {
+                    isPhysicalNetworkOffline.value = false
                 }
                 prevState = currentState
             }
@@ -2554,6 +2558,7 @@ class DesktopAppState(
                     if (consecutiveFails >= 2) {
                         val physOk = isPhysicalNetworkAlive()
                         if (physOk) {
+                            isPhysicalNetworkOffline.value = false
                             // Контрольная перепроверка туннеля после арбитража физической сети
                             if (testTunnelConnectivity()) {
                                 consecutiveFails = 0
@@ -2567,11 +2572,21 @@ class DesktopAppState(
                             }
                             break
                         } else {
+                            isPhysicalNetworkOffline.value = true
                             GeekModeLogger.log("Failover", "Физическая сеть недоступна, сбой не связан с сервером. Ожидание сети...")
+                            while (isActive && coreState.value == DesktopCoreState.RUNNING && !isPhysicalNetworkAlive()) {
+                                delay(6_000L)
+                            }
+                            if (isActive && coreState.value == DesktopCoreState.RUNNING) {
+                                isPhysicalNetworkOffline.value = false
+                                consecutiveFails = 0
+                                GeekModeLogger.log("Failover", "Физическая сеть восстановлена, возобновление мониторинга туннеля...")
+                            }
                         }
                     }
                 } else {
                     consecutiveFails = 0
+                    isPhysicalNetworkOffline.value = false
                 }
             }
         }
@@ -2580,6 +2595,7 @@ class DesktopAppState(
     private fun stopFailoverWatchdog() {
         failoverJob?.cancel()
         failoverJob = null
+        isPhysicalNetworkOffline.value = false
     }
 
     private suspend fun verifyLocalProxyBeforeTun(port: Int): Boolean {
@@ -2640,7 +2656,29 @@ class DesktopAppState(
         return false
     }
 
+    @Volatile
+    private var lastActiveNetCheckTimeMs = 0L
+
+    fun refreshActivePhysicalNetworkStatus(force: Boolean = false) {
+        if (coreState.value != DesktopCoreState.RUNNING || !networkCheckEnabled.value) {
+            isPhysicalNetworkOffline.value = false
+            return
+        }
+        val now = System.currentTimeMillis()
+        if (!force && now - lastActiveNetCheckTimeMs < 3_000L) return
+        lastActiveNetCheckTimeMs = now
+        scope.launch(Dispatchers.IO) {
+            val alive = isPhysicalNetworkAlive()
+            if (coreState.value == DesktopCoreState.RUNNING) {
+                isPhysicalNetworkOffline.value = !alive
+            } else {
+                isPhysicalNetworkOffline.value = false
+            }
+        }
+    }
+
     private fun isPhysicalNetworkAlive(): Boolean {
+        if (!networkCheckEnabled.value) return true
         if (DesktopTunManager.isTunActive) {
             return DesktopTunManager.hasPhysicalDefaultGateway()
         }

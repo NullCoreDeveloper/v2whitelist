@@ -107,6 +107,7 @@ fun App(state: DesktopAppState) {
     val isAmoled by state.pureBlackAmoled.collectAsState()
     val meshEnabled by state.meshGradientEnabled.collectAsState()
     val meshMode by state.meshGradientMode.collectAsState()
+    val isPhysicalNetworkOffline by state.isPhysicalNetworkOffline.collectAsState()
     val appLanguage by state.appLanguage.collectAsState()
 
     val strings = remember(appLanguage) { I18n.get(appLanguage) }
@@ -121,6 +122,7 @@ fun App(state: DesktopAppState) {
                 enabled = meshEnabled,
                 mode = meshMode,
                 connected = coreState == DesktopCoreState.RUNNING,
+                isOffline = isPhysicalNetworkOffline,
                 accentColor = getAccentColor(themePalette)
             ) {
                 Row(modifier = Modifier.fillMaxSize()) {
@@ -128,6 +130,7 @@ fun App(state: DesktopAppState) {
                         currentTab = currentTab,
                         serverCount = servers.size,
                         coreState = coreState,
+                        isOffline = isPhysicalNetworkOffline,
                         onTabSelected = { state.promptTabChange(it) }
                     )
 
@@ -671,6 +674,20 @@ fun main() {
                     window.toFront()
                     window.requestFocus()
                     window.isAlwaysOnTop = prevAlwaysOnTop
+                    state.refreshActivePhysicalNetworkStatus()
+                }
+            }
+            DisposableEffect(window) {
+                val focusListener = object : java.awt.event.WindowFocusListener {
+                    override fun windowGainedFocus(e: java.awt.event.WindowEvent?) {
+                        state.refreshActivePhysicalNetworkStatus()
+                    }
+
+                    override fun windowLostFocus(e: java.awt.event.WindowEvent?) = Unit
+                }
+                window.addWindowFocusListener(focusListener)
+                onDispose {
+                    window.removeWindowFocusListener(focusListener)
                 }
             }
             App(state = state)

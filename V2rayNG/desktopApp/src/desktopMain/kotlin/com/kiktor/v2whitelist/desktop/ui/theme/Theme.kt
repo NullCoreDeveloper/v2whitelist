@@ -217,6 +217,7 @@ fun MeshGradientBackground(
     enabled: Boolean,
     mode: String = "STATIC", // "STATIC", "BREATHING", "REACTIVE"
     connected: Boolean = false,
+    isOffline: Boolean = false,
     accentColor: Color = AccentCyan,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
@@ -249,6 +250,9 @@ fun MeshGradientBackground(
             val centerOffset1: Offset
             val centerOffset2: Offset
 
+            val isConnectedOffline = connected && isOffline
+            val offlineSecondary = Color(0xFFFF6D00)
+
             when (mode.uppercase()) {
                 "BREATHING" -> {
                     val shiftX1 = cos(phase.toDouble()).toFloat() * (w * 0.12f)
@@ -258,15 +262,25 @@ fun MeshGradientBackground(
 
                     centerOffset1 = Offset(w * 0.30f + shiftX1, h * 0.35f + shiftY1)
                     centerOffset2 = Offset(w * 0.75f + shiftX2, h * 0.65f + shiftY2)
-                    color1 = accentColor.copy(alpha = 0.38f + sin(phase.toDouble()).toFloat() * 0.08f)
-                    color2 = AccentPurple.copy(alpha = 0.32f + cos(phase.toDouble()).toFloat() * 0.06f)
+                    if (isConnectedOffline) {
+                        color1 = AccentAmber.copy(alpha = 0.42f + sin(phase.toDouble()).toFloat() * 0.08f)
+                        color2 = offlineSecondary.copy(alpha = 0.28f + cos(phase.toDouble()).toFloat() * 0.06f)
+                    } else {
+                        color1 = accentColor.copy(alpha = 0.38f + sin(phase.toDouble()).toFloat() * 0.08f)
+                        color2 = AccentPurple.copy(alpha = 0.32f + cos(phase.toDouble()).toFloat() * 0.06f)
+                    }
                 }
                 "REACTIVE" -> {
                     if (connected) {
                         centerOffset1 = Offset(w * 0.50f, h * 0.45f) // Стягивание к центральной кнопке
                         centerOffset2 = Offset(w * 0.50f, h * 0.55f)
-                        color1 = AccentMint.copy(alpha = 0.45f)
-                        color2 = Color(0xFF00E676).copy(alpha = 0.30f)
+                        if (isConnectedOffline) {
+                            color1 = AccentAmber.copy(alpha = 0.45f)
+                            color2 = offlineSecondary.copy(alpha = 0.30f)
+                        } else {
+                            color1 = AccentMint.copy(alpha = 0.45f)
+                            color2 = Color(0xFF00E676).copy(alpha = 0.30f)
+                        }
                     } else {
                         centerOffset1 = Offset(w * 0.25f, h * 0.35f)
                         centerOffset2 = Offset(w * 0.80f, h * 0.65f)
@@ -277,8 +291,13 @@ fun MeshGradientBackground(
                 else -> { // STATIC
                     centerOffset1 = Offset(w * 0.30f, h * 0.35f)
                     centerOffset2 = Offset(w * 0.75f, h * 0.65f)
-                    color1 = accentColor.copy(alpha = 0.36f)
-                    color2 = AccentPurple.copy(alpha = 0.28f)
+                    if (isConnectedOffline) {
+                        color1 = AccentAmber.copy(alpha = 0.40f)
+                        color2 = offlineSecondary.copy(alpha = 0.26f)
+                    } else {
+                        color1 = accentColor.copy(alpha = 0.36f)
+                        color2 = AccentPurple.copy(alpha = 0.28f)
+                    }
                 }
             }
 

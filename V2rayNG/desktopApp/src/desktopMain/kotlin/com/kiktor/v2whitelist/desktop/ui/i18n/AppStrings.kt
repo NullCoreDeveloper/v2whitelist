@@ -26,6 +26,8 @@ interface AppStrings {
     val unknown: String
     val all: String
     val statusConnected: String
+    val statusNoInternet: String
+    val statusNoInternetDetail: String
     val statusTesting: String
     val statusError: String
     val statusDisconnected: String
@@ -591,6 +593,8 @@ object StringsRu : AppStrings {
     override val unknown: String = "Неизвестные"
     override val all: String = "Все"
     override val statusConnected: String = "Подключено"
+    override val statusNoInternet: String = "Нет интернета"
+    override val statusNoInternetDetail: String = "Ожидание подключения к сети"
     override val statusTesting: String = "Тестирование соединения…"
     override val statusError: String = "Ошибка соединения"
     override val statusDisconnected: String = "Не подключено"
@@ -1142,6 +1146,8 @@ object StringsEn : AppStrings {
     override val unknown: String = "Unknown"
     override val all: String = "All"
     override val statusConnected: String = "Connected"
+    override val statusNoInternet: String = "No internet"
+    override val statusNoInternetDetail: String = "Waiting for network connection"
     override val statusTesting: String = "Testing connection…"
     override val statusError: String = "Connection Error"
     override val statusDisconnected: String = "Disconnected"
@@ -1693,6 +1699,8 @@ object StringsZh : AppStrings {
     override val unknown: String = "未知"
     override val all: String = "全部"
     override val statusConnected: String = "已连接"
+    override val statusNoInternet: String = "无网络连接"
+    override val statusNoInternetDetail: String = "正在等待网络连接"
     override val statusTesting: String = "正在测试连接…"
     override val statusError: String = "连接错误"
     override val statusDisconnected: String = "未连接"
@@ -2189,6 +2197,8 @@ object StringsFa : AppStrings {
     override val unknown: String = "نامشخص"
     override val all: String = "همه"
     override val statusConnected: String = "متصل شد"
+    override val statusNoInternet: String = "عدم دسترسی به اینترنت"
+    override val statusNoInternetDetail: String = "در انتظار اتصال به شبکه"
     override val statusTesting: String = "در حال بررسی اتصال…"
     override val statusError: String = "خطای اتصال"
     override val statusDisconnected: String = "متصل نیست"

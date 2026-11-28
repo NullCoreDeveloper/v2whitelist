@@ -34,6 +34,7 @@ fun Sidebar(
     serverCount: Int,
     coreState: DesktopCoreState,
     onTabSelected: (DesktopTab) -> Unit,
+    isOffline: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val strings = LocalAppStrings.current
@@ -164,11 +165,12 @@ fun Sidebar(
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                val (color, text) = when (coreState) {
-                    DesktopCoreState.RUNNING -> AccentMint to strings.statusConnected
-                    DesktopCoreState.STARTING -> AccentAmber to strings.statusConnecting
-                    DesktopCoreState.ERROR -> AccentRed to strings.statusError
-                    DesktopCoreState.STOPPED -> MaterialTheme.colorScheme.onSurfaceVariant to strings.statusDisconnected
+                val (color, text) = when {
+                    coreState == DesktopCoreState.RUNNING && isOffline -> AccentAmber to strings.statusNoInternet
+                    coreState == DesktopCoreState.RUNNING -> AccentMint to strings.statusConnected
+                    coreState == DesktopCoreState.STARTING -> AccentAmber to strings.statusConnecting
+                    coreState == DesktopCoreState.ERROR -> AccentRed to strings.statusError
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant to strings.statusDisconnected
                 }
 
                 Box(
