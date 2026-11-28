@@ -381,17 +381,23 @@ class DesktopSmartConnectManager(
             }
 
             // ══════════════════════════════════════════════════════════════════════════════
-            // ЭТАП 1: Проверка VIP-серверов (Fast Path, параллельно)
+            // ЭТАП 1: Проверка Топ-серверов (Fast Path через v2w-core + Xray)
             // ══════════════════════════════════════════════════════════════════════════════
             val vipGuids = serverRepo.getVipServerGuids()
             if (vipGuids.isNotEmpty()) {
                 onStageChanged?.invoke(SmartConnectStage.CHECKING_VIP, "Быстрое подключение через топ серверов…")
-                GeekModeLogger.log("SmartConnect", "VIP Cache: параллельная проверка ${vipGuids.size} узлов (потоков: $verifyConcurrency)...")
+                GeekModeLogger.log("SmartConnect", "Топ-кэш: проверка ${vipGuids.size} узлов (потоков: $verifyConcurrency)...")
 
                 val vipCandidates = vipGuids.mapNotNull { guid -> candidates.find { it.first == guid } }
-                val vipWinner = verifyListInParallel(
+                val vipWinner = checkTopCacheViaV2WOrFallback(
                     items = vipCandidates,
-                    concurrency = verifyConcurrency,
+                    v2wPath = v2wPath,
+                    v2wCoreSockets = v2wCoreSockets,
+                    tcpPrecheckConcurrency = tcpPrecheckConcurrency,
+                    v2wFullVerifyMode = v2wFullVerifyMode,
+                    testBeforeConnect = testBeforeConnect,
+                    connCheckUrl = connCheckUrl,
+                    verifyConcurrency = verifyConcurrency,
                     xrayPath = xrayPath,
                     timeoutMs = speedTestTimeoutMs,
                     speedCheckEnabled = speedCheckEnabled,
@@ -405,11 +411,11 @@ class DesktopSmartConnectManager(
                         val fails = (vipFailCounters[guid] ?: 0) + 1
                         vipFailCounters[guid] = fails
                         if (fails >= 3) {
-                            GeekModeLogger.log("SmartConnect", "VIP сервер ${profile.remarks} не прошел проверку 3 раза подряд ($fails/3), удаляем из VIP.")
+                            GeekModeLogger.log("SmartConnect", "Топ-сервер ${profile.remarks} не прошел проверку 3 раза подряд ($fails/3), удаляем из топа.")
                             serverRepo.removeVipServer(guid)
                             vipFailCounters.remove(guid)
                         } else {
-                            GeekModeLogger.log("SmartConnect", "VIP сервер ${profile.remarks} временно недоступен (неудача $fails/3), сохраняем в VIP.")
+                            GeekModeLogger.log("SmartConnect", "Топ-сервер ${profile.remarks} временно недоступен (неудача $fails/3), сохраняем в топе.")
                         }
                     }
                 )
@@ -421,7 +427,7 @@ class DesktopSmartConnectManager(
                     if (res.latencyMs > 0) {
                         onNodeVerified?.invoke(guid, res.latencyMs)
                     }
-                    GeekModeLogger.log("SmartConnect", "VIP сервер подтвержден: ${profile.remarks} (${res.latencyMs}ms, ${res.speedMbps?.let { "%.2f".format(it) } ?: "—"} Мбит/с)")
+                    GeekModeLogger.log("SmartConnect", "Топ-сервер подтвержден: ${profile.remarks} (${res.latencyMs}ms, ${res.speedMbps?.let { "%.2f".format(it) } ?: "—"} Мбит/с)")
                     onStageChanged?.invoke(SmartConnectStage.SUCCESS, "Нашли отличный сервер! Подключаемся к $serverName…")
                     delay(250)
                     connectAndFinish(guid, profile)
@@ -696,6 +702,7 @@ class DesktopSmartConnectManager(
             if (candidates.isEmpty()) return@withContext false
 
             val xrayPath = settingsRepo.getString("xray_path").takeIf { it.isNotBlank() && java.io.File(it).exists() }
+            val v2wPath = settingsRepo.getString("v2w_scan_path").takeIf { it.isNotBlank() && java.io.File(it).exists() }
             val customEndpointUrl = if (settingsRepo.getBoolean("pref_custom_endpoint_enabled", false)) {
                 settingsRepo.getString("pref_custom_endpoint_url").ifBlank { null }
             } else null
@@ -706,6 +713,13 @@ class DesktopSmartConnectManager(
             )
             val limit = settingsRepo.getInt("pref_vip_cache_limit", 5)
             val verifyConcurrency = settingsRepo.getInt("pref_verify_concurrency", 4).coerceIn(1, 10)
+            val tcpPrecheckConcurrency = settingsRepo.getInt("pref_tcp_precheck_concurrency", 100).coerceIn(1, 200)
+            val v2wCoreSockets = settingsRepo.getInt("pref_v2w_core_sockets", 35).coerceIn(1, 100)
+            val v2wFullVerifyMode = settingsRepo.getBoolean("pref_v2w_full_verify_mode", true)
+            val testBeforeConnect = settingsRepo.getBoolean("pref_test_before_connect", true)
+            val connCheckUrl = V2WCoreScanner.resolveGenerate204DestUrl(
+                settingsRepo.getString("pref_conn_check_url", "")
+            )
             val speedTestBytes = settingsRepo.getInt("pref_speed_test_bytes", 2_000_000).let {
                 if (it < 10_000) 2_000_000L else it.toLong()
             }
@@ -713,15 +727,21 @@ class DesktopSmartConnectManager(
                 if (it < 1000) 4000L else it.toLong()
             }
 
-            // 1. Быстрый путь: VIP Cache (как на Android, параллельно)
+            // 1. Быстрый путь: Топ-кэш (через v2w-core + Xray)
             val vipGuids = serverRepo.getVipServerGuids().filter { it != currentGuid }
             if (vipGuids.isNotEmpty()) {
                 onStageChanged?.invoke(SmartConnectStage.CHECKING_VIP, "Быстрое подключение через топ серверов…")
-                GeekModeLogger.log("SmartConnect", "Смена сервера: проверка ${vipGuids.size} узлов из VIP кэша...")
+                GeekModeLogger.log("SmartConnect", "Смена сервера: проверка ${vipGuids.size} узлов из топ-кэша...")
                 val vipCandidates = vipGuids.mapNotNull { guid -> candidates.find { it.first == guid } }
-                val vipWin = verifyListInParallel(
+                val vipWin = checkTopCacheViaV2WOrFallback(
                     items = vipCandidates,
-                    concurrency = verifyConcurrency,
+                    v2wPath = v2wPath,
+                    v2wCoreSockets = v2wCoreSockets,
+                    tcpPrecheckConcurrency = tcpPrecheckConcurrency,
+                    v2wFullVerifyMode = v2wFullVerifyMode,
+                    testBeforeConnect = testBeforeConnect,
+                    connCheckUrl = connCheckUrl,
+                    verifyConcurrency = verifyConcurrency,
                     xrayPath = xrayPath,
                     timeoutMs = speedTestTimeoutMs,
                     speedCheckEnabled = false,
@@ -734,8 +754,12 @@ class DesktopSmartConnectManager(
                 )
                 if (vipWin != null) {
                     val (guid, profile) = vipWin.first
+                    val res = vipWin.second
                     val serverName = profile.remarks.ifBlank { profile.server }
-                    GeekModeLogger.log("SmartConnect", "VIP сервер подтвержден при смене: $serverName")
+                    if (res.latencyMs > 0) {
+                        onNodeVerified?.invoke(guid, res.latencyMs)
+                    }
+                    GeekModeLogger.log("SmartConnect", "Топ-сервер подтвержден при смене: $serverName")
                     onStageChanged?.invoke(SmartConnectStage.SUCCESS, "Подключаемся к $serverName…")
                     delay(250)
                     connectAndFinish(guid, profile)
@@ -785,6 +809,151 @@ class DesktopSmartConnectManager(
             V2WCoreScanner.stop()
             DesktopProfileVerifier.stop()
         }
+    }
+
+    private suspend fun checkTopCacheViaV2WOrFallback(
+        items: List<Pair<String, ProfileItem>>,
+        v2wPath: String?,
+        v2wCoreSockets: Int,
+        tcpPrecheckConcurrency: Int,
+        v2wFullVerifyMode: Boolean,
+        testBeforeConnect: Boolean,
+        connCheckUrl: String?,
+        verifyConcurrency: Int,
+        xrayPath: String?,
+        timeoutMs: Long,
+        speedCheckEnabled: Boolean,
+        minSpeedMbps: Double,
+        bytesToDownload: Long,
+        customEndpointUrl: String?,
+        endpointE2eCheck: Boolean,
+        serviceCheckEnabled: Boolean,
+        servicesList: List<com.kiktor.v2whitelist.core.model.servicecheck.ServiceCheckItem>,
+        onFailed: ((String, ProfileItem) -> Unit)? = null
+    ): Pair<Pair<String, ProfileItem>, VerifyResult>? = coroutineScope {
+        if (items.isEmpty()) return@coroutineScope null
+        if (V2WCoreScanner.findV2WScanExecutable(v2wPath) == null) {
+            return@coroutineScope verifyListInParallel(
+                items = items,
+                concurrency = verifyConcurrency,
+                xrayPath = xrayPath,
+                timeoutMs = timeoutMs,
+                speedCheckEnabled = speedCheckEnabled,
+                minSpeedMbps = minSpeedMbps,
+                bytesToDownload = bytesToDownload,
+                customEndpointUrl = customEndpointUrl,
+                endpointE2eCheck = endpointE2eCheck,
+                serviceCheckEnabled = serviceCheckEnabled,
+                servicesList = servicesList,
+                onFailed = onFailed
+            )
+        }
+
+        val channel = Channel<V2WScanCandidate>(Channel.UNLIMITED)
+        val seenGuids = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+        val rejectedGuids = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+        val winnerFound = java.util.concurrent.atomic.AtomicBoolean(false)
+        val winnerResult = CompletableDeferred<Pair<Pair<String, ProfileItem>, VerifyResult>?>()
+
+        val scanJob = launch(Dispatchers.IO) {
+            try {
+                V2WCoreScanner.runStreamingScan(
+                    servers = items,
+                    customBinaryPath = v2wPath,
+                    firstOnly = false,
+                    concurrency = v2wCoreSockets,
+                    tcpConcurrency = tcpPrecheckConcurrency,
+                    fullVerifyMode = v2wFullVerifyMode,
+                    destUrl = connCheckUrl,
+                    endpointUrl = customEndpointUrl,
+                    endpointE2e = endpointE2eCheck,
+                    serviceCheck = serviceCheckEnabled && customEndpointUrl.isNullOrBlank(),
+                    services = servicesList,
+                    onNodeHit = { guid, profile, delayMs, checkedByV2W ->
+                        if (seenGuids.add(guid)) {
+                            channel.trySend(V2WScanCandidate(guid, profile, delayMs, checkedByV2W))
+                        }
+                        winnerFound.get()
+                    }
+                )
+            } finally {
+                channel.close()
+            }
+        }
+
+        val win = try {
+            val workerCount = verifyConcurrency.coerceIn(1, items.size)
+            val workers = (0 until workerCount).map {
+                launch(Dispatchers.IO) {
+                    for (candidate in channel) {
+                        if (!isActive || winnerFound.get()) break
+                        val serverName = candidate.profile.remarks.ifBlank { candidate.profile.server }
+                        val res = if (!testBeforeConnect) {
+                            VerifyResult(success = true, latencyMs = candidate.delayMs.coerceAtLeast(1L))
+                        } else {
+                            DesktopProfileVerifier.verifyProfile(
+                                profile = candidate.profile,
+                                xrayBinaryPath = xrayPath,
+                                timeoutMs = timeoutMs,
+                                speedCheckEnabled = speedCheckEnabled,
+                                minSpeedMbps = minSpeedMbps,
+                                bytesToDownload = bytesToDownload,
+                                customEndpointUrl = customEndpointUrl,
+                                endpointE2eCheckEnabled = endpointE2eCheck,
+                                serviceCheckEnabled = serviceCheckEnabled,
+                                servicesToCheck = servicesList,
+                                speedOnlyMode = candidate.checkedByV2W && v2wFullVerifyMode,
+                                preMeasuredLatencyMs = candidate.delayMs,
+                                onStatusUpdate = { text ->
+                                    if (!winnerFound.get()) {
+                                        onStageChanged?.invoke(SmartConnectStage.VERIFYING_NODE, text)
+                                    }
+                                }
+                            )
+                        }
+
+                        if (res.success) {
+                            val effectiveRes = if (res.latencyMs > 0) res else res.copy(latencyMs = candidate.delayMs)
+                            if (winnerFound.compareAndSet(false, true)) {
+                                winnerResult.complete((candidate.guid to candidate.profile) to effectiveRes)
+                                scanJob.cancel()
+                                V2WCoreScanner.stop()
+                                channel.close()
+                            }
+                            break
+                        } else {
+                            GeekModeLogger.log("SmartConnect", "Топ-сервер $serverName не прошел проверку (${res.errorMessage ?: "таймаут"})")
+                            if (rejectedGuids.add(candidate.guid)) {
+                                onFailed?.invoke(candidate.guid, candidate.profile)
+                            }
+                        }
+                    }
+                }
+            }
+
+            launch {
+                workers.joinAll()
+                if (!winnerResult.isCompleted) {
+                    winnerResult.complete(null)
+                }
+            }
+
+            val resolved = winnerResult.await()
+            workers.forEach { it.cancel() }
+            resolved
+        } finally {
+            scanJob.cancel()
+            V2WCoreScanner.stop()
+        }
+
+        if (win == null && isActive && networkStatusProvider() != NetworkStatusChecker.STATUS_NO_INTERNET && onFailed != null) {
+            for ((guid, profile) in items) {
+                if (rejectedGuids.add(guid)) {
+                    onFailed.invoke(guid, profile)
+                }
+            }
+        }
+        win
     }
 
     private suspend fun verifyListInParallel(
@@ -889,7 +1058,7 @@ class DesktopSmartConnectManager(
                 return@launch
             }
             val needed = limit - currentVips.size
-            GeekModeLogger.log("SmartConnect", "Фоновое пополнение VIP-кэша (свободно мест: $needed)...")
+            GeekModeLogger.log("SmartConnect", "Фоновое пополнение топ-кэша (свободно мест: $needed)...")
             var added = 0
             for (candidate in leftovers) {
                 if (serverRepo.getVipServerGuids().size >= limit) break
@@ -914,12 +1083,12 @@ class DesktopSmartConnectManager(
                         onNodeVerified?.invoke(candidate.guid, lat)
                     }
                     added++
-                    GeekModeLogger.log("SmartConnect", "Узел ${candidate.profile.remarks} добавлен в VIP кэш.")
+                    GeekModeLogger.log("SmartConnect", "Узел ${candidate.profile.remarks} добавлен в топ-кэш.")
                     if (added >= needed) break
                 }
             }
             if (added > 0) {
-                GeekModeLogger.log("SmartConnect", "Фоновое пополнение VIP завершено. Добавлено: $added узлов.")
+                GeekModeLogger.log("SmartConnect", "Фоновое пополнение топ-кэша завершено. Добавлено: $added узлов.")
             }
         }
     }

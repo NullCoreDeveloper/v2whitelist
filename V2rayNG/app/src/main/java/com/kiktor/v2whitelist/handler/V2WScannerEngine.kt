@@ -175,7 +175,12 @@ object V2WScannerEngine {
         isStartup: Boolean,
         internetStatus: Int = 0,
         sendStatus: (String) -> Unit,
-        connectToBest: suspend (Pair<String, ProfileItem>, Boolean) -> Unit
+        connectToBest: suspend (Triple<String, ProfileItem, Long>, Boolean) -> Unit,
+        showInitStatus: Boolean = true,
+        showNoServersStatus: Boolean = true,
+        cacheLeftovers: Boolean = true,
+        onCandidateRejected: ((String, ProfileItem) -> Unit)? = null,
+        onCandidateConnected: ((String, ProfileItem) -> Unit)? = null
     ): Boolean = coroutineScope {
         
         val concurrency = MmkvManager.getV2wCoreConcurrency()
@@ -183,7 +188,7 @@ object V2WScannerEngine {
         val fullVerifyMode = MmkvManager.isV2wFullVerifyMode()
         val profileCheckEnabled = MmkvManager.decodeSettingsBool(AppConfig.PREF_PROFILE_CHECK_ENABLED, true)
 
-        if (internetStatus == 0) {
+        if (showInitStatus && internetStatus == 0) {
             sendStatus(context.getString(R.string.v2w_core_init))
         }
 
@@ -198,6 +203,7 @@ object V2WScannerEngine {
 
         val channel = Channel<V2WScanCandidate>(Channel.UNLIMITED)
         val scanContinuation = java.util.concurrent.atomic.AtomicReference<kotlinx.coroutines.CancellableContinuation<Unit>?>(null)
+        val seenGuids = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
         val callback = object : V2WScanCallback {
             override fun onServerSuccess(configUrl: String?, delay: Long) {
                 val cont = scanContinuation.get()
@@ -211,7 +217,7 @@ object V2WScannerEngine {
                         urlToGuid = urlToGuid,
                         servers = servers
                     )
-                    if (candidate != null) {
+                    if (candidate != null && seenGuids.add(candidate.guid)) {
                         GeekModeLogger.log("v2w-core", "Node responded: ${candidate.profile.remarks} (${delay}ms, v2wChecked=${candidate.checkedByV2W})")
                         channel.trySend(candidate)
                     }
@@ -262,32 +268,35 @@ object V2WScannerEngine {
 
                 for (candidate in channel) {
                     if (!isActive) break
-                    val candidatePair = Pair(candidate.guid, candidate.profile)
+                    val candidateTriple = Triple(candidate.guid, candidate.profile, candidate.delay)
                     
                     if (profileCheckEnabled) {
                         if (
                             NodeTesterManager.verifyProfile(
                                 context = context,
-                                guid = candidatePair.first,
-                                showStatus = (internetStatus == 0),
+                                guid = candidate.guid,
+                                showStatus = (showInitStatus && internetStatus == 0),
                                 speedOnlyMode = candidate.checkedByV2W,
                                 preMeasuredLatencyMs = candidate.delay
                             )
                         ) {
-                            GeekModeLogger.log("v2w-core", "Connecting to verified node: ${candidatePair.second.remarks}")
+                            GeekModeLogger.log("v2w-core", "Connecting to verified node: ${candidate.profile.remarks}")
+                            onCandidateConnected?.invoke(candidate.guid, candidate.profile)
                             scannerJob.cancel()
-                            connectToBest(candidatePair, isStartup)
+                            connectToBest(candidateTriple, isStartup)
                             connected = true
                             break
                         } else {
-                            if (internetStatus == 0) {
+                            onCandidateRejected?.invoke(candidate.guid, candidate.profile)
+                            if (showInitStatus && internetStatus == 0) {
                                 sendStatus(context.getString(R.string.status_profile_check_failed))
                             }
                         }
                     } else {
-                        GeekModeLogger.log("v2w-core", "Connecting to node (no profile check): ${candidatePair.second.remarks}")
+                        GeekModeLogger.log("v2w-core", "Connecting to node (no profile check): ${candidate.profile.remarks}")
+                        onCandidateConnected?.invoke(candidate.guid, candidate.profile)
                         scannerJob.cancel()
-                        connectToBest(candidatePair, isStartup)
+                        connectToBest(candidateTriple, isStartup)
                         connected = true
                         break
                     }
@@ -298,29 +307,31 @@ object V2WScannerEngine {
         }
 
         if (connected) {
-            // Drain the channel for any extra servers that succeeded before we stopped the scanner
-            val leftovers = mutableListOf<Triple<String, ProfileItem, Long>>()
-            var leftoverSpeedOnly = false
-            while (true) {
-                val item = channel.tryReceive().getOrNull() ?: break
-                leftovers.add(Triple(item.guid, item.profile, item.delay))
-                if (item.checkedByV2W) {
-                    leftoverSpeedOnly = true
+            if (cacheLeftovers) {
+                // Drain the channel for any extra servers that succeeded before we stopped the scanner
+                val leftovers = mutableListOf<Triple<String, ProfileItem, Long>>()
+                var leftoverSpeedOnly = false
+                while (true) {
+                    val item = channel.tryReceive().getOrNull() ?: break
+                    leftovers.add(Triple(item.guid, item.profile, item.delay))
+                    if (item.checkedByV2W) {
+                        leftoverSpeedOnly = true
+                    }
                 }
-            }
-            if (leftovers.isNotEmpty()) {
-                GeekModeLogger.log("SmartConnect", "v2w-core: found ${leftovers.size} leftover servers, sending to VIP cache verification")
-                NodeTesterManager.verifyAndCacheLeftovers(
-                    context = context.applicationContext,
-                    candidates = leftovers,
-                    speedOnlyMode = leftoverSpeedOnly
-                )
+                if (leftovers.isNotEmpty()) {
+                    GeekModeLogger.log("SmartConnect", "v2w-core: found ${leftovers.size} leftover servers, sending to Top cache verification")
+                    NodeTesterManager.verifyAndCacheLeftovers(
+                        context = context.applicationContext,
+                        candidates = leftovers,
+                        speedOnlyMode = leftoverSpeedOnly
+                    )
+                }
             }
             return@coroutineScope true
         }
 
         // If no working server was found across all servers, report status if fallback is disabled
-        if (!MmkvManager.isV2wFallbackEnabled()) {
+        if (showNoServersStatus && !MmkvManager.isV2wFallbackEnabled()) {
             sendStatus(context.getString(R.string.status_no_servers))
         }
         return@coroutineScope false

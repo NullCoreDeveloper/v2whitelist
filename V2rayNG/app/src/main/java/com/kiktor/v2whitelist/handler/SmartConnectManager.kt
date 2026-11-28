@@ -196,46 +196,17 @@ object SmartConnectManager {
 
 
 
-    suspend fun findMoreVipServers(context: Context): Boolean = withContext(Dispatchers.IO) {
-        NetworkManager.waitForInternet(context)
-        val allServers = MmkvManager.decodeServerList()
-        val currentVipGuids = MmkvManager.getVipCache().toSet()
-        val candidates = filterServers(allServers, null)
-            .filter { !currentVipGuids.contains(it.first) }
-            .shuffled()
-        
-        if (candidates.isEmpty()) {
-            GeekModeLogger.log("SmartConnect", "findMoreVipServers: no new servers available to check")
-            return@withContext false
+    private fun recordVipFailure(guid: String, remarks: String) {
+        val fails = (vipFailCounters[guid] ?: 0) + 1
+        vipFailCounters[guid] = fails
+        if (fails >= 3) {
+            GeekModeLogger.log("SmartConnect", "Top Cache: server $remarks ($guid) failed check 3 times ($fails/3), removing")
+            MmkvManager.removeVipServer(guid)
+            vipFailCounters.remove(guid)
+        } else {
+            GeekModeLogger.log("SmartConnect", "Top Cache: server $remarks ($guid) temporarily failed check ($fails/3), keeping in Top")
         }
-        
-        val chunkedServers = buildProportionalChunks(candidates)
-        if (chunkedServers.isEmpty()) return@withContext false
-        
-        val chunk = chunkedServers.first()
-        GeekModeLogger.log("SmartConnect", "findMoreVipServers: starting chunk check of ${chunk.size} servers to replenish VIP")
-        
-        val results = NodeTesterManager.testServers(context, chunk)
-        if (results.isEmpty()) {
-            GeekModeLogger.log("SmartConnect", "findMoreVipServers: chunk yielded no results")
-            return@withContext false
-        }
-        
-        var added = 0
-        for (candidate in results) {
-            val success = NodeTesterManager.verifyProfile(context, candidate.first)
-            if (success) {
-                MmkvManager.addVipServer(candidate.first)
-                GeekModeLogger.log("SmartConnect", "findMoreVipServers: server ${candidate.second.remarks} added to VIP cache")
-                added++
-            }
-        }
-        
-        GeekModeLogger.log("SmartConnect", "findMoreVipServers: completed, added $added servers")
-        return@withContext added > 0
     }
-
-    
 
     const val SUBSCRIPTION_ID = "v2whitelist_hardcoded_sub"
     const val UPDATE_INTERVAL_MS = 60 * 60 * 1000L // 1 hour
@@ -243,13 +214,13 @@ object SmartConnectManager {
 
 
     /**
-     * Быстрый путь (Fast Path): проверяем серверы из VIP-кэша.
+     * Быстрый путь (Fast Path): проверяем серверы из Топ-кэша.
      */
     private suspend fun checkVipCacheAndConnect(context: Context, isStartup: Boolean = false, excludeGuid: String? = null): Boolean {
         val vipGuids = MmkvManager.getVipCache()
         if (vipGuids.isEmpty()) return false
 
-        GeekModeLogger.log("SmartConnect", "VIP Cache: checking ${vipGuids.size} servers")
+        GeekModeLogger.log("SmartConnect", "Top Cache: checking ${vipGuids.size} servers")
         
         val vipCandidates = mutableListOf<Pair<String, ProfileItem>>()
         val invalidGuids = mutableListOf<String>()
@@ -266,11 +237,46 @@ object SmartConnectManager {
         
         val filteredVipCandidates = filterServerPairs(vipCandidates, excludeGuid = excludeGuid)
         if (filteredVipCandidates.isEmpty()) {
-            GeekModeLogger.log("SmartConnect", "VIP Cache: no VIP servers match current filters")
+            GeekModeLogger.log("SmartConnect", "Top Cache: no Top servers match current filters")
             return false
         }
         
         sendStatus(context, context.getString(R.string.status_checking_vip_servers))
+
+        if (MmkvManager.isV2wCoreEnabled()) {
+            val rejectedGuids = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+            val v2wSuccess = V2WScannerEngine.runV2WCoreScan(
+                context = context,
+                servers = filteredVipCandidates,
+                isStartup = isStartup,
+                internetStatus = 0,
+                sendStatus = { status -> sendStatus(context, status) },
+                connectToBest = { best, startup -> connectToBest(context, best, startup, isFromVipCache = true) },
+                showInitStatus = false,
+                showNoServersStatus = false,
+                cacheLeftovers = false,
+                onCandidateConnected = { guid, _ -> vipFailCounters[guid] = 0 },
+                onCandidateRejected = { guid, profile ->
+                    if (rejectedGuids.add(guid)) {
+                        recordVipFailure(guid, profile.remarks)
+                    }
+                }
+            )
+            if (v2wSuccess) {
+                return true
+            }
+            if (kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]?.isActive != false &&
+                NetworkManager.checkInternetStatus() != 2
+            ) {
+                for ((guid, profile) in filteredVipCandidates) {
+                    if (rejectedGuids.add(guid)) {
+                        recordVipFailure(guid, profile.remarks)
+                    }
+                }
+            }
+            GeekModeLogger.log("SmartConnect", "Top Cache: v2w-core found no working servers in Top cache")
+            return false
+        }
         
         val results = NodeTesterManager.testServers(context, filteredVipCandidates)
         val profileCheckEnabled = MmkvManager.decodeSettingsBool(AppConfig.PREF_PROFILE_CHECK_ENABLED, true)
@@ -288,15 +294,7 @@ object SmartConnectManager {
                     }
                     return true
                 } else {
-                    val fails = (vipFailCounters[candidate.first] ?: 0) + 1
-                    vipFailCounters[candidate.first] = fails
-                    if (fails >= 3) {
-                        GeekModeLogger.log("SmartConnect", "VIP Cache: server ${candidate.first} failed deep check 3 times ($fails/3), removing")
-                        MmkvManager.removeVipServer(candidate.first)
-                        vipFailCounters.remove(candidate.first)
-                    } else {
-                        GeekModeLogger.log("SmartConnect", "VIP Cache: server ${candidate.first} temporarily failed check ($fails/3), keeping in VIP")
-                    }
+                    recordVipFailure(candidate.first, candidate.second.remarks)
                 }
             }
         } else {
@@ -312,7 +310,7 @@ object SmartConnectManager {
             }
         }
         
-        GeekModeLogger.log("SmartConnect", "VIP Cache: all valid servers failed")
+        GeekModeLogger.log("SmartConnect", "Top Cache: all valid servers failed")
         return false
     }
 
@@ -333,7 +331,7 @@ object SmartConnectManager {
 
         MmkvManager.addVipServer(best.first)
         MmkvManager.saveLastConnectedServer(best.first)
-        GeekModeLogger.log("SmartConnect", "SmartConnect: server ${best.second.remarks} saved to top VIP cache")
+        GeekModeLogger.log("SmartConnect", "SmartConnect: server ${best.second.remarks} saved to top cache")
 
         // Завершаем фазу сканирования до запуска/переключения сервиса, чтобы MSG_STATE_START_SUCCESS
         // сразу переключил главный экран в статус "Подключено"
@@ -503,12 +501,12 @@ object SmartConnectManager {
 
             if (MmkvManager.isV2wCoreEnabled()) {
                 val v2wSuccess = V2WScannerEngine.runV2WCoreScan(
-                    context, 
-                    filteredServers, 
+                    context,
+                    filteredServers,
                     isStartup = true,
                     internetStatus = internetStatus,
                     sendStatus = { status -> sendStatus(context, status) },
-                    connectToBest = { candidate, startup -> connectToBest(context, Triple(candidate.first, candidate.second, 0L), startup) }
+                    connectToBest = { candidate, startup -> connectToBest(context, candidate, startup) }
                 )
                 if (v2wSuccess) {
                     return@withContext true
@@ -694,13 +692,19 @@ object SmartConnectManager {
                 return@withContext false
             }
 
+            // ── Быстрый путь: Топ-кэш (Auto Failover) ──────────────────────────────
+            if (checkVipCacheAndConnect(context, isStartup = false, excludeGuid = currentGuid)) {
+                NotificationManager.cancelFailoverNotification()
+                return@withContext true
+            }
+
             if (MmkvManager.isV2wCoreEnabled()) {
                 val v2wSuccess = V2WScannerEngine.runV2WCoreScan(
-                    context, 
-                    filteredServers, 
+                    context,
+                    filteredServers,
                     isStartup = false,
                     sendStatus = { status -> sendStatus(context, status) },
-                    connectToBest = { candidate, startup -> connectToBest(context, Triple(candidate.first, candidate.second, 0L), startup) }
+                    connectToBest = { candidate, startup -> connectToBest(context, candidate, startup) }
                 )
                 if (v2wSuccess) {
                     return@withContext true
@@ -711,12 +715,6 @@ object SmartConnectManager {
                 GeekModeLogger.log("SmartConnect", "v2w-core found no working servers in switchToNextServer, falling back to classic scanner")
                 sendStatus(context, context.getString(R.string.status_v2w_fallback_to_classic))
                 delay(1000)
-            }
-
-            // ── Быстрый путь: VIP Кэш (Auto Failover) ──────────────────────────────
-            if (checkVipCacheAndConnect(context, isStartup = false, excludeGuid = currentGuid)) {
-                NotificationManager.cancelFailoverNotification()
-                return@withContext true
             }
 
             sendStatus(context, context.getString(R.string.status_switching_server))
