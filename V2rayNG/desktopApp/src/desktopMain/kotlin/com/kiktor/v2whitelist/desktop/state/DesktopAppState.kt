@@ -508,6 +508,8 @@ class DesktopAppState(
     @Volatile
     private var activeTunBindInterface: String? = null
 
+    private val isSyncingRemoteDefaults = java.util.concurrent.atomic.AtomicBoolean(false)
+
     val esapManager = DesktopEsapManager(scope = scope)
     val esapState: StateFlow<EsapStoreState> = esapManager.state
 
@@ -684,6 +686,7 @@ class DesktopAppState(
                         delay(10_000L)
                         if (coreState.value == DesktopCoreState.RUNNING) {
                             GeekModeLogger.log("Subscriptions", "VPN активен: запуск отложенного обновления подписок через защищённое соединение...")
+                            syncRemoteDefaultsIfDueAsync()
                             updateAllActiveSubscriptions()
                         }
                     }
@@ -702,9 +705,10 @@ class DesktopAppState(
         // Автоматическая фоновая проверка обновлений при старте и периодически (если включено)
         restartPeriodicAppUpdateCheck()
 
-        // Проверка конфликтующего ПО (Zapret / сторонние TUN/VPN) и плановое автообновление geo-баз
+        // Проверка конфликтующего ПО (Zapret / сторонние TUN/VPN) и плановое автообновление geo-баз и дефолтных подписок
         checkNetworkConflictsAsync()
         checkGeoAssetsAutoUpdateIfDue()
+        syncRemoteDefaultsIfDueAsync()
 
         // Когда VPN подключается (актуально, если GitHub недоступен напрямую при старте),
         // повторно запускаем проверку обновлений при устаревшем/неудачном последнем чеке
@@ -852,7 +856,7 @@ class DesktopAppState(
             emptyList()
         }
 
-        val CURRENT_DEFAULTS_VERSION = 3
+        val CURRENT_DEFAULTS_VERSION = 4
         val currentDefaultsVersion = settingsRepo.getInt("pref_defaults_version_v2", 1)
         val defaultIds = DefaultSubscriptions.PREPOPULATED_SUBS.map { it.id }.toSet()
 
@@ -862,6 +866,7 @@ class DesktopAppState(
             val allDeprecated = obsoleteDefIds + setOf(
                 "def_cid_white", "def_bywarm_rser", "def_vsevj_obwl",
                 "def_zieng2", "def_kizyak_white", "def_kizyak_white_v6", "def_kizyak_black",
+                "def_kizyak_v7", "def_kizyak_v6", "def_kizyak_v6_bl", "def_kizyak_v8",
                 "def_hiztin_gribi", "def_cyberportal_cp002", "def_cyberportal_cp035",
                 "def_cyberportal_cp006", "def_cyberportal_cp008", "def_airlink_whitelist",
                 "def_etoneya_gemini", "def_etoneya_ytm", "def_mifa_bobrik", "def_igareck_white"
@@ -871,40 +876,91 @@ class DesktopAppState(
             settingsRepo.setInt("pref_defaults_version_v2", CURRENT_DEFAULTS_VERSION)
         }
 
-        // Если список пуст, наполняем встроенными (за исключением тех, что пользователь явно удалял)
-        val initialSubs = if (currentList.isEmpty()) {
-            val defaults = DefaultSubscriptions.PREPOPULATED_SUBS.filter { !removedSet.contains(it.id) }
-            saveSubscriptionsToStorage(defaults)
-            settingsRepo.setBoolean("pref_auto_subs_synced_v3", true)
-            defaults
-        } else {
-            val existingMap = currentList.associateBy { it.id }.toMutableMap()
-            // Обновляем имена (с TG-тегами) и свойства для существующих дефолтных
-            for (defSub in DefaultSubscriptions.PREPOPULATED_SUBS) {
-                if (removedSet.contains(defSub.id)) continue
-                val existing = existingMap[defSub.id]
-                if (existing != null) {
-                    existingMap[defSub.id] = defSub.copy(
-                        enabled = existing.enabled,
-                        lastUpdated = existing.lastUpdated,
-                        lastUpdateFailed = existing.lastUpdateFailed
-                    )
-                } else {
-                    existingMap[defSub.id] = defSub
-                }
+        val cachedManifest = settingsRepo.getString("pref_remote_defaults_cache_json", "")
+            .takeIf { it.isNotBlank() }
+            ?.let { com.kiktor.v2whitelist.core.subscription.defaults.RemoteDefaultSubscriptionsSync.parseAndValidateManifest(it) }
+        val defaultsToMerge = cachedManifest ?: DefaultSubscriptions.PREPOPULATED_SUBS
+        val mergeResult = com.kiktor.v2whitelist.core.subscription.defaults.RemoteDefaultSubscriptionsSync.mergeSubscriptions(
+            currentSubs = currentList,
+            defaults = defaultsToMerge,
+            removedSubIds = removedSet,
+            isRemoteAuthoritative = (cachedManifest != null)
+        )
+        if (mergeResult.deletedDefaultIds.isNotEmpty()) {
+            removeServersForDeletedSubIds(mergeResult.deletedDefaultIds)
+        }
+        val initialSubs = mergeResult.subscriptions
+        if (currentList.isEmpty() || mergeResult.changed) {
+            saveSubscriptionsToStorage(initialSubs)
+            if (currentList.isEmpty()) {
+                settingsRepo.setBoolean("pref_auto_subs_synced_v3", true)
             }
-            for ((id, sub) in existingMap) {
-                val normalized = CustomSubData.normalizeScenarios(sub.targetScenarios)
-                if (normalized != sub.targetScenarios) {
-                    existingMap[id] = sub.copy(targetScenarios = normalized)
-                }
-            }
-            val merged = existingMap.values.toList()
-            saveSubscriptionsToStorage(merged)
-            merged
         }
 
         _subscriptions.value = initialSubs
+    }
+
+    private fun removeServersForDeletedSubIds(deletedIds: List<String>) {
+        if (deletedIds.isEmpty()) return
+        val deletedSet = deletedIds.toSet()
+        val toRemoveGuids = serverRepo.serversFlow.value.filter { (_, profile) ->
+            deletedSet.contains(profile.subscriptionId) ||
+                deletedSet.any { id -> profile.subscriptionId == "custom_sub_$id" }
+        }.map { it.first }
+        if (toRemoveGuids.isNotEmpty()) {
+            serverRepo.removeServers(toRemoveGuids)
+            _selectedGuid.value = serverRepo.getSelectedServerGuid()
+        }
+    }
+
+    fun syncRemoteDefaultsIfDueAsync(force: Boolean = false) {
+        if (!autoCheckNetworkOnStart && !force) return
+        val nowMs = System.currentTimeMillis()
+        val lastSyncMs = settingsRepo.getString("pref_remote_defaults_last_sync_ms", "0").toLongOrNull() ?: 0L
+        if (!force && !com.kiktor.v2whitelist.core.subscription.defaults.RemoteDefaultSubscriptionsSync.isSyncDue(lastSyncMs, nowMs)) {
+            return
+        }
+        if (!isSyncingRemoteDefaults.compareAndSet(false, true)) return
+
+        scope.launch {
+            try {
+                val proxyPort = if (coreState.value == DesktopCoreState.RUNNING && httpPort.value > 0) {
+                    httpPort.value
+                } else {
+                    0
+                }
+                val fetched = withContext(Dispatchers.IO) {
+                    com.kiktor.v2whitelist.core.subscription.defaults.RemoteDefaultSubscriptionsSync.fetchManifest(
+                        httpProxyHost = "127.0.0.1",
+                        httpProxyPort = proxyPort
+                    )
+                } ?: return@launch
+
+                val (rawManifest, remoteDefaults) = fetched
+                settingsRepo.setString("pref_remote_defaults_cache_json", rawManifest)
+                settingsRepo.setString("pref_remote_defaults_last_sync_ms", nowMs.toString())
+
+                val mergeResult = com.kiktor.v2whitelist.core.subscription.defaults.RemoteDefaultSubscriptionsSync.mergeSubscriptions(
+                    currentSubs = _subscriptions.value,
+                    defaults = remoteDefaults,
+                    removedSubIds = _removedSubIds.value,
+                    isRemoteAuthoritative = true
+                )
+                if (mergeResult.changed) {
+                    _subscriptions.value = mergeResult.subscriptions
+                    saveSubscriptionsToStorage(mergeResult.subscriptions)
+                    removeServersForDeletedSubIds(mergeResult.deletedDefaultIds)
+                    GeekModeLogger.log(
+                        "Subscriptions",
+                        "Синхронизация subscriptions.json: всего=${mergeResult.subscriptions.size}, удалено=${mergeResult.deletedDefaultIds.size}"
+                    )
+                }
+            } catch (e: Exception) {
+                GeekModeLogger.log("Subscriptions", "Не удалось синхронизировать subscriptions.json: ${e.message}")
+            } finally {
+                isSyncingRemoteDefaults.set(false)
+            }
+        }
     }
 
     private fun saveSubscriptionsToStorage(subs: List<CustomSubData>) {
@@ -1301,7 +1357,13 @@ class DesktopAppState(
         val current = _subscriptions.value.toMutableList()
         val index = current.indexOfFirst { it.id == subData.id }
         if (index >= 0) {
-            current[index] = subData
+            val existing = current[index]
+            val markedModified = if (existing.id.startsWith("def_")) {
+                existing.userModified || existing.hasEditableChangesComparedTo(subData)
+            } else {
+                subData.userModified
+            }
+            current[index] = subData.copy(userModified = markedModified)
         } else {
             val newSub = if (subData.id.isBlank()) subData.copy(id = "custom_sub_${UUID.randomUUID().toString().take(8)}") else subData
             current.add(newSub)
