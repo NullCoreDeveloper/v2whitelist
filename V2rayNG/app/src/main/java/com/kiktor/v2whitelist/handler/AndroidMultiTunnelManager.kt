@@ -88,8 +88,12 @@ object AndroidMultiTunnelManager {
 
     val snapshot: StateFlow<MultiTunnelSnapshot> = coordinator.snapshot
 
-    init {
-        scope.launch {
+    @Volatile
+    private var stateSyncJob: kotlinx.coroutines.Job? = null
+
+    private fun ensureStateSyncStarted() {
+        if (stateSyncJob?.isActive == true) return
+        stateSyncJob = scope.launch {
             var prevSummary = ""
             coordinator.snapshot.collect { snap ->
                 val slotsSummary = snap.slots.joinToString(",") { "${it.chainTag}:${it.status}" }
@@ -132,6 +136,7 @@ object AndroidMultiTunnelManager {
     fun onConnected(context: Context, primaryGuid: String, primaryRemarks: String) {
         val ctx = context.applicationContext
         appContext = ctx
+        ensureStateSyncStarted()
 
         val enabled = MmkvManager.decodeSettingsBool(AppConfig.PREF_MULTI_TUNNEL_ENABLED, false)
         if (!enabled) {
@@ -204,12 +209,60 @@ object AndroidMultiTunnelManager {
         }
 
         val vipSet = MmkvManager.getVipCache().toSet()
-        val ordered = buildList {
-            addAll(filtered.filter { vipSet.contains(it.first) })
-            addAll(filtered.filter { !vipSet.contains(it.first) }.shuffled().take(60))
+        val vipCandidates = filtered.filter { vipSet.contains(it.first) }
+        val regularCandidates = filtered.filter { !vipSet.contains(it.first) }
+        val rankedRegular = runCatching {
+            AndroidEsapManager.rankCandidates(
+                context = ctx,
+                candidates = regularCandidates,
+                networkContext = AndroidEsapManager.resolveNetworkContext(),
+                mode = AndroidEsapManager.resolveCurrentMode()
+            )
+        }.getOrElse { regularCandidates.shuffled() }
+
+        if (MmkvManager.isV2wCoreEnabled()) {
+            val parentCtx = currentCoroutineContext()
+            if (vipCandidates.isNotEmpty()) {
+                GeekModeLogger.log("MultiTunnel", "Standby search (v2w-core Top Cache): ${vipCandidates.size} candidates")
+                val vipWinner = V2WScannerEngine.findFirstVerifiedStandby(
+                    context = ctx,
+                    servers = vipCandidates,
+                    shouldContinue = { parentCtx.isActive && V2RayServiceManager.isRunning() }
+                )
+                if (vipWinner != null) {
+                    val name = vipWinner.second.remarks.ifBlank { vipWinner.second.server.orEmpty() }
+                    GeekModeLogger.log("MultiTunnel", "Standby candidate verified via v2w-core (Top Cache): $name")
+                    return vipWinner.first to name
+                }
+            }
+
+            val v2wPool = rankedRegular.take(200)
+            if (v2wPool.isNotEmpty() && parentCtx.isActive && V2RayServiceManager.isRunning()) {
+                GeekModeLogger.log("MultiTunnel", "Standby search (v2w-core ESAP): ${v2wPool.size} candidates")
+                val v2wWinner = V2WScannerEngine.findFirstVerifiedStandby(
+                    context = ctx,
+                    servers = v2wPool,
+                    shouldContinue = { parentCtx.isActive && V2RayServiceManager.isRunning() }
+                )
+                if (v2wWinner != null) {
+                    val name = v2wWinner.second.remarks.ifBlank { v2wWinner.second.server.orEmpty() }
+                    GeekModeLogger.log("MultiTunnel", "Standby candidate verified via v2w-core: $name")
+                    return v2wWinner.first to name
+                }
+            }
+
+            if (!MmkvManager.isV2wFallbackEnabled()) {
+                return null
+            }
+            GeekModeLogger.log("MultiTunnel", "Standby search: v2w-core found nothing, falling back to Xray check")
         }
 
-        GeekModeLogger.log("MultiTunnel", "Standby search started: filtered=${filtered.size}, pool=${ordered.size}")
+        val ordered = buildList {
+            addAll(vipCandidates)
+            addAll(rankedRegular.take(60))
+        }
+
+        GeekModeLogger.log("MultiTunnel", "Standby fallback search started: filtered=${filtered.size}, pool=${ordered.size}")
         val tcpReachable = precheckTcp(ordered)
         if (tcpReachable.isEmpty()) {
             GeekModeLogger.log("MultiTunnel", "Standby search: 0 TCP-reachable servers out of ${ordered.size}")

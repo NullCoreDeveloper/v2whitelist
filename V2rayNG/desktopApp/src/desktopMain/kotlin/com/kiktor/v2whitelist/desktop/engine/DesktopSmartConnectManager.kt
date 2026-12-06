@@ -1205,7 +1205,6 @@ class DesktopSmartConnectManager(
             val customEndpointUrl = if (settingsRepo.getBoolean("pref_custom_endpoint_enabled", false)) {
                 settingsRepo.getString("pref_custom_endpoint_url").ifBlank { null }
             } else null
-            if (customEndpointUrl.isNullOrBlank()) return@withContext null
 
             val allPublicServers = serverRepo.serversFlow.value.filter {
                 !PersonalServersConfig.isPersonalServer(it.second.subscriptionId)
@@ -1217,21 +1216,34 @@ class DesktopSmartConnectManager(
                 .filter { (guid, _) -> !excludeGuids.contains(guid) }
             if (candidates.isEmpty()) return@withContext null
 
+            val serviceCheckEnabled = settingsRepo.getBoolean("pref_service_check_enabled", false) &&
+                customEndpointUrl.isNullOrBlank()
+            val servicesList = if (serviceCheckEnabled) {
+                com.kiktor.v2whitelist.core.model.servicecheck.ServiceCheckItem.parseList(
+                    settingsRepo.getString("pref_service_check_items", "")
+                )
+            } else emptyList()
+
+            val esapMode = when {
+                !customEndpointUrl.isNullOrBlank() -> EsapMode.EXIT_NODE
+                serviceCheckEnabled -> EsapMode.SERVICES
+                else -> EsapMode.STANDARD
+            }
+
             val vipSet = serverRepo.getVipServerGuids().toSet()
+            val vipCandidates = candidates.filter { vipSet.contains(it.first) }
             val regularFiltered = candidates.filter { !vipSet.contains(it.first) }
             val esapCtx = EsapNetworkContext.fromInternetStatus(networkStatusProvider())
             val regularOrdered = esapManager?.rankCandidates(
                 regularFiltered,
                 esapCtx,
-                EsapMode.EXIT_NODE,
+                esapMode,
                 filterConfig.groupRegexMap
             ) ?: regularFiltered.shuffled()
-            val orderedCandidates = buildList {
-                addAll(candidates.filter { vipSet.contains(it.first) })
-                addAll(regularOrdered.take(80))
-            }
 
             val xrayPath = settingsRepo.getString("xray_path")
+                .takeIf { it.isNotBlank() && java.io.File(it).exists() }
+            val v2wPath = settingsRepo.getString("v2w_scan_path")
                 .takeIf { it.isNotBlank() && java.io.File(it).exists() }
             val endpointE2eCheck = settingsRepo.getBoolean("pref_endpoint_e2e_check_enabled", true)
             val speedCheckEnabled = settingsRepo.getBoolean("pref_speed_test_on_check", true)
@@ -1246,8 +1258,109 @@ class DesktopSmartConnectManager(
             }
             val concurrency = settingsRepo.getInt("pref_verify_concurrency", 4).coerceIn(1, 6)
             val bindIface = resolveBindInterface()
+            val useV2wCore = settingsRepo.getBoolean("pref_use_v2w_core", true)
+            val v2wFullVerifyMode = settingsRepo.getBoolean("pref_v2w_full_verify_mode", true)
+            val v2wSockets = settingsRepo.getInt("pref_v2w_core_sockets", 35).coerceIn(8, 20)
+            val tcpPrecheckConcurrency = settingsRepo.getInt("pref_tcp_precheck_concurrency", 100).coerceIn(24, 60)
+            val connCheckUrl = V2WCoreScanner.resolveGenerate204DestUrl(
+                settingsRepo.getString("pref_conn_check_url", "")
+            )
 
-            // Быстрый TCP precheck чтобы не тратить время на мертвые хосты при поиске резерва
+            // 1. Основной путь: быстрый потоковый поиск через v2w-core (Top Cache + ESAP)
+            if (useV2wCore) {
+                val v2wPool = buildList {
+                    addAll(vipCandidates)
+                    addAll(regularOrdered.take(200))
+                }
+                if (v2wPool.isNotEmpty()) {
+                    GeekModeLogger.log("MultiTunnel", "Desktop standby search via v2w-core: ${v2wPool.size} candidates")
+                    val v2wChannel = Channel<V2WScanCandidate>(Channel.UNLIMITED)
+                    val winnerFound = java.util.concurrent.atomic.AtomicBoolean(false)
+                    val winnerResult = CompletableDeferred<Pair<String, ProfileItem>?>()
+
+                    val scanJob = launch(Dispatchers.IO) {
+                        try {
+                            V2WCoreScanner.runStreamingScan(
+                                servers = v2wPool,
+                                customBinaryPath = v2wPath,
+                                firstOnly = false,
+                                concurrency = v2wSockets,
+                                tcpConcurrency = tcpPrecheckConcurrency,
+                                fullVerifyMode = v2wFullVerifyMode,
+                                destUrl = connCheckUrl,
+                                endpointUrl = customEndpointUrl,
+                                endpointE2e = endpointE2eCheck,
+                                serviceCheck = serviceCheckEnabled,
+                                services = servicesList,
+                                bindInterface = bindIface,
+                                onNodeHit = { guid, profile, delayMs, checkedByV2W ->
+                                    v2wChannel.trySend(V2WScanCandidate(guid, profile, delayMs, checkedByV2W))
+                                    winnerFound.get()
+                                }
+                            )
+                        } finally {
+                            v2wChannel.close()
+                        }
+                    }
+
+                    val v2wWinner = try {
+                        coroutineScope {
+                            val workerCount = concurrency.coerceIn(1, 4)
+                            val workers = (0 until workerCount).map {
+                                launch(Dispatchers.IO) {
+                                    for (cand in v2wChannel) {
+                                        if (!isActive || winnerFound.get()) break
+                                        val res = DesktopProfileVerifier.verifyProfile(
+                                            profile = cand.profile,
+                                            xrayBinaryPath = xrayPath,
+                                            timeoutMs = timeoutMs,
+                                            speedCheckEnabled = speedCheckEnabled && minSpeedMbps > 0.0,
+                                            minSpeedMbps = minSpeedMbps,
+                                            bytesToDownload = speedTestBytes,
+                                            customEndpointUrl = customEndpointUrl,
+                                            endpointE2eCheckEnabled = endpointE2eCheck,
+                                            serviceCheckEnabled = serviceCheckEnabled,
+                                            servicesToCheck = servicesList,
+                                            speedOnlyMode = cand.checkedByV2W && v2wFullVerifyMode,
+                                            preMeasuredLatencyMs = cand.delayMs,
+                                            bindInterface = bindIface
+                                        )
+                                        if (res.success && winnerFound.compareAndSet(false, true)) {
+                                            if (res.latencyMs > 0L) {
+                                                onNodeVerified?.invoke(cand.guid, res.latencyMs)
+                                            }
+                                            winnerResult.complete(cand.guid to cand.profile)
+                                            scanJob.cancel()
+                                            v2wChannel.close()
+                                            break
+                                        }
+                                    }
+                                }
+                            }
+                            launch {
+                                workers.joinAll()
+                                if (!winnerResult.isCompleted) {
+                                    winnerResult.complete(null)
+                                }
+                            }
+                            winnerResult.await()
+                        }
+                    } finally {
+                        scanJob.cancel()
+                    }
+                    if (v2wWinner != null) return@withContext v2wWinner
+                }
+                if (!settingsRepo.getBoolean("pref_use_fallback_scanner", true)) {
+                    return@withContext null
+                }
+            }
+
+            // 2. Fallback: TCP precheck + Xray-проверка
+            val orderedCandidates = buildList {
+                addAll(vipCandidates)
+                addAll(regularOrdered.take(80))
+            }
+
             val tcpReachable = coroutineScope {
                 val semaphore = kotlinx.coroutines.sync.Semaphore(32)
                 orderedCandidates.map { pair ->
@@ -1289,8 +1402,8 @@ class DesktopSmartConnectManager(
                                 bytesToDownload = speedTestBytes,
                                 customEndpointUrl = customEndpointUrl,
                                 endpointE2eCheckEnabled = endpointE2eCheck,
-                                serviceCheckEnabled = false,
-                                servicesToCheck = emptyList(),
+                                serviceCheckEnabled = serviceCheckEnabled,
+                                servicesToCheck = servicesList,
                                 bindInterface = bindIface
                             )
                             if (res.success && found.compareAndSet(false, true)) {

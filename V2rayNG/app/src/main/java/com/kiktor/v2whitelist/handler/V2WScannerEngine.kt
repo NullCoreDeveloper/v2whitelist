@@ -360,4 +360,119 @@ object V2WScannerEngine {
         }
         return@coroutineScope false
     }
+
+    /**
+     * Фоновый поиск одного рабочего резервного узла для мульти-туннеля (Hot-Standby) через v2w-core.
+     * Использует щадящую конкурентность и останавливает скан сразу после первого прошедшего верификацию узла.
+     */
+    suspend fun findFirstVerifiedStandby(
+        context: Context,
+        servers: List<Pair<String, ProfileItem>>,
+        shouldContinue: () -> Boolean
+    ): Pair<String, ProfileItem>? = coroutineScope {
+        if (servers.isEmpty() || !shouldContinue()) return@coroutineScope null
+
+        val verifyConcurrency = MmkvManager.getV2wCoreConcurrency().coerceIn(8, 20)
+        val tcpConcurrency = MmkvManager.getV2wTcpConcurrency().coerceIn(24, 60)
+        val fullVerifyMode = MmkvManager.isV2wFullVerifyMode()
+        val profileCheckEnabled = MmkvManager.decodeSettingsBool(AppConfig.PREF_PROFILE_CHECK_ENABLED, true)
+
+        val (payload, urlToGuid) = buildScanPayloadAndMap(
+            servers = servers,
+            fullVerifyMode = fullVerifyMode,
+            tcpConcurrency = tcpConcurrency,
+            verifyConcurrency = verifyConcurrency
+        )
+        if (urlToGuid.isEmpty()) return@coroutineScope null
+
+        val channel = Channel<V2WScanCandidate>(Channel.UNLIMITED)
+        val scanContinuation = java.util.concurrent.atomic.AtomicReference<kotlinx.coroutines.CancellableContinuation<Unit>?>(null)
+        val seenGuids = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+        val callback = object : V2WScanCallback {
+            override fun onServerSuccess(configUrl: String?, delay: Long) {
+                val cont = scanContinuation.get()
+                if (cont?.isActive != true || !shouldContinue()) return
+                if (configUrl != null) {
+                    val candidate = resolveAndTagScanResult(
+                        configUrl = configUrl,
+                        delay = delay,
+                        fullVerifyMode = fullVerifyMode,
+                        urlToGuid = urlToGuid,
+                        servers = servers
+                    )
+                    if (candidate != null && seenGuids.add(candidate.guid)) {
+                        GeekModeLogger.log("MultiTunnel", "v2w-core standby hit: ${candidate.profile.remarks} (${delay}ms, v2wChecked=${candidate.checkedByV2W})")
+                        channel.trySend(candidate)
+                    }
+                }
+            }
+
+            override fun onScanComplete(totalSuccess: Long, totalFailed: Long) {
+                val cont = scanContinuation.get()
+                if (cont?.isActive != true) return
+                GeekModeLogger.log("MultiTunnel", "v2w-core standby scan complete: success=$totalSuccess, failed=$totalFailed")
+                if (cont.isActive) {
+                    cont.resume(Unit) { }
+                }
+            }
+        }
+
+        var winner: Pair<String, ProfileItem>? = null
+        try {
+            coroutineScope {
+                val scannerJob = launch(Dispatchers.IO) {
+                    try {
+                        kotlinx.coroutines.suspendCancellableCoroutine<Unit> { cont ->
+                            scanContinuation.set(cont)
+                            cont.invokeOnCancellation {
+                                Libv2ray.stopV2WScanner()
+                            }
+                            kotlin.concurrent.thread {
+                                try {
+                                    Libv2ray.runV2WScanner(payload, verifyConcurrency.toLong(), callback)
+                                } catch (e: Exception) {
+                                    if (cont.isActive) {
+                                        cont.resumeWithException(e)
+                                    }
+                                }
+                            }
+                        }
+                    } catch (e: Exception) {
+                        if (e is kotlinx.coroutines.CancellationException) throw e
+                        GeekModeLogger.log("MultiTunnel", "v2w-core standby error: ${e.message}")
+                    } finally {
+                        channel.close()
+                    }
+                }
+
+                for (candidate in channel) {
+                    if (!isActive || !shouldContinue()) break
+                    val ok = if (profileCheckEnabled) {
+                        NodeTesterManager.verifyProfile(
+                            context = context,
+                            guid = candidate.guid,
+                            showStatus = false,
+                            speedOnlyMode = candidate.checkedByV2W,
+                            preMeasuredLatencyMs = candidate.delay
+                        )
+                    } else {
+                        true
+                    }
+                    if (ok) {
+                        winner = candidate.guid to candidate.profile
+                        scannerJob.cancel()
+                        break
+                    }
+                }
+                if (scannerJob.isActive) {
+                    scannerJob.cancel()
+                }
+            }
+        } finally {
+            Libv2ray.stopV2WScanner()
+        }
+
+        winner
+    }
 }
