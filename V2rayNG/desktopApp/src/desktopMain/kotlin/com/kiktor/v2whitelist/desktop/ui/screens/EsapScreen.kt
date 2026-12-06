@@ -56,7 +56,11 @@ fun EsapScreen(state: DesktopAppState) {
         EsapLocale.fromLanguageTag(tag)
     }
 
-    var selectedContext by remember { mutableStateOf(EsapNetworkContext.WHITELIST) }
+    var selectedContext by remember {
+        mutableStateOf(
+            if (state.networkStatus.value == 1) EsapNetworkContext.WHITELIST else EsapNetworkContext.BLACKLIST
+        )
+    }
     var selectedMode by remember { mutableStateOf(EsapMode.STANDARD) }
     var showHelpDialog by remember { mutableStateOf(false) }
     var showClearDialog by remember { mutableStateOf(false) }
