@@ -316,9 +316,15 @@ object SmartConnectManager {
 
     
 
-    private suspend fun connectToBest(context: Context, best: Triple<String, ProfileItem, Long>, isStartup: Boolean = false, isFromVipCache: Boolean = false) {
+    private suspend fun connectToBest(
+        context: Context,
+        best: Triple<String, ProfileItem, Long>,
+        isStartup: Boolean = false,
+        isFromVipCache: Boolean = false,
+        networkContext: com.kiktor.v2whitelist.core.domain.esap.EsapNetworkContext = AndroidEsapManager.resolveNetworkContext()
+    ) {
         val subId = best.second.subscriptionId
-        val esapCtx = AndroidEsapManager.resolveNetworkContext()
+        val esapCtx = networkContext
         val esapMode = AndroidEsapManager.resolveCurrentMode()
         val svcCount = if (esapMode == com.kiktor.v2whitelist.core.domain.esap.EsapMode.SERVICES) {
             ServiceCheckManager.loadServices().count { it.enabled }
@@ -533,7 +539,7 @@ object SmartConnectManager {
                     isStartup = true,
                     internetStatus = internetStatus,
                     sendStatus = { status -> sendStatus(context, status) },
-                    connectToBest = { candidate, startup -> connectToBest(context, candidate, startup) }
+                    connectToBest = { candidate, startup -> connectToBest(context, candidate, startup, networkContext = esapCtx) }
                 )
                 if (v2wSuccess) {
                     return@withContext true
@@ -595,7 +601,7 @@ object SmartConnectManager {
             }
 
             if (best != null) {
-                connectToBest(context, best, isStartup = true)
+                connectToBest(context, best, isStartup = true, networkContext = esapCtx)
                 NotificationManager.cancelFailoverNotification()
                 return@withContext true
             }
@@ -727,7 +733,8 @@ object SmartConnectManager {
             }
 
             val allServers = MmkvManager.decodeServerList()
-            val esapCtx = AndroidEsapManager.resolveNetworkContext()
+            val switchInternetStatus = if (!V2RayServiceManager.isRunning()) NetworkManager.checkInternetStatus() else null
+            val esapCtx = AndroidEsapManager.resolveNetworkContext(switchInternetStatus)
             val esapMode = AndroidEsapManager.resolveCurrentMode()
             activeEsapCtx = esapCtx
             activeEsapMode = esapMode
@@ -755,7 +762,7 @@ object SmartConnectManager {
                     filteredServers,
                     isStartup = false,
                     sendStatus = { status -> sendStatus(context, status) },
-                    connectToBest = { candidate, startup -> connectToBest(context, candidate, startup) }
+                    connectToBest = { candidate, startup -> connectToBest(context, candidate, startup, networkContext = esapCtx) }
                 )
                 if (v2wSuccess) {
                     return@withContext true
@@ -811,7 +818,7 @@ object SmartConnectManager {
             }
 
             if (nextBest != null) {
-                connectToBest(context, nextBest, isStartup = false)
+                connectToBest(context, nextBest, isStartup = false, networkContext = esapCtx)
                 NotificationManager.cancelFailoverNotification()
                 return@withContext true
             }

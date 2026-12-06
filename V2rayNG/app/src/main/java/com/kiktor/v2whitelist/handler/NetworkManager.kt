@@ -49,7 +49,12 @@ object NetworkManager {
      */
     fun checkInternetStatus(): Int {
         val checkEnabled = com.kiktor.v2whitelist.handler.MmkvManager.decodeSettingsBool(AppConfig.PREF_NETWORK_CHECK_ENABLED, true)
-        if (!checkEnabled) return 0 // OK
+        if (!checkEnabled) {
+            if (!V2RayServiceManager.isRunning()) {
+                AndroidEsapManager.resolveNetworkContext(0)
+            }
+            return 0 // OK
+        }
 
         var url1 = com.kiktor.v2whitelist.handler.MmkvManager.decodeSettingsString(AppConfig.PREF_NETWORK_CHECK_URL_1, "google.com") ?: "google.com"
         var url2 = com.kiktor.v2whitelist.handler.MmkvManager.decodeSettingsString(AppConfig.PREF_NETWORK_CHECK_URL_2, "ya.ru") ?: "ya.ru"
@@ -66,9 +71,15 @@ object NetworkManager {
             if (host2.equals("ya.ru", ignoreCase = true) || host2.equals("yandex.ru", ignoreCase = true)) {
                 if (WhitelistDnsFallbackHelper.checkWhitelistHttpFallback(url2, 1500)) {
                     GeekModeLogger.log("Network", "checkInternetStatus: ya.ru accessible via Whitelist fallback -> STATUS_WHITELIST_ONLY")
+                    if (!V2RayServiceManager.isRunning()) {
+                        AndroidEsapManager.resolveNetworkContext(1)
+                    }
                     return 1 // JAMMED (STATUS_WHITELIST_ONLY)
                 }
             }
+        }
+        if (status != 2 && !V2RayServiceManager.isRunning()) {
+            AndroidEsapManager.resolveNetworkContext(status)
         }
         return status
     }

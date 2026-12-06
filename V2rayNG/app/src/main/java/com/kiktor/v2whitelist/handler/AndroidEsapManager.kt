@@ -15,7 +15,6 @@ import com.kiktor.v2whitelist.core.domain.esap.EsapSessionStabilityEvent
 import com.kiktor.v2whitelist.core.domain.esap.EsapStoreState
 import com.kiktor.v2whitelist.core.model.PersonalServersConfig
 import com.kiktor.v2whitelist.core.model.ProfileItem
-import com.kiktor.v2whitelist.core.model.inspection.ScanNetworkCondition
 import com.kiktor.v2whitelist.core.model.inspection.ServerInspectionInfo
 import com.kiktor.v2whitelist.core.subscription.model.CustomSubData
 import com.kiktor.v2whitelist.core.subscription.tag.ServerTagResolver
@@ -42,7 +41,7 @@ object AndroidEsapManager {
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 
     @Volatile
-    private var lastKnownInternetStatus: Int = 0
+    private var lastKnownContext: EsapNetworkContext? = null
 
     private val stateLock = Any()
     private val _state = MutableStateFlow(EsapStoreState())
@@ -108,15 +107,14 @@ object AndroidEsapManager {
 
     fun resolveNetworkContext(internetStatus: Int? = null): EsapNetworkContext {
         if (internetStatus != null) {
-            lastKnownInternetStatus = internetStatus
-            return EsapNetworkContext.fromInternetStatus(internetStatus)
+            if (internetStatus == 2) {
+                return lastKnownContext ?: EsapNetworkContext.BLACKLIST
+            }
+            val resolved = EsapNetworkContext.fromInternetStatus(internetStatus)
+            lastKnownContext = resolved
+            return resolved
         }
-        val scanMeta = MmkvManager.decodeFullScanMeta()
-        return when (scanMeta?.networkCondition) {
-            ScanNetworkCondition.WHITELIST -> EsapNetworkContext.WHITELIST
-            ScanNetworkCondition.BLACKLIST -> EsapNetworkContext.BLACKLIST
-            else -> EsapNetworkContext.fromInternetStatus(lastKnownInternetStatus)
-        }
+        return lastKnownContext ?: EsapNetworkContext.BLACKLIST
     }
 
     fun resolveCurrentMode(
@@ -226,6 +224,7 @@ object AndroidEsapManager {
     ): EsapReport? {
         if (samples.isEmpty()) return null
         ensureLoaded(context)
+        lastKnownContext = networkContext
         val source = if (interrupted) EsapReportSource.FULL_SCAN_INTERRUPTED else EsapReportSource.FULL_SCAN
         val report = synchronized(stateLock) {
             val (nextState, created) = EsapAggregator.recordSamples(
@@ -330,8 +329,8 @@ object AndroidEsapManager {
         smartConnectSamples.clear()
         if (batch.isEmpty()) return
         ensureLoaded(context)
-        synchronized(stateLock) {
-            val (nextState, _) = EsapAggregator.recordSamples(
+        val report = synchronized(stateLock) {
+            val (nextState, created) = EsapAggregator.recordSamples(
                 state = _state.value,
                 networkContext = networkContext,
                 mode = mode,
@@ -340,8 +339,13 @@ object AndroidEsapManager {
             )
             _state.value = nextState
             persistAsync(nextState)
+            created
         }
         precomputeAllAsync(context)
+        GeekModeLogger.log(
+            "ESAP",
+            "Отчёт (SMART_CONNECT, $networkContext, $mode): checked=${report.totalChecked}, alive=${report.totalAlive}, speedTested=${report.speedTestedCount}"
+        )
     }
 
     fun onSessionStarted(
