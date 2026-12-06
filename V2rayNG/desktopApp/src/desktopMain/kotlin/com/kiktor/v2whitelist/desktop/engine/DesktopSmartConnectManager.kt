@@ -1104,5 +1104,117 @@ class DesktopSmartConnectManager(
             }
         }
     }
+
+    /**
+     * Фоновый поиск одного рабочего транзитного кандидата для Hot-Standby мульти-туннеля
+     * без изменения текущего статуса подключения и без остановки активного Xray.
+     */
+    suspend fun findStandbyCandidate(excludeGuids: Set<String>): Pair<String, ProfileItem>? =
+        withContext(Dispatchers.IO) {
+            val customEndpointUrl = if (settingsRepo.getBoolean("pref_custom_endpoint_enabled", false)) {
+                settingsRepo.getString("pref_custom_endpoint_url").ifBlank { null }
+            } else null
+            if (customEndpointUrl.isNullOrBlank()) return@withContext null
+
+            val allPublicServers = serverRepo.serversFlow.value.filter {
+                !PersonalServersConfig.isPersonalServer(it.second.subscriptionId)
+            }
+            if (allPublicServers.isEmpty()) return@withContext null
+
+            val filterConfig = loadLocationFilterConfig(scenario = settingsRepo.getAppScenario())
+            val candidates = SmartServerSelector.filterServerPairs(allPublicServers, filterConfig)
+                .filter { (guid, _) -> !excludeGuids.contains(guid) }
+            if (candidates.isEmpty()) return@withContext null
+
+            val vipSet = serverRepo.getVipServerGuids().toSet()
+            val orderedCandidates = buildList {
+                addAll(candidates.filter { vipSet.contains(it.first) })
+                addAll(candidates.filter { !vipSet.contains(it.first) }.shuffled().take(80))
+            }
+
+            val xrayPath = settingsRepo.getString("xray_path")
+                .takeIf { it.isNotBlank() && java.io.File(it).exists() }
+            val endpointE2eCheck = settingsRepo.getBoolean("pref_endpoint_e2e_check_enabled", true)
+            val speedCheckEnabled = settingsRepo.getBoolean("pref_speed_test_on_check", true)
+            val minSpeedMbps = if (speedCheckEnabled) {
+                (settingsRepo.getString("pref_min_speed_mbps", "1.0").toDoubleOrNull() ?: 1.0).coerceAtLeast(0.0)
+            } else 0.0
+            val speedTestBytes = settingsRepo.getInt("pref_speed_test_bytes", 2_000_000).let {
+                if (it < 10_000) 2_000_000L else it.toLong()
+            }
+            val timeoutMs = settingsRepo.getInt("pref_speed_test_timeout_ms", 3000).let {
+                if (it < 1000) 3000L else it.toLong()
+            }
+            val concurrency = settingsRepo.getInt("pref_verify_concurrency", 4).coerceIn(1, 6)
+            val bindIface = resolveBindInterface()
+
+            // Быстрый TCP precheck чтобы не тратить время на мертвые хосты при поиске резерва
+            val tcpReachable = coroutineScope {
+                val semaphore = kotlinx.coroutines.sync.Semaphore(32)
+                orderedCandidates.map { pair ->
+                    async {
+                        semaphore.acquire()
+                        try {
+                            val host = pair.second.server.orEmpty()
+                            val port = pair.second.serverPort?.toIntOrNull() ?: 443
+                            val ok = host.isNotBlank() &&
+                                com.kiktor.v2whitelist.core.domain.ping.rawTcpPing(host, port, 1200L) >= 0L
+                            if (ok) pair else null
+                        } finally {
+                            semaphore.release()
+                        }
+                    }
+                }.awaitAll().filterNotNull()
+            }
+            if (tcpReachable.isEmpty()) return@withContext null
+
+            val queue = Channel<Pair<String, ProfileItem>>(tcpReachable.size)
+            tcpReachable.forEach { queue.trySend(it) }
+            queue.close()
+
+            val found = java.util.concurrent.atomic.AtomicBoolean(false)
+            val result = CompletableDeferred<Pair<String, ProfileItem>?>()
+
+            coroutineScope {
+                val workerCount = concurrency.coerceIn(1, tcpReachable.size)
+                val workers = (0 until workerCount).map {
+                    launch(Dispatchers.IO) {
+                        for ((guid, profile) in queue) {
+                            if (!isActive || found.get()) break
+                            val res = DesktopProfileVerifier.verifyProfile(
+                                profile = profile,
+                                xrayBinaryPath = xrayPath,
+                                timeoutMs = timeoutMs,
+                                speedCheckEnabled = speedCheckEnabled && minSpeedMbps > 0.0,
+                                minSpeedMbps = minSpeedMbps,
+                                bytesToDownload = speedTestBytes,
+                                customEndpointUrl = customEndpointUrl,
+                                endpointE2eCheckEnabled = endpointE2eCheck,
+                                serviceCheckEnabled = false,
+                                servicesToCheck = emptyList(),
+                                bindInterface = bindIface
+                            )
+                            if (res.success && found.compareAndSet(false, true)) {
+                                if (res.latencyMs > 0L) {
+                                    onNodeVerified?.invoke(guid, res.latencyMs)
+                                }
+                                result.complete(guid to profile)
+                                queue.close()
+                                break
+                            }
+                        }
+                    }
+                }
+                launch {
+                    workers.joinAll()
+                    if (!result.isCompleted) {
+                        result.complete(null)
+                    }
+                }
+                result.await().also {
+                    workers.forEach { it.cancel() }
+                }
+            }
+        }
 }
 

@@ -1,5 +1,11 @@
 package com.kiktor.v2whitelist.desktop.state
 
+import com.kiktor.v2whitelist.core.config.xray.XrayGeneratorOptions
+import com.kiktor.v2whitelist.core.domain.multitunnel.MultiTunnelConfig
+import com.kiktor.v2whitelist.core.domain.multitunnel.MultiTunnelConstants
+import com.kiktor.v2whitelist.core.domain.multitunnel.MultiTunnelCoordinator
+import com.kiktor.v2whitelist.core.domain.multitunnel.MultiTunnelSnapshot
+import com.kiktor.v2whitelist.core.domain.multitunnel.StandbyCandidateFinder
 import com.kiktor.v2whitelist.core.domain.network.NetworkStatusChecker
 import com.kiktor.v2whitelist.core.domain.ping.NodePingTester
 import com.kiktor.v2whitelist.core.domain.security.BackupSecurityPolicy
@@ -39,6 +45,7 @@ import com.kiktor.v2whitelist.desktop.engine.DesktopCoreState
 import com.kiktor.v2whitelist.desktop.engine.DesktopFullScanManager
 import com.kiktor.v2whitelist.desktop.engine.DesktopFullScanMode
 import com.kiktor.v2whitelist.desktop.engine.DesktopFullScanUiState
+import com.kiktor.v2whitelist.desktop.engine.DesktopMultiTunnelBridge
 import com.kiktor.v2whitelist.desktop.engine.DesktopProfileVerifier
 import com.kiktor.v2whitelist.desktop.engine.DesktopProxyManager
 import com.kiktor.v2whitelist.desktop.engine.DesktopServerListUiState
@@ -420,6 +427,13 @@ class DesktopAppState(
     val failoverDegradationThresholdKb = MutableStateFlow(settingsRepo.getInt("pref_failover_degradation_kb", 3))
     val failoverStuckDurationSeconds = MutableStateFlow(settingsRepo.getInt("pref_failover_stuck_sec", 3))
 
+    val multiTunnelEnabled = MutableStateFlow(settingsRepo.getBoolean(MultiTunnelConstants.PREF_ENABLED, false))
+    val multiTunnelCount = MutableStateFlow(
+        settingsRepo.getInt(MultiTunnelConstants.PREF_TUNNEL_COUNT, MultiTunnelConstants.MIN_TUNNEL_COUNT)
+            .coerceIn(MultiTunnelConstants.MIN_TUNNEL_COUNT, MultiTunnelConstants.MAX_TUNNEL_COUNT)
+    )
+    val multiTunnelAutoReplenish = MutableStateFlow(settingsRepo.getBoolean(MultiTunnelConstants.PREF_AUTO_REPLENISH, true))
+
     val networkCheckEnabled = MutableStateFlow(settingsRepo.getBoolean("pref_network_check_enabled", true))
     val networkCheckPrimaryDomain = MutableStateFlow(settingsRepo.getString("pref_net_check_primary", "google.com"))
     val networkCheckFallbackDomain = MutableStateFlow(settingsRepo.getString("pref_net_check_fallback", "ya.ru"))
@@ -498,6 +512,25 @@ class DesktopAppState(
         bindInterfaceProvider = { if (DesktopTunManager.isTunActive) activeTunBindInterface else null },
         scope = scope
     )
+
+    private val multiTunnelBridge = DesktopMultiTunnelBridge(
+        xrayRunner = xrayRunner,
+        profileProvider = { guid -> serverRepo.getServerConfig(guid) },
+        optionsProvider = { buildMultiTunnelGeneratorOptions() }
+    )
+
+    private val multiTunnelCoordinator = MultiTunnelCoordinator(
+        scope = scope,
+        bridge = multiTunnelBridge,
+        candidateFinder = StandbyCandidateFinder { excludeGuids ->
+            val found = smartConnectManager.findStandbyCandidate(excludeGuids)
+            found?.let { (guid, profile) ->
+                guid to profile.remarks.ifBlank { profile.server.orEmpty() }
+            }
+        }
+    )
+
+    val multiTunnelSnapshot: StateFlow<MultiTunnelSnapshot> = multiTunnelCoordinator.snapshot
 
     val inspectionStore = DesktopInspectionStore(
         loadImmediately = autoCheckNetworkOnStart
@@ -2098,9 +2131,32 @@ class DesktopAppState(
             isSwitchingServer.value = true
             isManualSelection.value = false
             settingsRepo.setBoolean("pref_manual_server_selected", false)
-            xrayRunner.markStarting()
-            _smartConnectStatus.value = "Переключение на следующий сервер…"
             try {
+                val currentGuidBeforeSwitch = _selectedGuid.value
+                val currentProfileBeforeSwitch = currentGuidBeforeSwitch?.let { serverRepo.getServerConfig(it) }
+                val isCurrentPersonalBefore = currentProfileBeforeSwitch != null &&
+                    com.kiktor.v2whitelist.core.model.PersonalServersConfig.isPersonalServer(currentProfileBeforeSwitch.subscriptionId)
+
+                if (!isCurrentPersonalBefore && multiTunnelCoordinator.snapshot.value.isActive) {
+                    val instantSlot = withContext(Dispatchers.IO) {
+                        multiTunnelCoordinator.failoverToStandby("switch")
+                    }
+                    if (instantSlot != null) {
+                        serverRepo.setSelectedServerGuid(instantSlot.serverGuid)
+                        _selectedGuid.value = instantSlot.serverGuid
+                        _smartConnectStatus.value = null
+                        GeekModeLogger.log(
+                            "MultiTunnel",
+                            "Мгновенное переключение на резерв ${instantSlot.chainTag}: ${instantSlot.serverRemarks}"
+                        )
+                        startFailoverWatchdog()
+                        fetchExitIp()
+                        return@launch
+                    }
+                }
+
+                xrayRunner.markStarting()
+                _smartConnectStatus.value = "Переключение на следующий сервер…"
                 val bgBindIface = activeTunBindInterface?.trim()?.takeIf { it.isNotEmpty() }
                 if (DesktopTunManager.isTunActive && bgBindIface != null) {
                     GeekModeLogger.log("AppState", "Фоновый перебор серверов через физический интерфейс $bgBindIface без разрыва TUN.")
@@ -2247,6 +2303,41 @@ class DesktopAppState(
         settingsRevision.value++
     }
 
+    fun setMultiTunnelEnabled(enabled: Boolean) {
+        multiTunnelEnabled.value = enabled
+        settingsRepo.setBoolean(MultiTunnelConstants.PREF_ENABLED, enabled)
+        settingsRevision.value++
+    }
+
+    fun setMultiTunnelCount(count: Int) {
+        val clamped = count.coerceIn(MultiTunnelConstants.MIN_TUNNEL_COUNT, MultiTunnelConstants.MAX_TUNNEL_COUNT)
+        multiTunnelCount.value = clamped
+        settingsRepo.setInt(MultiTunnelConstants.PREF_TUNNEL_COUNT, clamped)
+        settingsRevision.value++
+    }
+
+    fun setMultiTunnelAutoReplenish(enabled: Boolean) {
+        multiTunnelAutoReplenish.value = enabled
+        settingsRepo.setBoolean(MultiTunnelConstants.PREF_AUTO_REPLENISH, enabled)
+        settingsRevision.value++
+    }
+
+    private fun buildMultiTunnelGeneratorOptions(): XrayGeneratorOptions {
+        val endpoint = if (useCustomEndpoint.value) customEndpointUrl.value.trim().ifBlank { null } else null
+        return XrayGeneratorOptions(
+            allowInsecureDefault = allowInsecure.value,
+            customEndpointUrl = endpoint,
+            muxEnabled = muxEnabled.value,
+            muxConcurrency = muxTcpConcurrency.value,
+            muxXudpConcurrency = muxXudpConcurrency.value,
+            fragmentEnabled = fragmentEnabled.value,
+            fragmentPackets = fragmentPackets.value,
+            fragmentLength = fragmentLength.value,
+            fragmentInterval = fragmentInterval.value,
+            bindInterface = activeTunBindInterface
+        )
+    }
+
     fun toggleService(id: String, enabled: Boolean) {
         val updated = servicesList.value.map {
             if (it.id == id) it.copy(enabled = enabled) else it
@@ -2353,6 +2444,8 @@ class DesktopAppState(
         V2WCoreScanner.stop()
         isSwitchingServer.value = false
         stopFailoverWatchdog()
+        multiTunnelBridge.clearTrackedSlots()
+        scope.launch { multiTunnelCoordinator.stop() }
         _smartConnectStatus.value = null
         exitIp.value = null
         exitIpError.value = null
@@ -2474,6 +2567,9 @@ class DesktopAppState(
             activeTunBindInterface = tunBindInterface
             if (tunBindInterface != null) GeekModeLogger.log("TUN", "Xray привязан к интерфейсу: $tunBindInterface")
             syncLoopbackProxyAuthenticator()
+            multiTunnelCoordinator.stop()
+            multiTunnelBridge.clearTrackedSlots()
+            val canMultiTunnel = multiTunnelEnabled.value && !endpoint.isNullOrBlank()
             val started = xrayRunner.start(
                 profile = profile,
                 scenario = _scenario.value,
@@ -2509,7 +2605,8 @@ class DesktopAppState(
                 fragmentInterval = fragmentInterval.value,
                 bindInterface = tunBindInterface,
                 useFakeDns = isTunMode && useFakeDns.value,
-                interceptDnsPort53 = isTunMode
+                interceptDnsPort53 = isTunMode,
+                multiTunnelEnabled = canMultiTunnel
             )
             if (started) {
                 _smartConnectStatus.value = "Настройка маршрутизации (${routingMode.value})…"
@@ -2622,6 +2719,17 @@ class DesktopAppState(
                 checkNetworkStatus()
                 fetchExitIp()
                 _smartConnectStatus.value = null
+                if (canMultiTunnel && xrayRunner.isApiReady()) {
+                    multiTunnelCoordinator.start(
+                        config = MultiTunnelConfig(
+                            enabled = true,
+                            tunnelCount = multiTunnelCount.value,
+                            autoReplenish = multiTunnelAutoReplenish.value
+                        ),
+                        primaryGuid = guid,
+                        primaryRemarks = profile.remarks.ifBlank { profile.server.orEmpty() }
+                    )
+                }
                 startFailoverWatchdog()
             } else {
                 stopFailoverWatchdog()
@@ -3565,6 +3673,9 @@ class DesktopAppState(
         smartFailover.value = true
         failoverDegradationThresholdKb.value = 3
         failoverStuckDurationSeconds.value = 3
+        multiTunnelEnabled.value = false
+        multiTunnelCount.value = MultiTunnelConstants.MIN_TUNNEL_COUNT
+        multiTunnelAutoReplenish.value = true
 
         networkCheckEnabled.value = true
         networkCheckPrimaryDomain.value = "google.com"
@@ -4117,6 +4228,12 @@ class DesktopAppState(
         smartFailover.value = settingsRepo.getBoolean("pref_smart_failover", true)
         failoverDegradationThresholdKb.value = settingsRepo.getInt("pref_failover_degradation_kb", 3)
         failoverStuckDurationSeconds.value = settingsRepo.getInt("pref_failover_stuck_sec", 3)
+        multiTunnelEnabled.value = settingsRepo.getBoolean(MultiTunnelConstants.PREF_ENABLED, false)
+        multiTunnelCount.value = settingsRepo.getInt(
+            MultiTunnelConstants.PREF_TUNNEL_COUNT,
+            MultiTunnelConstants.MIN_TUNNEL_COUNT
+        ).coerceIn(MultiTunnelConstants.MIN_TUNNEL_COUNT, MultiTunnelConstants.MAX_TUNNEL_COUNT)
+        multiTunnelAutoReplenish.value = settingsRepo.getBoolean(MultiTunnelConstants.PREF_AUTO_REPLENISH, true)
 
         networkCheckEnabled.value = settingsRepo.getBoolean("pref_network_check_enabled", true)
         networkCheckPrimaryDomain.value = settingsRepo.getString("pref_net_check_primary", "google.com")

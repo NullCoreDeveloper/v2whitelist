@@ -52,6 +52,10 @@ class XrayDesktopRunner(
     private var process: Process? = null
     private var logJob: Job? = null
     private var currentSudoPassword: String? = null
+    @Volatile
+    private var activeApiPort: Int? = null
+    @Volatile
+    private var activeBinaryFile: File? = null
     var isLaunchedWithSudo: Boolean = false
         private set
 
@@ -112,7 +116,8 @@ class XrayDesktopRunner(
         fragmentInterval: String = "10-20",
         bindInterface: String? = null,
         useFakeDns: Boolean = false,
-        interceptDnsPort53: Boolean = false
+        interceptDnsPort53: Boolean = false,
+        multiTunnelEnabled: Boolean = false
     ): Boolean {
         if (_coreState.value == DesktopCoreState.RUNNING || _coreState.value == DesktopCoreState.STARTING) {
             stop()
@@ -136,6 +141,11 @@ class XrayDesktopRunner(
             if (!customEndpointUrl.isNullOrBlank()) {
                 GeekModeLogger.log("DesktopRunner", "Активирована цепочка прокси: конечный узел $customEndpointUrl")
             }
+
+            val useMultiTunnel = multiTunnelEnabled && !customEndpointUrl.isNullOrBlank()
+            val chosenApiPort = if (useMultiTunnel) allocateLoopbackPort() else null
+            activeApiPort = chosenApiPort
+            activeBinaryFile = binary
 
             // Генерация JSON конфига
             val options = XrayGeneratorOptions(
@@ -171,7 +181,9 @@ class XrayDesktopRunner(
                 fragmentInterval = fragmentInterval,
                 bindInterface = bindInterface,
                 useFakeDns = useFakeDns,
-                interceptDnsPort53 = interceptDnsPort53
+                interceptDnsPort53 = interceptDnsPort53,
+                multiTunnelEnabled = useMultiTunnel,
+                apiPort = chosenApiPort
             )
             val jsonConfig = XrayConfigGenerator.generateJson(profile, options)
 
@@ -336,8 +348,81 @@ class XrayDesktopRunner(
         } catch (_: Exception) {}
     }
 
+    fun isApiReady(): Boolean {
+        return process?.isAlive == true && activeApiPort != null && activeBinaryFile != null
+    }
+
+    fun addOutboundsJson(json: String): Boolean {
+        val port = activeApiPort ?: return false
+        val bin = activeBinaryFile ?: return false
+        if (process?.isAlive != true) return false
+        val tmpFile = File(DesktopStorageManager.runtimeDir, "mt-add-${System.nanoTime()}.json")
+        return try {
+            tmpFile.writeText(json, Charsets.UTF_8)
+            DesktopStorageManager.applyPrivateFilePermissions(tmpFile)
+            runApiCommand(bin, listOf("api", "ado", "--server=127.0.0.1:$port", tmpFile.absolutePath))
+        } catch (e: Exception) {
+            GeekModeLogger.log("DesktopRunner", "MultiTunnel ado error: ${e.message}")
+            false
+        } finally {
+            runCatching { if (tmpFile.exists()) tmpFile.delete() }
+        }
+    }
+
+    fun removeOutbounds(vararg tags: String): Boolean {
+        val cleanTags = tags.filter { it.isNotBlank() }
+        if (cleanTags.isEmpty()) return true
+        val port = activeApiPort ?: return false
+        val bin = activeBinaryFile ?: return false
+        if (process?.isAlive != true) return false
+        return runApiCommand(bin, listOf("api", "rmo", "--server=127.0.0.1:$port") + cleanTags)
+    }
+
+    fun overrideBalancerTarget(balancerTag: String, targetTag: String): Boolean {
+        val port = activeApiPort ?: return false
+        val bin = activeBinaryFile ?: return false
+        if (process?.isAlive != true) return false
+        return runApiCommand(
+            bin,
+            listOf("api", "bo", "--server=127.0.0.1:$port", "-b", balancerTag, targetTag)
+        )
+    }
+
+    private fun runApiCommand(bin: File, args: List<String>): Boolean {
+        return try {
+            val pb = ProcessBuilder(listOf(bin.absolutePath) + args).redirectErrorStream(true)
+            pb.directory(bin.parentFile)
+            val proc = pb.start()
+            val finished = proc.waitFor(5, TimeUnit.SECONDS)
+            if (!finished) {
+                proc.destroyForcibly()
+                GeekModeLogger.log("DesktopRunner", "Xray API command timed out: ${args.take(3).joinToString(" ")}")
+                return false
+            }
+            val code = proc.exitValue()
+            if (code != 0) {
+                val out = runCatching { proc.inputStream.bufferedReader().readText().trim() }.getOrDefault("")
+                GeekModeLogger.log("DesktopRunner", "Xray API command failed ($code): $out")
+                false
+            } else {
+                true
+            }
+        } catch (e: Exception) {
+            GeekModeLogger.log("DesktopRunner", "Xray API command exception: ${e.message}")
+            false
+        }
+    }
+
+    private fun allocateLoopbackPort(): Int? {
+        return runCatching {
+            java.net.ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1")).use { it.localPort }
+        }.getOrNull()
+    }
+
     private fun cleanup() {
         process = null
+        activeApiPort = null
+        activeBinaryFile = null
         try {
             if (xrayPidFile.exists()) xrayPidFile.delete()
         } catch (_: Exception) {}

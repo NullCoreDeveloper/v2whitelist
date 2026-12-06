@@ -89,6 +89,12 @@ interface AppStrings {
     val modeServicesToggleDesc: String
     val modeServicesConfigureBtn: String
     val modeServicesDisabledByEndpoint: String
+    val modeSectionMultiTunnel: String
+    val modeMultiTunnelToggleTitle: String
+    val modeMultiTunnelToggleDesc: String
+    val modeMultiTunnelRequiresEndpoint: String
+    val modeMultiTunnelCountLabel: String
+    val modeMultiTunnelAutoReplenish: String
     val modeDoneBtn: String
     val showServerList: String
     val hideServerList: String
@@ -660,6 +666,12 @@ object StringsRu : AppStrings {
     override val modeServicesToggleDesc: String = "Перед подключением проверяет, что через сервер реально открываются выбранные сайты и приложения (Telegram, YouTube, AI и др.)."
     override val modeServicesConfigureBtn: String = "Выбрать сервисы (%1\$d/%2\$d)"
     override val modeServicesDisabledByEndpoint: String = "Отключено, пока активен конечный узел — трафик идёт через ваш сервер."
+    override val modeSectionMultiTunnel: String = "Мульти-туннель (Hot-Standby)"
+    override val modeMultiTunnelToggleTitle: String = "Двойной / тройной туннель"
+    override val modeMultiTunnelToggleDesc: String = "Держит резервные транзиты в фоне для мгновенного failover без смены IP."
+    override val modeMultiTunnelRequiresEndpoint: String = "Требуется включённый Конечный узел."
+    override val modeMultiTunnelCountLabel: String = "Туннелей"
+    override val modeMultiTunnelAutoReplenish: String = "Автопоиск резерва"
     override val modeDoneBtn: String = "Готово"
     override val showServerList: String = "Показать список серверов"
     override val hideServerList: String = "Скрыть список серверов"
@@ -1217,6 +1229,12 @@ object StringsEn : AppStrings {
     override val modeServicesToggleDesc: String = "Before connecting, verifies that selected sites and apps (Telegram, YouTube, AI, etc.) actually open through the server."
     override val modeServicesConfigureBtn: String = "Select services (%1\$d/%2\$d)"
     override val modeServicesDisabledByEndpoint: String = "Disabled while an exit node is active — traffic is routed through your custom server."
+    override val modeSectionMultiTunnel: String = "Multi-Tunnel (Hot-Standby)"
+    override val modeMultiTunnelToggleTitle: String = "Dual / triple tunnel"
+    override val modeMultiTunnelToggleDesc: String = "Keeps warm backup transits in background for instant failover without changing IP."
+    override val modeMultiTunnelRequiresEndpoint: String = "Requires an active Exit Node."
+    override val modeMultiTunnelCountLabel: String = "Tunnels"
+    override val modeMultiTunnelAutoReplenish: String = "Auto-replenish"
     override val modeDoneBtn: String = "Done"
     override val showServerList: String = "Show servers list"
     override val hideServerList: String = "Hide servers list"
@@ -1774,6 +1792,12 @@ object StringsZh : AppStrings {
     override val modeServicesToggleDesc: String = "连接前验证所选网站和应用是否可通过节点正常访问。"
     override val modeServicesConfigureBtn: String = "选择服务 (%1\$d/%2\$d)"
     override val modeServicesDisabledByEndpoint: String = "启用出口节点时此选项已禁用。"
+    override val modeSectionMultiTunnel: String = "多隧道 (Hot-Standby)"
+    override val modeMultiTunnelToggleTitle: String = "双/三隧道热备"
+    override val modeMultiTunnelToggleDesc: String = "在后台保持备用中转，故障时秒级切换且不更换出口 IP。"
+    override val modeMultiTunnelRequiresEndpoint: String = "需要启用出口节点。"
+    override val modeMultiTunnelCountLabel: String = "隧道数"
+    override val modeMultiTunnelAutoReplenish: String = "自动补充备用"
     override val modeDoneBtn: String = "完成"
     override val showServerList: String = "展开服务器列表"
     override val hideServerList: String = "折叠服务器列表"
@@ -2274,6 +2298,12 @@ object StringsFa : AppStrings {
     override val modeServicesToggleDesc: String = "قبل از اتصال، باز شدن سایت‌ها و برنامه‌های انتخاب‌شده را بررسی می‌کند."
     override val modeServicesConfigureBtn: String = "انتخاب سرویس‌ها (%1\$d/%2\$d)"
     override val modeServicesDisabledByEndpoint: String = "در زمان فعال بودن گره خروجی غیرفعال است."
+    override val modeSectionMultiTunnel: String = "چند تونل (Hot-Standby)"
+    override val modeMultiTunnelToggleTitle: String = "تونل دوتایی / سه‌تایی"
+    override val modeMultiTunnelToggleDesc: String = "نگهداری مسیرهای پشتیبان در پس‌زمینه برای جابجایی فوری بدون تغییر IP."
+    override val modeMultiTunnelRequiresEndpoint: String = "نیازمند فعال بودن گره خروجی است."
+    override val modeMultiTunnelCountLabel: String = "تعداد تونل"
+    override val modeMultiTunnelAutoReplenish: String = "جستجوی خودکار پشتیبان"
     override val modeDoneBtn: String = "تایید"
     override val showServerList: String = "نمایش لیست سرورها"
     override val hideServerList: String = "پنهان کردن لیست سرورها"
