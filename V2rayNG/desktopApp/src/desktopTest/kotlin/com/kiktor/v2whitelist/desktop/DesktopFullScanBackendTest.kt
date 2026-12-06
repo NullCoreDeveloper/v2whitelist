@@ -143,4 +143,15 @@ class DesktopFullScanBackendTest {
         )
         assertFalse(withoutBind.contains("bind_interface"), "Blank bindInterface must not emit bind_interface: $withoutBind")
     }
+
+    @Test
+    fun pingAliveReturnsFalseWhenNoAliveServersCached() {
+        val state = com.kiktor.v2whitelist.desktop.state.DesktopAppState(
+            serverRepo = com.kiktor.v2whitelist.core.repository.InMemoryServerRepository(),
+            settingsRepo = com.kiktor.v2whitelist.core.repository.InMemorySettingsRepository(),
+            autoCheckNetworkOnStart = false
+        )
+        assertTrue(com.kiktor.v2whitelist.desktop.engine.DesktopFullScanMode.entries.contains(com.kiktor.v2whitelist.desktop.engine.DesktopFullScanMode.ALIVE_PING))
+        assertFalse(state.fullScanManager.pingAliveNative())
+    }
 }

@@ -57,6 +57,7 @@ class ServerListAdapter(
     private val onSpeedTest: (String) -> Unit,
     private val onToggleVip: (String) -> Unit,
     private val onReinspect: (String) -> Unit,
+    private val onShare: (String) -> Unit,
     private val onLoadMore: () -> Unit
 ) : ListAdapter<ServerListRow, RecyclerView.ViewHolder>(DiffCallback) {
 
@@ -181,6 +182,7 @@ class ServerListAdapter(
         private val btnSpeedTest: MaterialButton = itemView.findViewById(R.id.btn_speed_test)
         private val btnToggleVip: MaterialButton = itemView.findViewById(R.id.btn_toggle_vip)
         private val btnRetest: MaterialButton = itemView.findViewById(R.id.btn_retest)
+        private val btnShare: MaterialButton = itemView.findViewById(R.id.btn_share)
 
         private val cachedOutlineColor = MaterialColors.getColor(
             card,
@@ -228,6 +230,9 @@ class ServerListAdapter(
             }
             btnRetest.setOnClickListener {
                 currentItem?.let { onReinspect(it.entry.guid) }
+            }
+            btnShare.setOnClickListener {
+                currentItem?.let { onShare(it.entry.guid) }
             }
         }
 

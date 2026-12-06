@@ -48,7 +48,8 @@ import kotlin.coroutines.resumeWithException
 enum class FullScanMode {
     FULL,
     VIP_PING,
-    VIP_FIND
+    VIP_FIND,
+    ALIVE_PING
 }
 
 data class FullScanUiState(
@@ -312,6 +313,19 @@ object FullScanManager {
             context = context,
             targetGuids = vipGuids,
             mode = FullScanMode.VIP_PING,
+            stopAfterAliveCount = 0
+        )
+    }
+
+    fun pingAliveNative(context: Context): Boolean {
+        val aliveGuids = ServerListStore.snapshot().entries
+            .filter { it.isAlive }
+            .map { it.guid }
+        if (aliveGuids.isEmpty()) return false
+        return startScanInternal(
+            context = context,
+            targetGuids = aliveGuids,
+            mode = FullScanMode.ALIVE_PING,
             stopAfterAliveCount = 0
         )
     }
@@ -616,7 +630,8 @@ object FullScanManager {
                     val regularShuffled = rawGuids.filterNot { it in vipSet }.shuffled()
                     vipGuids + regularShuffled
                 }
-                FullScanMode.VIP_PING -> {
+                FullScanMode.VIP_PING,
+                FullScanMode.ALIVE_PING -> {
                     ServerListStore.clearInspectionsAndPingsForGuids(rawGuids.toSet())
                     val keysToRemove = LinkedHashSet<String>(rawGuids.size * 2)
                     for (g in rawGuids) {

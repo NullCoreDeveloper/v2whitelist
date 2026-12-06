@@ -26,6 +26,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kiktor.v2whitelist.core.config.UniversalConfigParser
 import com.kiktor.v2whitelist.core.domain.inspection.EndpointFilterMode
 import com.kiktor.v2whitelist.core.domain.inspection.ServerInspectionCachePolicy
 import com.kiktor.v2whitelist.core.domain.inspection.ServerListEntry
@@ -223,10 +224,10 @@ fun ServerListScreen(
                         }
 
                         // Основные кнопки
-                        Row(
+                        FlowRow(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             val canClickFull = !smartBusy && (!scan.isScanning || scan.mode == DesktopFullScanMode.FULL)
                             Button(
@@ -296,6 +297,19 @@ fun ServerListScreen(
                             ) {
                                 Text(
                                     text = if (isPingVip) strings.serverListBtnStop else strings.geekPingVipBtn,
+                                    fontSize = 12.sp
+                                )
+                            }
+
+                            val isPingAlive = scan.isScanning && scan.mode == DesktopFullScanMode.ALIVE_PING
+                            OutlinedButton(
+                                onClick = { state.fullScanManager.togglePingAliveServers() },
+                                enabled = !smartBusy && (stats.aliveCount > 0 || isPingAlive) && (!scan.isScanning || isPingAlive),
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                            ) {
+                                Text(
+                                    text = if (isPingAlive) strings.serverListBtnStop else strings.serverListBtnPingAlive,
                                     fontSize = 12.sp
                                 )
                             }
@@ -474,6 +488,15 @@ fun ServerListScreen(
                                     onSpeedTest = { state.runServerSpeedTest(entry.guid) },
                                     onToggleVip = { state.toggleServerVip(entry.guid) },
                                     onRetest = { state.reinspectServer(entry.guid) },
+                                    onShare = {
+                                        val shareUri = UniversalConfigParser.toUri(entry.profile).orEmpty()
+                                        if (shareUri.isNotBlank()) {
+                                            state.copyToClipboard(
+                                                shareUri,
+                                                entry.profile.remarks.ifBlank { strings.serverListBtnShare }
+                                            )
+                                        }
+                                    },
                                     onShowQr = { qrProfile = entry.profile },
                                     onDelete = { state.deleteServer(entry.guid) }
                                 )
@@ -522,6 +545,15 @@ fun ServerListScreen(
                                     onSpeedTest = { state.runServerSpeedTest(entry.guid) },
                                     onToggleVip = { state.toggleServerVip(entry.guid) },
                                     onRetest = { state.reinspectServer(entry.guid) },
+                                    onShare = {
+                                        val shareUri = UniversalConfigParser.toUri(entry.profile).orEmpty()
+                                        if (shareUri.isNotBlank()) {
+                                            state.copyToClipboard(
+                                                shareUri,
+                                                entry.profile.remarks.ifBlank { strings.serverListBtnShare }
+                                            )
+                                        }
+                                    },
                                     onShowQr = { qrProfile = entry.profile },
                                     onDelete = { state.deleteServer(entry.guid) }
                                 )
@@ -566,6 +598,7 @@ private fun ServerInspectionCard(
     onSpeedTest: () -> Unit,
     onToggleVip: () -> Unit,
     onRetest: () -> Unit,
+    onShare: () -> Unit,
     onShowQr: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -859,6 +892,16 @@ private fun ServerInspectionCard(
                                 text = if (isReinspecting) strings.serverListRetesting else strings.serverListBtnRetest,
                                 fontSize = 12.sp
                             )
+                        }
+
+                        OutlinedButton(
+                            onClick = onShare,
+                            shape = RoundedCornerShape(8.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(strings.serverListBtnShare, fontSize = 12.sp)
                         }
 
                         IconButton(onClick = onShowQr) {

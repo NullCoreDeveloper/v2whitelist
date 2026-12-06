@@ -873,6 +873,7 @@ class MainActivity : HelperBaseActivity() {
         binding.tvStatus.text = when (scan.mode) {
             FullScanMode.VIP_FIND -> getString(R.string.server_list_finding_vip)
             FullScanMode.VIP_PING -> getString(R.string.server_list_pinging_vip)
+            FullScanMode.ALIVE_PING -> getString(R.string.server_list_pinging_alive)
             FullScanMode.FULL -> getString(R.string.status_full_scan_running)
         }
         binding.tvStatusDetail.text = if (scan.totalCount > 0) {

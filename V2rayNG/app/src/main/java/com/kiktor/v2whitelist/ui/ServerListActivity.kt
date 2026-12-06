@@ -10,10 +10,12 @@ import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.View
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -40,8 +42,10 @@ import com.kiktor.v2whitelist.core.model.EConfigType
 import com.kiktor.v2whitelist.core.model.inspection.ScanNetworkCondition
 import com.kiktor.v2whitelist.core.model.inspection.countryCodeToFlagEmoji
 import com.kiktor.v2whitelist.extension.toast
+import com.kiktor.v2whitelist.handler.AngConfigManager
 import com.kiktor.v2whitelist.handler.FullScanManager
 import com.kiktor.v2whitelist.handler.FullScanMode
+import com.kiktor.v2whitelist.handler.MmkvManager
 import com.kiktor.v2whitelist.handler.SettingsManager
 import com.kiktor.v2whitelist.handler.SmartConnectManager
 import com.kiktor.v2whitelist.handler.V2RayServiceManager
@@ -49,7 +53,9 @@ import com.kiktor.v2whitelist.util.Utils
 import com.kiktor.v2whitelist.viewmodel.ServerListScreenState
 import com.kiktor.v2whitelist.viewmodel.ServerListViewModel
 import com.kiktor.v2whitelist.viewmodel.SpeedTestRowState
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -66,6 +72,7 @@ class ServerListActivity : BaseActivity() {
     private lateinit var btnFilters: MaterialButton
     private lateinit var btnFindMoreVip: MaterialButton
     private lateinit var btnPingVip: MaterialButton
+    private lateinit var btnPingAlive: MaterialButton
     private lateinit var switchScanServices: com.google.android.material.materialswitch.MaterialSwitch
     private lateinit var etSearch: TextInputEditText
     private lateinit var rvServers: RecyclerView
@@ -138,6 +145,7 @@ class ServerListActivity : BaseActivity() {
         btnFilters = findViewById(R.id.btn_filters)
         btnFindMoreVip = findViewById(R.id.btn_find_more_vip)
         btnPingVip = findViewById(R.id.btn_ping_vip)
+        btnPingAlive = findViewById(R.id.btn_ping_alive)
         switchScanServices = findViewById(R.id.switch_scan_services)
         etSearch = findViewById(R.id.et_search)
         rvServers = findViewById(R.id.rv_servers)
@@ -155,6 +163,7 @@ class ServerListActivity : BaseActivity() {
             onSpeedTest = { guid -> viewModel.runSpeedTest(guid) },
             onToggleVip = { guid -> viewModel.toggleVip(guid) },
             onReinspect = { guid -> viewModel.reinspectServer(guid) },
+            onShare = { guid -> shareServer(guid) },
             onLoadMore = { viewModel.loadMoreRegular() }
         )
         val layoutManager = LinearLayoutManager(this)
@@ -207,6 +216,20 @@ class ServerListActivity : BaseActivity() {
                 toast(R.string.server_list_no_vip)
             } else {
                 val started = viewModel.pingVipServers()
+                if (!started) {
+                    toast(R.string.server_list_scan_busy)
+                }
+            }
+        }
+
+        btnPingAlive.setOnClickListener {
+            val scan = latestState.scanState
+            if (scan.isScanning && scan.mode == FullScanMode.ALIVE_PING) {
+                viewModel.pingAliveServers()
+            } else if (latestState.viewResult.stats.aliveCount == 0) {
+                toast(R.string.server_list_no_alive)
+            } else {
+                val started = viewModel.pingAliveServers()
                 if (!started) {
                     toast(R.string.server_list_scan_busy)
                 }
@@ -269,6 +292,8 @@ class ServerListActivity : BaseActivity() {
             btnFindMoreVip.text = getString(R.string.geek_mode_btn_find_vip)
             btnPingVip.isEnabled = false
             btnPingVip.text = getString(R.string.geek_mode_btn_ping_vip)
+            btnPingAlive.isEnabled = false
+            btnPingAlive.text = getString(R.string.server_list_btn_ping_alive)
         } else if (scan.isScanning) {
             progressFullScan.visibility = View.VISIBLE
             if (scan.totalCount > 0) {
@@ -308,6 +333,13 @@ class ServerListActivity : BaseActivity() {
             } else {
                 getString(R.string.geek_mode_btn_ping_vip)
             }
+
+            btnPingAlive.isEnabled = scan.mode == FullScanMode.ALIVE_PING
+            btnPingAlive.text = if (scan.mode == FullScanMode.ALIVE_PING) {
+                getString(R.string.server_list_btn_stop_vip)
+            } else {
+                getString(R.string.server_list_btn_ping_alive)
+            }
         } else {
             btnFullScan.isEnabled = true
             btnFullScan.text = getString(R.string.server_list_btn_full_scan)
@@ -333,6 +365,8 @@ class ServerListActivity : BaseActivity() {
             btnFindMoreVip.text = getString(R.string.geek_mode_btn_find_vip)
             btnPingVip.isEnabled = true
             btnPingVip.text = getString(R.string.geek_mode_btn_ping_vip)
+            btnPingAlive.isEnabled = stats.aliveCount > 0
+            btnPingAlive.text = getString(R.string.server_list_btn_ping_alive)
         }
 
         val activeFilters = state.filter.activeFilterCount(state.endpointEnabled)
@@ -604,6 +638,62 @@ class ServerListActivity : BaseActivity() {
         }
 
         dialog.show()
+    }
+
+    private fun shareServer(guid: String) {
+        val profile = MmkvManager.decodeServerConfig(guid) ?: return
+        val isCustom = profile.configType == EConfigType.CUSTOM || profile.configType == EConfigType.POLICYGROUP
+
+        if (isCustom) {
+            lifecycleScope.launch(Dispatchers.IO) {
+                val result = AngConfigManager.shareFullContent2Clipboard(this@ServerListActivity, guid)
+                withContext(Dispatchers.Main) {
+                    if (result == 0) {
+                        toast(R.string.toast_success)
+                    } else {
+                        toast(R.string.toast_failure)
+                    }
+                }
+            }
+            return
+        }
+
+        val shareUri = AngConfigManager.shareConfig(guid).trim()
+        val copyResult = AngConfigManager.share2Clipboard(this, guid)
+        if (copyResult == 0) {
+            toast(R.string.toast_link_copied)
+        }
+        val qrBitmap = AngConfigManager.share2QRCode(guid)
+        if (qrBitmap != null) {
+            val iv = ImageView(this).apply {
+                setImageBitmap(qrBitmap)
+                setPadding(32, 32, 32, 32)
+            }
+            AlertDialog.Builder(this)
+                .setTitle(profile.remarks.ifBlank { profile.server.orEmpty() })
+                .setView(iv)
+                .setPositiveButton(android.R.string.ok, null)
+                .apply {
+                    if (shareUri.isNotEmpty()) {
+                        setNeutralButton(R.string.btn_label_share) { _, _ ->
+                            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_TEXT, shareUri)
+                            }
+                            startActivity(Intent.createChooser(sendIntent, getString(R.string.server_list_share_chooser)))
+                        }
+                    }
+                }
+                .show()
+        } else if (shareUri.isNotEmpty()) {
+            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, shareUri)
+            }
+            startActivity(Intent.createChooser(sendIntent, getString(R.string.server_list_share_chooser)))
+        } else if (copyResult != 0) {
+            toast(R.string.toast_failure)
+        }
     }
 
     private fun createFilterChip(label: String, checked: Boolean): Chip {

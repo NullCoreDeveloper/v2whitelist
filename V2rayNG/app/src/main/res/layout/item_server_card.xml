@@ -259,6 +259,22 @@
                     android:text="@string/server_list_btn_retest"
                     app:icon="@drawable/ic_check_update_24dp" />
             </LinearLayout>
+
+            <!-- Action buttons row 3 -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:orientation="horizontal">
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_share"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/btn_label_share"
+                    app:icon="@drawable/ic_share_24dp" />
+            </LinearLayout>
         </LinearLayout>
     </LinearLayout>
 </com.google.android.material.card.MaterialCardView>

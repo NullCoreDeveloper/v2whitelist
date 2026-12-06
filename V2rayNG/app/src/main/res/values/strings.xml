@@ -1083,6 +1083,10 @@
     <string name="server_list_switch_check_services">Check services during scan</string>
     <string name="server_list_switch_services_disabled_by_endpoint">Service check disabled (exit node active)</string>
     <string name="server_list_smart_connect_busy">Server search in progress…</string>
+    <string name="server_list_btn_ping_alive">Ping alive</string>
+    <string name="server_list_pinging_alive">Pinging alive servers…</string>
+    <string name="server_list_no_alive">No alive servers to ping</string>
+    <string name="server_list_share_chooser">Share server</string>
     <string name="server_list_btn_stop_vip">Stop</string>
     <string name="server_list_btn_disconnect">Disconnect</string>
     <string name="server_list_long_press_hint">Tip: hold a server to connect quickly</string>

@@ -473,6 +473,14 @@ class ServerListViewModel(application: Application) : AndroidViewModel(applicati
         return FullScanManager.pingVipNative(getApplication())
     }
 
+    fun pingAliveServers(): Boolean {
+        if (FullScanManager.state.value.isScanning) {
+            FullScanManager.stopFullScan()
+            return true
+        }
+        return FullScanManager.pingAliveNative(getApplication())
+    }
+
     fun toggleVip(guid: String) {
         viewModelScope.launch(Dispatchers.IO) {
             ServerListStore.toggleVip(guid)

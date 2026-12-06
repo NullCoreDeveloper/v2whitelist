@@ -51,7 +51,8 @@ import java.util.concurrent.atomic.AtomicLong
 enum class DesktopFullScanMode {
     FULL,
     VIP_PING,
-    VIP_FIND
+    VIP_FIND,
+    ALIVE_PING
 }
 
 data class DesktopFullScanUiState(
@@ -480,6 +481,32 @@ class DesktopFullScanManager(
         )
     }
 
+    fun pingAliveNative(): Boolean {
+        val aliveGuids = serverRepo.serversFlow.value
+            .filter { (_, profile) -> inspectionStore.get(profile)?.alive == true }
+            .map { it.first }
+        if (aliveGuids.isEmpty()) {
+            GeekModeLogger.log("FullScan", "Список живых серверов пуст — нечего пинговать.")
+            return false
+        }
+        return startScanInternal(
+            targetGuids = aliveGuids,
+            mode = DesktopFullScanMode.ALIVE_PING,
+            stopAfterAliveCount = 0
+        )
+    }
+
+    fun togglePingAliveServers(): Boolean {
+        if (_scanState.value.isScanning) {
+            if (_scanState.value.mode == DesktopFullScanMode.ALIVE_PING) {
+                stopFullScan()
+                return true
+            }
+            return false
+        }
+        return pingAliveNative()
+    }
+
     fun findVipNative(): Boolean {
         val allCandidates = vipCandidateServersProvider()
         val currentVipSet = serverRepo.getVipServerGuids()
@@ -568,7 +595,8 @@ class DesktopFullScanManager(
                     val regularShuffled = rawPairs.filterNot { it.first in vipSet }.shuffled()
                     vips + regularShuffled
                 }
-                DesktopFullScanMode.VIP_PING -> {
+                DesktopFullScanMode.VIP_PING,
+                DesktopFullScanMode.ALIVE_PING -> {
                     val fps = rawPairs.map { cachedByGuid[it.first]?.fingerprint ?: ServerFingerprint.compute(it.second) }
                     inspectionStore.removeByFingerprints(fps)
                     listRevisionFlow.update { it + 1 }
