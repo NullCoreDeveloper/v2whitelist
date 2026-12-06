@@ -1133,4 +1133,25 @@
     <string name="mode_multi_tunnel_requires_endpoint">Requires an active Exit Node.</string>
     <string name="mode_multi_tunnel_count_label">Tunnels</string>
     <string name="mode_multi_tunnel_auto_replenish">Auto-replenish</string>
+
+    <string name="esap_open_dashboard_btn">Open ASAP Panel</string>
+    <string name="esap_panel_title">ASAP</string>
+    <string name="esap_subtitle">Heuristic &amp; statistical analytics for subscriptions, locations/tags, SNI, and stability (split by WL/BL)</string>
+    <string name="esap_help_title">How ASAP works</string>
+    <string name="esap_help_body">ASAP evaluates alive ratio (with Bayesian smoothing), service or Exit Node success rate, measured speed, session uptime until failure (manual disconnects never penalize), and minimal latency weight.\n\nWL and BL metrics are strictly isolated. Top subscriptions, locations, and SNIs bubble up smoothly without connection lag.</string>
+    <string name="esap_clear_btn">Reset</string>
+    <string name="esap_clear_confirm_title">Clear ASAP history?</string>
+    <string name="esap_clear_confirm_desc">All accumulated scores, charts, and reports will be deleted.</string>
+    <string name="esap_context_wl">WL (Whitelist)</string>
+    <string name="esap_context_bl">BL (Regular)</string>
+    <string name="esap_mode_standard">Standard</string>
+    <string name="esap_mode_services">Services</string>
+    <string name="esap_mode_exit_node">Exit Node</string>
+    <string name="esap_section_subscriptions">Subscription Ranking</string>
+    <string name="esap_section_locations">Locations / Regex Tags</string>
+    <string name="esap_section_sni">SNI Performance</string>
+    <string name="esap_section_reports">Report History</string>
+    <string name="esap_empty_state">No data for this slice yet. Run a full scan or Smart Connect — ASAP collects metrics automatically.</string>
+    <string name="esap_empty_section">Not enough data yet</string>
+    <string name="esap_samples_label">Samples</string>
 </resources>

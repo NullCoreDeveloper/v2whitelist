@@ -110,6 +110,9 @@
             android:name=".ui.GeekModeActivity"
             android:exported="false" />
         <activity
+            android:name=".ui.EsapDashboardActivity"
+            android:exported="false" />
+        <activity
             android:name=".ui.RoutingSettingActivity"
             android:exported="false" />
         <activity

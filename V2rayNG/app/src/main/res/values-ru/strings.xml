@@ -1126,4 +1126,25 @@
     <string name="mode_multi_tunnel_requires_endpoint">Требуется включённый Конечный узел.</string>
     <string name="mode_multi_tunnel_count_label">Туннелей</string>
     <string name="mode_multi_tunnel_auto_replenish">Автопоиск резерва</string>
+
+    <string name="esap_open_dashboard_btn">Открыть панель ЭСАП</string>
+    <string name="esap_panel_title">ЭСАП</string>
+    <string name="esap_subtitle">Эвристическо-статистический анализ подписок, локаций/тегов, SNI и стабильности (раздельно для БС и ЧС)</string>
+    <string name="esap_help_title">Как работает ЭСАП</string>
+    <string name="esap_help_body">ЭСАП учитывает долю рабочих узлов (со сглаживанием), прохождение сервисов или Конечного узла, реально замеренную скорость, время жизни до отказа (ручное отключение не штрафует) и минимальный вес пинга.\n\nСтатистика БС и ЧС хранится строго отдельно, а лучшие подписки, локации и SNI плавно поднимаются вверх списка заранее без лагов.</string>
+    <string name="esap_clear_btn">Сбросить</string>
+    <string name="esap_clear_confirm_title">Очистить историю ЭСАП?</string>
+    <string name="esap_clear_confirm_desc">Все накопленные веса, графики и отчёты будут удалены.</string>
+    <string name="esap_context_wl">БС (Белые списки)</string>
+    <string name="esap_context_bl">ЧС (Обычный)</string>
+    <string name="esap_mode_standard">Обычный</string>
+    <string name="esap_mode_services">Сервисы</string>
+    <string name="esap_mode_exit_node">Конечный узел</string>
+    <string name="esap_section_subscriptions">Рейтинг подписок</string>
+    <string name="esap_section_locations">Локации / regex-теги</string>
+    <string name="esap_section_sni">Эффективность SNI</string>
+    <string name="esap_section_reports">История отчётов</string>
+    <string name="esap_empty_state">Данных для этого среза пока нет. Выполните полное сканирование или обычное подключение — ЭСАП соберёт статистику автоматически.</string>
+    <string name="esap_empty_section">Пока недостаточно данных</string>
+    <string name="esap_samples_label">Замеров</string>
 </resources>

@@ -51,6 +51,10 @@ class GeekModeActivity : BaseActivity() {
             viewModel.checkServicesAvailability()
         }
 
+        binding.btnOpenEsap.setOnClickListener {
+            startActivity(android.content.Intent(this, EsapDashboardActivity::class.java))
+        }
+
         binding.btnClearLogs.setOnClickListener {
             com.kiktor.v2whitelist.handler.GeekModeLogger.clear()
         }

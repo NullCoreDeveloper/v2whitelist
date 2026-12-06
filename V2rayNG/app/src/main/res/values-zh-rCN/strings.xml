@@ -933,4 +933,25 @@
     <string name="summary_pref_sub_show_failed">当部分订阅更新失败时在主界面提示</string>
     <string name="title_pref_sub_show_elapsed">显示已过去时间</string>
     <string name="summary_pref_sub_show_elapsed">在更新时间旁附加已过去分钟数</string>
+
+    <string name="esap_open_dashboard_btn">打开 ASAP 面板</string>
+    <string name="esap_panel_title">ASAP</string>
+    <string name="esap_subtitle">按白名单/黑名单隔离统计订阅质量、地区标签、SNI 与稳定性</string>
+    <string name="esap_help_title">ASAP 工作原理</string>
+    <string name="esap_help_body">ASAP 综合评估可用率（贝叶斯平滑）、服务或出口节点通过率、实测速率、无故障时长（手动断开不扣分）与低权重延迟。\n\n白名单与黑名单数据严格隔离，权重后台预计算，确保优质订阅、地区与 SNI 优先排序。</string>
+    <string name="esap_clear_btn">重置</string>
+    <string name="esap_clear_confirm_title">清空 ASAP 历史？</string>
+    <string name="esap_clear_confirm_desc">所有累计权重、图表和报告将被删除。</string>
+    <string name="esap_context_wl">白名单 (WL)</string>
+    <string name="esap_context_bl">黑名单 (BL)</string>
+    <string name="esap_mode_standard">标准</string>
+    <string name="esap_mode_services">服务</string>
+    <string name="esap_mode_exit_node">出口节点</string>
+    <string name="esap_section_subscriptions">订阅评分</string>
+    <string name="esap_section_locations">地区 / 正则标签</string>
+    <string name="esap_section_sni">SNI 表现</string>
+    <string name="esap_section_reports">历史报告</string>
+    <string name="esap_empty_state">当前切片暂无数据。运行完整扫描或智能连接后，ASAP 将自动收集统计。</string>
+    <string name="esap_empty_section">暂无足够数据</string>
+    <string name="esap_samples_label">样本数</string>
 </resources>

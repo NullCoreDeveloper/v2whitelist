@@ -933,4 +933,25 @@
     <string name="summary_pref_sub_show_failed">هشدار در صفحه اصلی هنگام خطای به‌روزرسانی اشتراک</string>
     <string name="title_pref_sub_show_elapsed">نمایش زمان سپری‌شده</string>
     <string name="summary_pref_sub_show_elapsed">نمایش دقایق سپری‌شده در کنار زمان به‌روزرسانی</string>
+
+    <string name="esap_open_dashboard_btn">باز کردن پنل ASAP</string>
+    <string name="esap_panel_title">ASAP</string>
+    <string name="esap_subtitle">تحلیل آماری و ابتکاری اشتراک‌ها، برچسب‌ها/مکان‌ها، SNI و پایداری (مجزا برای WL و BL)</string>
+    <string name="esap_help_title">نحوه کار ASAP</string>
+    <string name="esap_help_body">ASAP نرخ سرورهای سالم، موفقیت سرویس‌ها یا گره خروجی، سرعت واقعی اندازه‌گیری‌شده، زمان پایداری پیش از خطا (قطع دستی جریمه ندارد) و وزن کم پینگ را محاسبه می‌کند.\n\nداده‌های WL و BL کاملاً مجزا هستند و بهترین اشتراک‌ها، مکان‌ها و SNIها بدون لگ در بالای فهرست قرار می‌گیرند.</string>
+    <string name="esap_clear_btn">بازنشانی</string>
+    <string name="esap_clear_confirm_title">پاک کردن تاریخچه ASAP؟</string>
+    <string name="esap_clear_confirm_desc">تمامی وزن‌ها، نمودارها و گزارش‌های ذخیره‌شده حذف خواهند شد.</string>
+    <string name="esap_context_wl">WL (لیست سفید)</string>
+    <string name="esap_context_bl">BL (عادی)</string>
+    <string name="esap_mode_standard">عادی</string>
+    <string name="esap_mode_services">سرویس‌ها</string>
+    <string name="esap_mode_exit_node">گره خروجی</string>
+    <string name="esap_section_subscriptions">رتبه‌بندی اشتراک‌ها</string>
+    <string name="esap_section_locations">مکان‌ها / برچسب‌های Regex</string>
+    <string name="esap_section_sni">عملکرد SNI</string>
+    <string name="esap_section_reports">تاریخچه گزارش‌ها</string>
+    <string name="esap_empty_state">هنوز داده‌ای برای این برش وجود ندارد. یک اسکن کامل یا اتصال هوشمند اجرا کنید.</string>
+    <string name="esap_empty_section">داده کافی نیست</string>
+    <string name="esap_samples_label">نمونه</string>
 </resources>

@@ -46,6 +46,16 @@
             android:layout_marginBottom="12dp"
             android:text="@string/geek_mode_btn_check_services" />
 
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_open_esap"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="12dp"
+            android:text="@string/esap_open_dashboard_btn"
+            app:icon="@drawable/ic_about_24dp"
+            app:iconGravity="textStart" />
+
         <com.google.android.material.card.MaterialCardView
             android:id="@+id/card_service_results"
             android:layout_width="match_parent"
