@@ -1261,6 +1261,32 @@ class DesktopAppState(
         saveSubscriptionsToStorage(current)
     }
 
+    fun reorderPublicSubscriptions(fromIndex: Int, toIndex: Int) {
+        val all = _subscriptions.value
+        val publicSubs = all
+            .filter { !com.kiktor.v2whitelist.core.model.PersonalServersConfig.isPersonalServer(it.id) }
+            .toMutableList()
+        if (fromIndex == toIndex || fromIndex !in publicSubs.indices || toIndex !in publicSubs.indices) return
+        val moved = publicSubs.removeAt(fromIndex)
+        publicSubs.add(toIndex, moved)
+        val personalSubs = all.filter {
+            com.kiktor.v2whitelist.core.model.PersonalServersConfig.isPersonalServer(it.id)
+        }
+        val updated = publicSubs + personalSubs
+        _subscriptions.value = updated
+        saveSubscriptionsToStorage(updated)
+    }
+
+    fun movePublicSubscription(subId: String, delta: Int) {
+        val publicSubs = _subscriptions.value.filter {
+            !com.kiktor.v2whitelist.core.model.PersonalServersConfig.isPersonalServer(it.id)
+        }
+        val fromIdx = publicSubs.indexOfFirst { it.id == subId }
+        if (fromIdx < 0) return
+        val toIdx = (fromIdx + delta).coerceIn(0, publicSubs.lastIndex)
+        reorderPublicSubscriptions(fromIdx, toIdx)
+    }
+
     fun deleteSubscription(subId: String) {
         // Удаляем подписку из списка
         val subToRemove = _subscriptions.value.find { it.id == subId }

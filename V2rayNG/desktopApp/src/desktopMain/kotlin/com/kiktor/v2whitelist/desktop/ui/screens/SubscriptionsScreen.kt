@@ -3,9 +3,11 @@ package com.kiktor.v2whitelist.desktop.ui.screens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -17,11 +19,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.zIndex
 import com.kiktor.v2whitelist.core.model.PersonalServersConfig
 import com.kiktor.v2whitelist.core.subscription.model.CustomSubData
 import com.kiktor.v2whitelist.desktop.state.DesktopAppState
@@ -199,23 +204,91 @@ fun SubscriptionsScreen(
                 )
             }
         } else {
+            val listState = rememberLazyListState()
+            val currentPublicSubs by rememberUpdatedState(publicSubscriptions)
+            val updatingSubs by state.updatingSubIds.collectAsState()
+            var draggedSubId by remember { mutableStateOf<String?>(null) }
+            var dragOffsetY by remember { mutableStateOf(0f) }
+
             LazyColumn(
+                state = listState,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.fillMaxSize()
             ) {
-                items(publicSubscriptions, key = { it.id }) { sub ->
+                itemsIndexed(publicSubscriptions, key = { _, sub -> sub.id }) { idx, sub ->
                     val serverCount = serverCountBySubId[sub.id] ?: serverCountBySubId[sub.name] ?: 0
-                    val updatingSubs by state.updatingSubIds.collectAsState()
                     val isUpdatingThis = updatingSubs.contains(sub.id)
-                    SubscriptionCard(
-                        sub = sub,
-                        serverCount = serverCount,
-                        isUpdating = isUpdatingThis,
-                        onToggle = { state.toggleSubscriptionEnabled(sub.id) },
-                        onEdit = { editingSub = sub },
-                        onUpdate = { state.updateSingleSubscription(sub.id) },
-                        onDelete = { state.deleteSubscription(sub.id) }
-                    )
+                    val isDragging = draggedSubId == sub.id
+                    Box(
+                        modifier = Modifier
+                            .zIndex(if (isDragging) 1f else 0f)
+                            .graphicsLayer {
+                                translationY = if (isDragging) dragOffsetY else 0f
+                            }
+                    ) {
+                        SubscriptionCard(
+                            sub = sub,
+                            serverCount = serverCount,
+                            isUpdating = isUpdatingThis,
+                            isDragging = isDragging,
+                            canMoveUp = idx > 0,
+                            canMoveDown = idx < publicSubscriptions.lastIndex,
+                            onMoveUp = { state.movePublicSubscription(sub.id, -1) },
+                            onMoveDown = { state.movePublicSubscription(sub.id, 1) },
+                            dragHandleModifier = Modifier.pointerInput(sub.id) {
+                                detectDragGestures(
+                                    onDragStart = {
+                                        draggedSubId = sub.id
+                                        dragOffsetY = 0f
+                                    },
+                                    onDragEnd = {
+                                        draggedSubId = null
+                                        dragOffsetY = 0f
+                                    },
+                                    onDragCancel = {
+                                        draggedSubId = null
+                                        dragOffsetY = 0f
+                                    },
+                                    onDrag = { change, dragAmount ->
+                                        change.consume()
+                                        dragOffsetY += dragAmount.y
+                                        val curList = currentPublicSubs
+                                        val curIdx = curList.indexOfFirst { it.id == sub.id }
+                                        if (curIdx >= 0) {
+                                            val visible = listState.layoutInfo.visibleItemsInfo
+                                            val curInfo = visible.firstOrNull { it.key == sub.id }
+                                            if (curInfo != null) {
+                                                val curCenter = curInfo.offset + curInfo.size / 2f + dragOffsetY
+                                                val targetInfo = if (dragOffsetY < 0f && curIdx > 0) {
+                                                    val prevKey = curList[curIdx - 1].id
+                                                    visible.firstOrNull { it.key == prevKey }?.takeIf { prev ->
+                                                        curCenter < prev.offset + prev.size / 2f
+                                                    }
+                                                } else if (dragOffsetY > 0f && curIdx < curList.lastIndex) {
+                                                    val nextKey = curList[curIdx + 1].id
+                                                    visible.firstOrNull { it.key == nextKey }?.takeIf { next ->
+                                                        curCenter > next.offset + next.size / 2f
+                                                    }
+                                                } else null
+
+                                                if (targetInfo != null) {
+                                                    val targetIdx = curList.indexOfFirst { it.id == targetInfo.key }
+                                                    if (targetIdx >= 0) {
+                                                        dragOffsetY += (curInfo.offset - targetInfo.offset).toFloat()
+                                                        state.reorderPublicSubscriptions(curIdx, targetIdx)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                )
+                            },
+                            onToggle = { state.toggleSubscriptionEnabled(sub.id) },
+                            onEdit = { editingSub = sub },
+                            onUpdate = { state.updateSingleSubscription(sub.id) },
+                            onDelete = { state.deleteSubscription(sub.id) }
+                        )
+                    }
                 }
             }
         }
@@ -227,6 +300,12 @@ private fun SubscriptionCard(
     sub: CustomSubData,
     serverCount: Int,
     isUpdating: Boolean = false,
+    isDragging: Boolean = false,
+    canMoveUp: Boolean = false,
+    canMoveDown: Boolean = false,
+    onMoveUp: () -> Unit = {},
+    onMoveDown: () -> Unit = {},
+    dragHandleModifier: Modifier = Modifier,
     onToggle: () -> Unit,
     onEdit: () -> Unit,
     onUpdate: () -> Unit,
@@ -237,9 +316,12 @@ private fun SubscriptionCard(
         shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.surfaceVariant,
         border = BorderStroke(
-            1.dp,
-            if (sub.lastUpdateFailed) AccentRed.copy(alpha = 0.5f)
-            else MaterialTheme.colorScheme.outline
+            width = if (isDragging) 1.5.dp else 1.dp,
+            color = when {
+                isDragging -> MaterialTheme.colorScheme.primary
+                sub.lastUpdateFailed -> AccentRed.copy(alpha = 0.5f)
+                else -> MaterialTheme.colorScheme.outline
+            }
         ),
         modifier = Modifier
             .fillMaxWidth()
@@ -250,6 +332,44 @@ private fun SubscriptionCard(
             modifier = Modifier.padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.padding(end = 6.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.DragHandle,
+                    contentDescription = "Reorder",
+                    tint = if (isDragging) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = dragHandleModifier
+                        .size(22.dp)
+                        .padding(vertical = 1.dp)
+                )
+                Row {
+                    IconButton(
+                        onClick = onMoveUp,
+                        enabled = canMoveUp,
+                        modifier = Modifier.size(20.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.KeyboardArrowUp,
+                            contentDescription = "Up",
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = onMoveDown,
+                        enabled = canMoveDown,
+                        modifier = Modifier.size(20.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.KeyboardArrowDown,
+                            contentDescription = "Down",
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+            }
+
             // Чекбокс включения/отключения подписки
             Switch(
                 checked = sub.enabled,

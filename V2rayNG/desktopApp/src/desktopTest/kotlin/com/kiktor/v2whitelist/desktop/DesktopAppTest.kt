@@ -769,5 +769,48 @@ class DesktopAppTest {
         Thread.sleep(150)
         assertEquals(com.kiktor.v2whitelist.desktop.state.SubStatusType.ACTUAL, state.subscriptionStatus.value.type)
     }
+
+    @Test
+    fun testReorderPublicSubscriptionsPreservesPersonalAndPersists() {
+        val settingsRepo = InMemorySettingsRepository()
+        val state = DesktopAppState(
+            serverRepo = InMemoryServerRepository(),
+            settingsRepo = settingsRepo,
+            autoCheckNetworkOnStart = false
+        )
+        state.saveSubscription(
+            com.kiktor.v2whitelist.core.subscription.model.CustomSubData(
+                id = "personal_sub_custom_1",
+                name = "Trusted",
+                url = "",
+                enabled = true
+            )
+        )
+        val initialPublicIds = state.subscriptions.value
+            .filter { !PersonalServersConfig.isPersonalServer(it.id) }
+            .map { it.id }
+        assertTrue(initialPublicIds.size >= 2)
+
+        state.reorderPublicSubscriptions(0, 1)
+        val afterPublicIds = state.subscriptions.value
+            .filter { !PersonalServersConfig.isPersonalServer(it.id) }
+            .map { it.id }
+        assertEquals(initialPublicIds[1], afterPublicIds[0])
+        assertEquals(initialPublicIds[0], afterPublicIds[1])
+        assertTrue(
+            state.subscriptions.value.any { it.id == "personal_sub_custom_1" },
+            "Personal subscriptions must remain preserved during reorder"
+        )
+
+        val reloaded = DesktopAppState(
+            serverRepo = InMemoryServerRepository(),
+            settingsRepo = settingsRepo,
+            autoCheckNetworkOnStart = false
+        )
+        val reloadedPublicIds = reloaded.subscriptions.value
+            .filter { !PersonalServersConfig.isPersonalServer(it.id) }
+            .map { it.id }
+        assertEquals(afterPublicIds, reloadedPublicIds)
+    }
 }
 
