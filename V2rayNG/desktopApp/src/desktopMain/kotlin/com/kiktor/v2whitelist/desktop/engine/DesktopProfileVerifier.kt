@@ -19,7 +19,8 @@ data class VerifyResult(
     val success: Boolean,
     val latencyMs: Long = -1L,
     val speedMbps: Double? = null,
-    val errorMessage: String? = null
+    val errorMessage: String? = null,
+    val isAlive: Boolean = success
 )
 
 /**
@@ -351,7 +352,8 @@ object DesktopProfileVerifier {
                             success = false,
                             latencyMs = latency,
                             speedMbps = mbps,
-                            errorMessage = "Скорость ниже минимального порога"
+                            errorMessage = "Скорость ниже минимального порога",
+                            isAlive = true
                         )
                     }
                     onStatusUpdate?.invoke("Профиль проверен ✔ · $formatted Мбит/с")
@@ -364,7 +366,8 @@ object DesktopProfileVerifier {
                     return@withContext VerifyResult(
                         success = false,
                         latencyMs = latency,
-                        errorMessage = "Не удалось подтвердить скорость ≥ $minSpeedMbps Мбит/с"
+                        errorMessage = "Не удалось подтвердить скорость ≥ $minSpeedMbps Мбит/с",
+                        isAlive = true
                     )
                 } else if (hasEndpoint && (speedOnlyMode || !endpointE2eCheckEnabled)) {
                     onStatusUpdate?.invoke("Проверка соединения через конечный узел…")

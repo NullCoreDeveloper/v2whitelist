@@ -413,6 +413,8 @@ object SmartConnectManager {
         val testingMsg = context.getString(R.string.status_testing_servers)
         NotificationManager.showScanningNotification(context, testingMsg)
         sendStatus(context, testingMsg)
+        var activeEsapCtx = AndroidEsapManager.resolveNetworkContext()
+        var activeEsapMode = AndroidEsapManager.resolveCurrentMode()
         try {
             PersonalServersManager.sanitizeExitNode()
             // Ждем появления интернета (dzen.ru) перед тем, как трогать кэш и удалять мертвые серверы
@@ -508,6 +510,8 @@ object SmartConnectManager {
             val allServers = MmkvManager.decodeServerList()
             val esapCtx = AndroidEsapManager.resolveNetworkContext(internetStatus)
             val esapMode = AndroidEsapManager.resolveCurrentMode()
+            activeEsapCtx = esapCtx
+            activeEsapMode = esapMode
             AndroidEsapManager.startSmartConnectBatch()
             val filteredServers = AndroidEsapManager.rankCandidates(
                 context = context,
@@ -563,11 +567,12 @@ object SmartConnectManager {
                             best = candidate
                             break
                         } else {
+                            val outcome = AndroidEsapManager.consumeVerifyOutcome(candidate.first)
                             AndroidEsapManager.recordSmartConnectCandidate(
                                 guid = candidate.first,
                                 profile = candidate.second,
-                                alive = false,
-                                latencyMs = null,
+                                alive = outcome?.first ?: false,
+                                latencyMs = outcome?.second ?: candidate.third.takeIf { it < Long.MAX_VALUE },
                                 isExitNode = esapMode == com.kiktor.v2whitelist.core.domain.esap.EsapMode.EXIT_NODE
                             )
                             if (internetStatus == 0) {
@@ -613,6 +618,7 @@ object SmartConnectManager {
             sendStatus(context, context.getString(R.string.status_no_servers))
             return@withContext false
         } finally {
+            AndroidEsapManager.flushSmartConnectReport(context, activeEsapCtx, activeEsapMode)
             isScanning.set(false)
             NotificationManager.cancelScanningNotification(context)
         }
@@ -629,6 +635,8 @@ object SmartConnectManager {
         val switchingMsg = context.getString(R.string.status_switching_server)
         NotificationManager.showScanningNotification(context, switchingMsg)
         sendStatus(context, switchingMsg)
+        var activeEsapCtx = AndroidEsapManager.resolveNetworkContext()
+        var activeEsapMode = AndroidEsapManager.resolveCurrentMode()
         try {
             PersonalServersManager.sanitizeExitNode()
             val currentGuid = MmkvManager.getSelectServer()
@@ -721,6 +729,8 @@ object SmartConnectManager {
             val allServers = MmkvManager.decodeServerList()
             val esapCtx = AndroidEsapManager.resolveNetworkContext()
             val esapMode = AndroidEsapManager.resolveCurrentMode()
+            activeEsapCtx = esapCtx
+            activeEsapMode = esapMode
             AndroidEsapManager.startSmartConnectBatch()
             val filteredServers = AndroidEsapManager.rankCandidates(
                 context = context,
@@ -776,11 +786,12 @@ object SmartConnectManager {
                             nextBest = candidate
                             break
                         } else {
+                            val outcome = AndroidEsapManager.consumeVerifyOutcome(candidate.first)
                             AndroidEsapManager.recordSmartConnectCandidate(
                                 guid = candidate.first,
                                 profile = candidate.second,
-                                alive = false,
-                                latencyMs = null,
+                                alive = outcome?.first ?: false,
+                                latencyMs = outcome?.second ?: candidate.third.takeIf { it < Long.MAX_VALUE },
                                 isExitNode = esapMode == com.kiktor.v2whitelist.core.domain.esap.EsapMode.EXIT_NODE
                             )
                         }
@@ -823,6 +834,7 @@ object SmartConnectManager {
             sendStatus(context, context.getString(R.string.status_no_servers))
             return@withContext false
         } finally {
+            AndroidEsapManager.flushSmartConnectReport(context, activeEsapCtx, activeEsapMode)
             isScanning.set(false)
             NotificationManager.cancelScanningNotification(context)
         }

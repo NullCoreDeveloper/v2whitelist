@@ -150,6 +150,7 @@ class DesktopSmartConnectManager(
         activeJob = currentJob
         V2WCoreScanner.stop()
         DesktopProfileVerifier.stop()
+        var activeEsapFlush: (() -> Unit)? = null
 
         try {
             val effectiveScenario = resolveEffectiveScenario(scenario)
@@ -392,6 +393,9 @@ class DesktopSmartConnectManager(
                 else -> EsapMode.STANDARD
             }
             val esapSamples = java.util.concurrent.ConcurrentHashMap<String, EsapServerSample>()
+            activeEsapFlush = {
+                flushSmartConnectEsap(esapSamples, esapContext, esapMode, allServers, filterConfig.groupRegexMap)
+            }
             val subNameMap = buildSubNameMap()
             val candidates = esapManager?.rankCandidates(
                 candidates = filtered,
@@ -501,6 +505,19 @@ class DesktopSmartConnectManager(
                         services = servicesList,
                         bindInterface = resolveBindInterface(),
                         onNodeHit = { guid, profile, delayMs, checkedByV2W ->
+                            esapSamples.putIfAbsent(
+                                guid,
+                                buildEsapSample(
+                                    profile = profile,
+                                    success = true,
+                                    latencyMs = delayMs.takeIf { it > 0L },
+                                    speedMbps = null,
+                                    subNameMap = subNameMap,
+                                    regexMap = filterConfig.groupRegexMap,
+                                    isExitNode = !customEndpointUrl.isNullOrBlank(),
+                                    serviceCheckCount = 0
+                                )
+                            )
                             channel.trySend(V2WScanCandidate(guid, profile, delayMs, checkedByV2W))
                             winnerFound.get()
                         }
@@ -576,13 +593,13 @@ class DesktopSmartConnectManager(
                                 } else {
                                     esapSamples[candidate.guid] = buildEsapSample(
                                         profile = candidate.profile,
-                                        success = false,
-                                        latencyMs = null,
+                                        success = verifyRes.isAlive,
+                                        latencyMs = if (verifyRes.latencyMs > 0) verifyRes.latencyMs else candidate.delayMs.takeIf { it > 0L },
                                         speedMbps = verifyRes.speedMbps,
                                         subNameMap = subNameMap,
                                         regexMap = filterConfig.groupRegexMap,
                                         isExitNode = !customEndpointUrl.isNullOrBlank(),
-                                        serviceCheckCount = 0
+                                        serviceCheckCount = if (verifyRes.isAlive && serviceCheckEnabled && customEndpointUrl.isNullOrBlank()) servicesList.count { it.enabled } else 0
                                     )
                                     GeekModeLogger.log("SmartConnect", "Узел $serverName не прошел проверку (${verifyRes.errorMessage ?: "таймаут"}), берем следующий...")
                                 }
@@ -705,9 +722,11 @@ class DesktopSmartConnectManager(
             }
 
             GeekModeLogger.log("SmartConnect", "Все этапы завершены. Ни один узел не прошел проверку.")
+            flushSmartConnectEsap(esapSamples, esapContext, esapMode, allServers, filterConfig.groupRegexMap)
             onStageChanged?.invoke(SmartConnectStage.FAILED, "Серверы не найдены. Попробуйте обновить список.")
             return@withContext false
         } finally {
+            activeEsapFlush?.invoke()
             if (activeJob == currentJob) {
                 activeJob = null
             }
@@ -760,6 +779,7 @@ class DesktopSmartConnectManager(
         activeJob = currentJob
         V2WCoreScanner.stop()
         DesktopProfileVerifier.stop()
+        var activeEsapFlush: (() -> Unit)? = null
 
         try {
             val allServers = serverRepo.serversFlow.value
@@ -881,6 +901,7 @@ class DesktopSmartConnectManager(
             onStageChanged?.invoke(SmartConnectStage.FAILED, "Серверы не найдены. Попробуйте обновить список.")
             return@withContext false
         } finally {
+            activeEsapFlush?.invoke()
             if (activeJob == currentJob) {
                 activeJob = null
             }
@@ -1335,15 +1356,17 @@ class DesktopSmartConnectManager(
     }
 
     private fun flushSmartConnectEsap(
-        samples: Map<String, EsapServerSample>,
+        samples: MutableMap<String, EsapServerSample>,
         networkContext: EsapNetworkContext,
         mode: EsapMode,
         allServers: List<Pair<String, ProfileItem>>,
         regexMap: Map<String, String>
     ) {
         if (samples.isEmpty()) return
+        val batch = samples.values.toList()
+        samples.clear()
         esapManager?.recordSmartConnectReport(
-            samples = samples.values.toList(),
+            samples = batch,
             networkContext = networkContext,
             mode = mode,
             serversForPrecompute = allServers,

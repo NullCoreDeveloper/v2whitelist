@@ -179,12 +179,14 @@ object NodeTesterManager {
         preMeasuredLatencyMs: Long = 0L
     ): Boolean {
         if (!currentCoroutineContext().isActive) return false
+        AndroidEsapManager.recordVerifyOutcome(guid, false, null)
 
         val speedCheckEnabled = customMinMbps != null || MmkvManager.decodeSettingsBool(AppConfig.PREF_PROFILE_SPEED_CHECK_ENABLED, true)
         if (speedOnlyMode && !speedCheckEnabled) {
             if (preMeasuredLatencyMs > 0) {
                 MmkvManager.encodeServerTestDelayMillis(guid, preMeasuredLatencyMs)
             }
+            AndroidEsapManager.recordVerifyOutcome(guid, true, preMeasuredLatencyMs.takeIf { it > 0L })
             if (showStatus) {
                 MessageUtil.sendMsg2UI(context, AppConfig.MSG_UI_STATUS_UPDATE, context.getString(R.string.status_profile_check_passed))
             }
@@ -285,6 +287,7 @@ object NodeTesterManager {
             } else {
                 GeekModeLogger.log("NodeTester", "verifyProfile: server $guid is working, latency = ${elapsed}ms")
                 MmkvManager.encodeServerTestDelayMillis(guid, elapsed)
+                AndroidEsapManager.recordVerifyOutcome(guid, true, elapsed)
 
                 // --- Предпоследний этап: цепочка к конечному узлу (для e2e-проверки и замера скорости) ---
                 var testPortForSpeed = port
@@ -326,11 +329,13 @@ object NodeTesterManager {
                             val (chainedElapsed, _) = SpeedtestManager.testConnection(context, chainedPort, maxOf(timeout, 6000))
                             if (chainedElapsed <= 0) {
                                 GeekModeLogger.log("NodeTester", "verifyProfile: ⚠️ e2e check through custom endpoint FAILED for server $guid")
+                                AndroidEsapManager.recordVerifyOutcome(guid, false, null)
                                 chainedController?.stopLoop()
                                 return false
                             }
 
                             MmkvManager.encodeServerTestDelayMillis(guid, chainedElapsed)
+                            AndroidEsapManager.recordVerifyOutcome(guid, true, chainedElapsed)
                             GeekModeLogger.log("NodeTester", "verifyProfile: e2e custom endpoint check PASSED (${chainedElapsed}ms)")
                         }
                         testPortForSpeed = chainedPort

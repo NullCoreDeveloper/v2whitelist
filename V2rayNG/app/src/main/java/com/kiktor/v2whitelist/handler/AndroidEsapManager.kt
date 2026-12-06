@@ -56,6 +56,7 @@ object AndroidEsapManager {
 
     private val precomputedCache = ConcurrentHashMap<Pair<EsapNetworkContext, EsapMode>, EsapPrecomputedWeights>()
     private val recentSpeedByGuid = ConcurrentHashMap<String, Double>()
+    private val lastVerifyOutcomeByGuid = ConcurrentHashMap<String, Pair<Boolean, Long?>>()
     private val smartConnectSamples = ConcurrentHashMap<String, EsapServerSample>()
 
     private data class ActiveSession(
@@ -248,12 +249,46 @@ object AndroidEsapManager {
 
     fun startSmartConnectBatch() {
         smartConnectSamples.clear()
+        lastVerifyOutcomeByGuid.clear()
+    }
+
+    fun recordVerifyOutcome(guid: String, alive: Boolean, latencyMs: Long?) {
+        if (!alive && latencyMs == null) {
+            recentSpeedByGuid.remove(guid)
+        }
+        lastVerifyOutcomeByGuid[guid] = alive to latencyMs?.takeIf { it > 0L && it < Long.MAX_VALUE }
+    }
+
+    fun consumeVerifyOutcome(guid: String): Pair<Boolean, Long?>? {
+        return lastVerifyOutcomeByGuid.remove(guid)
     }
 
     fun recordMeasuredSpeed(guid: String, mbps: Double) {
         if (mbps >= 0.0 && mbps.isFinite()) {
             recentSpeedByGuid[guid] = mbps
         }
+    }
+
+    fun recordSmartConnectCandidateIfAbsent(
+        guid: String,
+        profile: ProfileItem,
+        alive: Boolean,
+        latencyMs: Long?,
+        isExitNode: Boolean,
+        serviceCount: Int = 0,
+        regexMap: Map<String, String> = buildGroupRegexMap()
+    ) {
+        if (smartConnectSamples.containsKey(guid)) return
+        recordSmartConnectCandidate(
+            guid = guid,
+            profile = profile,
+            alive = alive,
+            latencyMs = latencyMs,
+            isExitNode = isExitNode,
+            serviceCount = serviceCount,
+            regexMap = regexMap,
+            includeRecentSpeed = false
+        )
     }
 
     fun recordSmartConnectCandidate(
@@ -263,7 +298,8 @@ object AndroidEsapManager {
         latencyMs: Long?,
         isExitNode: Boolean,
         serviceCount: Int = 0,
-        regexMap: Map<String, String> = buildGroupRegexMap()
+        regexMap: Map<String, String> = buildGroupRegexMap(),
+        includeRecentSpeed: Boolean = true
     ) {
         if (PersonalServersConfig.isPersonalServer(profile.subscriptionId)) return
         val sid = profile.subscriptionId.ifBlank { EsapAggregator.MANUAL_SUB_ID }
@@ -280,7 +316,7 @@ object AndroidEsapManager {
             servicesPassed = if (alive) serviceCount else 0,
             exitNodeChecked = isExitNode,
             exitNodeOk = isExitNode && alive,
-            speedMbps = recentSpeedByGuid[guid],
+            speedMbps = if (includeRecentSpeed) recentSpeedByGuid[guid] else null,
             latencyMs = latencyMs?.takeIf { it > 0L && it < Long.MAX_VALUE }
         )
     }

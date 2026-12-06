@@ -187,6 +187,9 @@ object V2WScannerEngine {
         val tcpConcurrency = MmkvManager.getV2wTcpConcurrency()
         val fullVerifyMode = MmkvManager.isV2wFullVerifyMode()
         val profileCheckEnabled = MmkvManager.decodeSettingsBool(AppConfig.PREF_PROFILE_CHECK_ENABLED, true)
+        val esapMode = AndroidEsapManager.resolveCurrentMode()
+        val isExitNodeMode = (esapMode == com.kiktor.v2whitelist.core.domain.esap.EsapMode.EXIT_NODE)
+        val esapRegexMap = AndroidEsapManager.buildGroupRegexMap()
 
         if (showInitStatus && internetStatus == 0) {
             sendStatus(context.getString(R.string.v2w_core_init))
@@ -219,6 +222,15 @@ object V2WScannerEngine {
                     )
                     if (candidate != null && seenGuids.add(candidate.guid)) {
                         GeekModeLogger.log("v2w-core", "Node responded: ${candidate.profile.remarks} (${delay}ms, v2wChecked=${candidate.checkedByV2W})")
+                        AndroidEsapManager.recordSmartConnectCandidateIfAbsent(
+                            guid = candidate.guid,
+                            profile = candidate.profile,
+                            alive = true,
+                            latencyMs = candidate.delay.takeIf { it > 0L },
+                            isExitNode = isExitNodeMode,
+                            serviceCount = 0,
+                            regexMap = esapRegexMap
+                        )
                         channel.trySend(candidate)
                     }
                 }
@@ -287,6 +299,18 @@ object V2WScannerEngine {
                             connected = true
                             break
                         } else {
+                            val outcome = AndroidEsapManager.consumeVerifyOutcome(candidate.guid)
+                            val isAlive = outcome?.first ?: candidate.checkedByV2W
+                            val resolvedLatency = outcome?.second ?: candidate.delay.takeIf { it > 0L }
+                            AndroidEsapManager.recordSmartConnectCandidate(
+                                guid = candidate.guid,
+                                profile = candidate.profile,
+                                alive = isAlive,
+                                latencyMs = resolvedLatency,
+                                isExitNode = isExitNodeMode,
+                                serviceCount = 0,
+                                regexMap = esapRegexMap
+                            )
                             onCandidateRejected?.invoke(candidate.guid, candidate.profile)
                             if (showInitStatus && internetStatus == 0) {
                                 sendStatus(context.getString(R.string.status_profile_check_failed))
