@@ -72,6 +72,28 @@ enum class TunStartFailureReason {
     PROCESS_EXITED
 }
 
+enum class WindowsServiceStatus {
+    NOT_INSTALLED,
+    STOPPED,
+    RUNNING,
+    RUNNING_WRONG_PATH,
+    RUNNING_NO_IPC
+}
+
+data class WindowsServiceInfo(
+    val status: WindowsServiceStatus = WindowsServiceStatus.NOT_INSTALLED,
+    val scmState: String? = null,
+    val ipcReachable: Boolean = false,
+    val runningExePath: String? = null,
+    val expectedExePath: String? = null
+)
+
+@Serializable
+private data class ServicePingResponseDto(
+    val status: String = "",
+    @SerialName("exe_path") val exePath: String? = null
+)
+
 data class DefaultGatewayInfo(
     val gateway: String,
     val physicalDev: String,
@@ -256,10 +278,10 @@ object DesktopTunManager {
     }
 
     /**
-     * Проверяет, отвечает ли локальная фоновая служба v2w-service.
+     * Запрашивает JSON-ответ /ping у локальной фоновой службы v2w-service.
      */
-    fun isServiceAvailable(): Boolean {
-        if (!isWindows) return false
+    fun fetchServicePingBody(): String? {
+        if (!isWindows) return null
         return try {
             val client = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofMillis(500))
@@ -270,10 +292,29 @@ object DesktopTunManager {
                 .GET()
                 .build()
             val response = client.send(request, HttpResponse.BodyHandlers.ofString())
-            response.statusCode() == 200 && response.body().contains("\"status\":\"ok\"")
+            if (response.statusCode() == 200) response.body() else null
         } catch (_: Exception) {
-            false
+            null
         }
+    }
+
+    internal fun parseServiceExePath(pingBody: String): String? {
+        return runCatching {
+            jsonCodec.decodeFromString<ServicePingResponseDto>(pingBody)
+                .exePath
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
+        }.getOrNull()
+    }
+
+    /**
+     * Проверяет, отвечает ли локальная фоновая служба v2w-service.
+     */
+    fun isServiceAvailable(): Boolean {
+        val body = fetchServicePingBody() ?: return false
+        return runCatching {
+            jsonCodec.decodeFromString<ServicePingResponseDto>(body).status == "ok"
+        }.getOrDefault(body.contains("\"status\":\"ok\""))
     }
 
     /** Ждёт ответа службы (она может стартовать несколько секунд после sc start / install). */
@@ -286,13 +327,81 @@ object DesktopTunManager {
         return isServiceAvailable()
     }
 
+    /**
+     * Язык-независимый разбор вывода `sc query v2w-service` (работает в любой локали и кодировке CP866/UTF-8).
+     */
+    internal fun parseScQueryState(output: String): String? {
+        val m = Regex("""(?i):\s*[1-7]\s+(STOPPED|START_PENDING|STOP_PENDING|RUNNING|CONTINUE_PENDING|PAUSE_PENDING|PAUSED)\b""")
+            .find(output) ?: return null
+        return m.groupValues[1].uppercase()
+    }
+
     /** Состояние службы в SCM: null — не зарегистрирована, иначе RUNNING / STOPPED / START_PENDING ... */
     fun queryServiceState(): String? {
         if (!isWindows) return null
-        val (code, out) = runCommand("sc", "query", "v2w-service")
-        if (code != 0 && !out.contains("STATE")) return null
-        val m = Regex("""STATE\s*:\s*\d+\s+(\w+)""").find(out) ?: return null
-        return m.groupValues[1]
+        val (_, out) = runCommand("sc", "query", "v2w-service")
+        return parseScQueryState(out)
+    }
+
+    /**
+     * Полная диагностика состояния службы Windows (SCM + HTTP IPC + проверка пути исполняемого файла).
+     */
+    fun inspectWindowsService(): WindowsServiceInfo {
+        if (!isWindows) return WindowsServiceInfo(WindowsServiceStatus.NOT_INSTALLED)
+        val scmState = queryServiceState()
+        val pingBody = fetchServicePingBody()
+        val ipcReachable = pingBody != null && runCatching {
+            jsonCodec.decodeFromString<ServicePingResponseDto>(pingBody).status == "ok"
+        }.getOrDefault(pingBody.contains("\"status\":\"ok\""))
+        val runningExe = pingBody?.let(::parseServiceExePath)
+        val expectedExe = findServiceExecutable()?.let { f ->
+            runCatching { f.canonicalPath }.getOrDefault(f.absolutePath)
+        }
+
+        val status = when {
+            ipcReachable -> {
+                if (runningExe != null && expectedExe != null) {
+                    val normRunning = runCatching { File(runningExe).canonicalPath }.getOrDefault(runningExe)
+                    if (!normRunning.equals(expectedExe, ignoreCase = true)) {
+                        WindowsServiceStatus.RUNNING_WRONG_PATH
+                    } else {
+                        WindowsServiceStatus.RUNNING
+                    }
+                } else {
+                    WindowsServiceStatus.RUNNING
+                }
+            }
+            scmState == "RUNNING" || scmState == "START_PENDING" -> WindowsServiceStatus.RUNNING_NO_IPC
+            scmState != null -> WindowsServiceStatus.STOPPED
+            else -> WindowsServiceStatus.NOT_INSTALLED
+        }
+
+        return WindowsServiceInfo(
+            status = status,
+            scmState = scmState,
+            ipcReachable = ipcReachable,
+            runningExePath = runningExe,
+            expectedExePath = expectedExe
+        )
+    }
+
+    /**
+     * Запускает уже установленную службу Windows (без переустановки, по умолчанию без UAC).
+     */
+    fun startServiceIfStopped(): Boolean {
+        if (!isWindows) return false
+        if (isServiceAvailable()) return true
+        val state = queryServiceState() ?: return false
+        if (state == "RUNNING" || state == "START_PENDING") {
+            return waitForService(6000)
+        }
+        runCommand("sc", "start", "v2w-service")
+        if (waitForService(6000)) return true
+        runCommand(
+            "powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command",
+            "Start-Process sc.exe -ArgumentList 'start','v2w-service' -Verb RunAs -Wait -WindowStyle Hidden"
+        )
+        return waitForService(6000)
     }
 
     /** Служба установлена в portable-режиме или из MSI: в Program Files считаем «установленной» версией. */
@@ -655,7 +764,17 @@ object DesktopTunManager {
 
         // 3. Windows Service Mode (Вариант 1)
         if (isWindows && allowServiceMode) {
-            if (!isServiceAvailable()) {
+            var svcInfo = inspectWindowsService()
+            if (svcInfo.status == WindowsServiceStatus.RUNNING_WRONG_PATH) {
+                GeekModeLogger.log(
+                    "TUN",
+                    "Служба v2w-service запущена из другой папки (${svcInfo.runningExePath}), а ожидается ${svcInfo.expectedExePath}. Требуется обновить/переустановить службу в Настройках → Ядро VPN."
+                )
+                if (isWindowsAdmin() && runSilentServiceInstall()) {
+                    svcInfo = inspectWindowsService()
+                }
+            }
+            if (!svcInfo.ipcReachable) {
                 installOrStartService()
             }
             if (isServiceAvailable()) {

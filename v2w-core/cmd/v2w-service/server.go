@@ -68,14 +68,15 @@ type ApiResponse struct {
 }
 
 type StatusResponse struct {
-	Success    bool   `json:"success"`
-	Service    string `json:"service"`
-	Version    string `json:"version"`
-	TunActive  bool   `json:"tun_active"`
-	SocksPort  int    `json:"socks_port,omitempty"`
-	ServerIP   string `json:"server_ip,omitempty"`
-	TunIP      string `json:"tun_ip,omitempty"`
-	UptimeSec  int64  `json:"uptime_sec,omitempty"`
+	Success   bool   `json:"success"`
+	Service   string `json:"service"`
+	Version   string `json:"version"`
+	ExePath   string `json:"exe_path,omitempty"`
+	TunActive bool   `json:"tun_active"`
+	SocksPort int    `json:"socks_port,omitempty"`
+	ServerIP  string `json:"server_ip,omitempty"`
+	TunIP     string `json:"tun_ip,omitempty"`
+	UptimeSec int64  `json:"uptime_sec,omitempty"`
 }
 
 type TunServer struct {
@@ -148,12 +149,27 @@ func (s *TunServer) RequestShutdown() {
 }
 
 func (s *TunServer) Start(addr string) error {
+	return s.StartWithReady(addr, nil)
+}
+
+func (s *TunServer) StartWithReady(addr string, readyCh chan<- error) error {
+	sendReady := func(err error) {
+		if readyCh != nil {
+			select {
+			case readyCh <- err:
+			default:
+			}
+		}
+	}
+
 	s.mu.Lock()
 	if s.ipcToken == "" {
 		tok, err := generateIpcToken()
 		if err != nil {
 			s.mu.Unlock()
-			return fmt.Errorf("failed to generate IPC token: %w", err)
+			err = fmt.Errorf("failed to generate IPC token: %w", err)
+			sendReady(err)
+			return err
 		}
 		s.ipcToken = tok
 	}
@@ -165,7 +181,9 @@ func (s *TunServer) Start(addr string) error {
 	s.mu.Unlock()
 
 	if err := writeIpcTokenFile(tokPath, tok); err != nil {
-		return fmt.Errorf("failed to persist IPC token at %s: %w", tokPath, err)
+		err = fmt.Errorf("failed to persist IPC token at %s: %w", tokPath, err)
+		sendReady(err)
+		return err
 	}
 
 	mux := http.NewServeMux()
@@ -183,12 +201,19 @@ func (s *TunServer) Start(addr string) error {
 		WriteTimeout: 30 * time.Second,
 	}
 
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		sendReady(err)
+		return err
+	}
+
 	s.mu.Lock()
 	s.httpServer = server
 	s.mu.Unlock()
 
 	log.Printf("[v2w-service] HTTP IPC server listening on http://%s", addr)
-	if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+	sendReady(nil)
+	if err := server.Serve(ln); err != nil && err != http.ErrServerClosed {
 		return err
 	}
 	return nil
@@ -199,10 +224,12 @@ func (s *TunServer) handlePing(w http.ResponseWriter, r *http.Request) {
 	active := s.tunActive
 	s.mu.Unlock()
 
+	exePath, _ := os.Executable()
 	resp := map[string]interface{}{
 		"status":     "ok",
 		"service":    "v2w-service",
-		"version":    "1.2.7",
+		"version":    "1.2.8",
+		"exe_path":   exePath,
 		"tun_active": active,
 	}
 	writeJSON(w, http.StatusOK, resp)
@@ -217,10 +244,12 @@ func (s *TunServer) handleStatus(w http.ResponseWriter, r *http.Request) {
 		uptime = int64(time.Since(s.startedAt).Seconds())
 	}
 
+	exePath, _ := os.Executable()
 	resp := StatusResponse{
 		Success:   true,
 		Service:   "v2w-service",
-		Version:   "1.2.7",
+		Version:   "1.2.8",
+		ExePath:   exePath,
 		TunActive: s.tunActive,
 		SocksPort: s.activeConfig.SocksPort,
 		ServerIP:  s.activeConfig.ServerIP,

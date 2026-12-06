@@ -7,6 +7,7 @@ import (
 	"log"
 	"os"
 	"os/exec"
+	"strings"
 	"time"
 
 	"golang.org/x/sys/windows/svc"
@@ -27,12 +28,24 @@ func (m *windowsService) Execute(args []string, r <-chan svc.ChangeRequest, chan
 	const cmdsAccepted = svc.AcceptStop | svc.AcceptShutdown
 	changes <- svc.Status{State: svc.StartPending}
 
-	// Запускаем HTTP сервер в фоновой горутине
+	// Запускаем HTTP сервер и ждём реального открытия слушателя до перевода службы в Running
+	readyCh := make(chan error, 1)
+	errCh := make(chan error, 1)
 	go func() {
-		if err := m.server.Start(DefaultListenAddr); err != nil {
+		if err := m.server.StartWithReady(DefaultListenAddr, readyCh); err != nil {
 			log.Printf("[v2w-service] HTTP server error: %v", err)
+			select {
+			case errCh <- err:
+			default:
+			}
 		}
 	}()
+
+	if startErr := <-readyCh; startErr != nil {
+		log.Printf("[v2w-service] Failed to start HTTP IPC server: %v", startErr)
+		changes <- svc.Status{State: svc.Stopped}
+		return false, 1
+	}
 
 	changes <- svc.Status{State: svc.Running, Accepts: cmdsAccepted}
 
@@ -59,6 +72,11 @@ func (m *windowsService) Execute(args []string, r <-chan svc.ChangeRequest, chan
 			changes <- svc.Status{State: svc.StopPending}
 			changes <- svc.Status{State: svc.Stopped}
 			return false, 0
+		case srvErr := <-errCh:
+			log.Printf("[v2w-service] IPC server terminated unexpectedly: %v", srvErr)
+			changes <- svc.Status{State: svc.StopPending}
+			changes <- svc.Status{State: svc.Stopped}
+			return false, 1
 		}
 	}
 }
@@ -99,19 +117,36 @@ func installService() error {
 	s, err := m.OpenService(ServiceName)
 	if err == nil {
 		defer s.Close()
-		// Служба уже зарегистрирована в системе. Проверяем путь исполняемого файла
+		// Служба уже зарегистрирована в системе. Проверяем путь исполняемого файла и тип запуска
 		cfg, errCfg := s.Config()
 		wantPath := `"` + exePath + `"`
-		if errCfg == nil && cfg.BinaryPathName != exePath && cfg.BinaryPathName != wantPath {
+		pathChanged := errCfg == nil && !strings.EqualFold(strings.Trim(cfg.BinaryPathName, `"`), exePath)
+		startTypeChanged := errCfg == nil && cfg.StartType != mgr.StartManual
+
+		if pathChanged {
+			if st, errQ := s.Query(); errQ == nil && st.State != svc.Stopped {
+				log.Printf("[v2w-service] Stopping running service to switch binary path to: %s", exePath)
+				_, _ = s.Control(svc.Stop)
+				for i := 0; i < 20; i++ {
+					time.Sleep(200 * time.Millisecond)
+					if st2, errQ2 := s.Query(); errQ2 == nil && st2.State == svc.Stopped {
+						break
+					}
+				}
+			}
+		}
+
+		if pathChanged || startTypeChanged {
 			cfg.BinaryPathName = wantPath
+			cfg.StartType = mgr.StartManual
 			if errUpd := s.UpdateConfig(cfg); errUpd != nil {
-				log.Printf("[v2w-service] Warning: failed to update service binary path: %v", errUpd)
+				log.Printf("[v2w-service] Warning: failed to update service config: %v", errUpd)
 			} else {
-				log.Printf("[v2w-service] Successfully updated service binary path to: %s", exePath)
+				log.Printf("[v2w-service] Updated service config (BinaryPathName=%s, StartType=Manual)", exePath)
 			}
 		}
 		grantUserStartStop()
-		// Запускаем службу, если она была остановлена
+		// Запускаем службу, если она была остановлена (или перезапущена после смены пути)
 		if startErr := s.Start(); startErr != nil {
 			log.Printf("[v2w-service] Service already running or failed to start: %v", startErr)
 		}
@@ -121,7 +156,7 @@ func installService() error {
 	s, err = m.CreateService(ServiceName, exePath, mgr.Config{
 		DisplayName: ServiceDisplayName,
 		Description: ServiceDescription,
-		StartType:   mgr.StartAutomatic,
+		StartType:   mgr.StartManual,
 	})
 	if err != nil {
 		return fmt.Errorf("failed to create service: %w", err)

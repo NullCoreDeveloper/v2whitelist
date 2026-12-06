@@ -370,8 +370,9 @@ object V2WCoreScanner {
                     } else if (l.isNotEmpty()) {
                         if (l.startsWith("FAILED\t")) {
                             failCount++
+                        } else {
+                            GeekModeLogger.log("v2w-core-out", l)
                         }
-                        GeekModeLogger.log("v2w-core-out", l)
                     }
                 }
                 if (!isActive && !stoppedEarly) {

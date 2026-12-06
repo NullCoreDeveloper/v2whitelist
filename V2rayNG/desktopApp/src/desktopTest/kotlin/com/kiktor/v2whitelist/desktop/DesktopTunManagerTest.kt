@@ -145,4 +145,45 @@ class DesktopTunManagerTest {
         assertEquals("192.168.51.50", ethGw.physicalDev)
         assertFalse(ethGw.isOnLink)
     }
+
+    @Test
+    fun testParseScQueryStateIsLocaleAndEncodingAgnostic() {
+        val englishRunning = """
+            SERVICE_NAME: v2w-service
+                    TYPE               : 10  WIN32_OWN_PROCESS
+                    STATE              : 4  RUNNING
+                                            (STOPPABLE, NOT_PAUSABLE, ACCEPTS_SHUTDOWN)
+        """.trimIndent()
+        assertEquals("RUNNING", DesktopTunManager.parseScQueryState(englishRunning))
+
+        val russianRunning = """
+            Имя_службы: v2w-service
+                    Тип                : 10  WIN32_OWN_PROCESS
+                    Состояние          : 4  RUNNING
+        """.trimIndent()
+        assertEquals("RUNNING", DesktopTunManager.parseScQueryState(russianRunning))
+
+        val brokenCp866Stopped = """
+            _: v2w-service
+                                    : 10  WIN32_OWN_PROCESS
+                              : 1  STOPPED
+        """.trimIndent()
+        assertEquals("STOPPED", DesktopTunManager.parseScQueryState(brokenCp866Stopped))
+
+        val notInstalled1060 = """
+            [SC] EnumQueryServicesStatus:OpenService FAILED 1060:
+            Указанная служба не установлена.
+        """.trimIndent()
+        assertEquals(null, DesktopTunManager.parseScQueryState(notInstalled1060))
+    }
+
+    @Test
+    fun testParseServiceExePathExtractsWindowsCyrillicPath() {
+        val pingJson = """{"status":"ok","service":"v2w-service","version":"1.2.8","exe_path":"D:\\Distr\\ПроБел\\v2whitelist_2\\bin\\v2w-service.exe","tun_active":false}"""
+        assertEquals(
+            """D:\Distr\ПроБел\v2whitelist_2\bin\v2w-service.exe""",
+            DesktopTunManager.parseServiceExePath(pingJson)
+        )
+        assertEquals(null, DesktopTunManager.parseServiceExePath("""{"status":"ok"}"""))
+    }
 }

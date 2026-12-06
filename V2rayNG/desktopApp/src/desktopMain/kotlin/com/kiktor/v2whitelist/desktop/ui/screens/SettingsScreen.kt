@@ -28,6 +28,7 @@ import androidx.compose.foundation.lazy.items
 import com.kiktor.v2whitelist.desktop.engine.AppSplitMode
 import com.kiktor.v2whitelist.desktop.engine.DesktopTunManager
 import com.kiktor.v2whitelist.desktop.engine.TunEnginePreference
+import com.kiktor.v2whitelist.desktop.engine.WindowsServiceStatus
 import com.kiktor.v2whitelist.desktop.state.DesktopAppState
 import com.kiktor.v2whitelist.desktop.ui.components.DesktopStorageEncryptionCard
 import com.kiktor.v2whitelist.desktop.ui.i18n.LocalAppStrings
@@ -1900,12 +1901,40 @@ fun SettingsScreen(
 
             DesktopSettingsCategory.VPN_CORE -> {
                 if (DesktopTunManager.isWindows) {
-                    val isServiceActive by state.isWindowsServiceAvailable.collectAsState()
+                    LaunchedEffect(Unit) {
+                        state.refreshWindowsServiceStatus()
+                    }
+                    val serviceInfo by state.windowsServiceInfo.collectAsState()
                     SettingsCard(
                         title = "Служба Windows (v2w-service)",
                         icon = Icons.Default.Security,
                         description = "Фоновая системная служба для работы TUN-режима без запроса прав администратора (UAC)"
                     ) {
+                        val statusText = when (serviceInfo.status) {
+                            WindowsServiceStatus.RUNNING -> "Статус: Служба активна"
+                            WindowsServiceStatus.STOPPED -> "Статус: Установлена (остановлена)"
+                            WindowsServiceStatus.RUNNING_WRONG_PATH -> "Статус: Запущена из другой папки"
+                            WindowsServiceStatus.RUNNING_NO_IPC -> "Статус: Запущена в Windows, но IPC не отвечает"
+                            WindowsServiceStatus.NOT_INSTALLED -> "Статус: Служба не установлена"
+                        }
+                        val statusColor = when (serviceInfo.status) {
+                            WindowsServiceStatus.RUNNING -> MaterialTheme.colorScheme.primary
+                            WindowsServiceStatus.STOPPED -> MaterialTheme.colorScheme.onSurface
+                            WindowsServiceStatus.RUNNING_WRONG_PATH, WindowsServiceStatus.RUNNING_NO_IPC -> AccentAmber
+                            WindowsServiceStatus.NOT_INSTALLED -> MaterialTheme.colorScheme.error
+                        }
+                        val statusDesc = when (serviceInfo.status) {
+                            WindowsServiceStatus.RUNNING ->
+                                "TUN работает прозрачно от имени SYSTEM без UAC окон при запуске."
+                            WindowsServiceStatus.STOPPED ->
+                                "Тип запуска: по требованию. Автоматически стартует при включении TUN."
+                            WindowsServiceStatus.RUNNING_WRONG_PATH ->
+                                "Активна служба из ${serviceInfo.runningExePath ?: "другого каталога"} — обновите её для текущей версии."
+                            WindowsServiceStatus.RUNNING_NO_IPC ->
+                                "Служба числится запущенной в SCM, но локальный IPC не отвечает — переустановите её."
+                            WindowsServiceStatus.NOT_INSTALLED ->
+                                "Установите службу один раз, чтобы TUN запускался без прав администратора."
+                        }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
@@ -1913,34 +1942,67 @@ fun SettingsScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = if (isServiceActive) "Статус: Служба активна" else "Статус: Служба не установлена / остановлена",
+                                    text = statusText,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 13.sp,
-                                    color = if (isServiceActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                                    color = statusColor
                                 )
                                 Spacer(Modifier.height(2.dp))
                                 Text(
-                                    text = if (isServiceActive)
-                                        "TUN работает прозрачно от имени SYSTEM без UAC окон при запуске."
-                                    else
-                                        "Установите службу один раз, чтобы TUN запускался без прав администратора.",
+                                    text = statusDesc,
                                     fontSize = 11.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                             Spacer(Modifier.width(12.dp))
-                            if (!isServiceActive) {
-                                Button(
-                                    onClick = { state.installWindowsService() },
-                                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
-                                ) {
-                                    Text("Установить службу")
-                                }
-                            } else {
-                                OutlinedButton(
-                                    onClick = { state.uninstallWindowsService() }
-                                ) {
-                                    Text("Удалить службу")
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                when (serviceInfo.status) {
+                                    WindowsServiceStatus.NOT_INSTALLED -> {
+                                        Button(
+                                            onClick = { state.installWindowsService() },
+                                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                                        ) {
+                                            Text("Установить службу")
+                                        }
+                                    }
+                                    WindowsServiceStatus.STOPPED -> {
+                                        Button(
+                                            onClick = { state.startWindowsService() },
+                                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                                        ) {
+                                            Text("Запустить")
+                                        }
+                                        OutlinedButton(onClick = { state.uninstallWindowsService() }) {
+                                            Text("Удалить")
+                                        }
+                                    }
+                                    WindowsServiceStatus.RUNNING_WRONG_PATH -> {
+                                        Button(
+                                            onClick = { state.installWindowsService() },
+                                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                                        ) {
+                                            Text("Обновить службу")
+                                        }
+                                        OutlinedButton(onClick = { state.uninstallWindowsService() }) {
+                                            Text("Удалить")
+                                        }
+                                    }
+                                    WindowsServiceStatus.RUNNING_NO_IPC -> {
+                                        Button(
+                                            onClick = { state.installWindowsService() },
+                                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                                        ) {
+                                            Text("Переустановить")
+                                        }
+                                        OutlinedButton(onClick = { state.uninstallWindowsService() }) {
+                                            Text("Удалить")
+                                        }
+                                    }
+                                    WindowsServiceStatus.RUNNING -> {
+                                        OutlinedButton(onClick = { state.uninstallWindowsService() }) {
+                                            Text("Удалить службу")
+                                        }
+                                    }
                                 }
                             }
                         }

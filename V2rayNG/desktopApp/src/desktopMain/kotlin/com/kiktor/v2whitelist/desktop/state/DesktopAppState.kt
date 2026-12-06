@@ -383,6 +383,7 @@ class DesktopAppState(
     val smartConnectBatchSize = MutableStateFlow(settingsRepo.getInt("pref_smart_batch_size", 20))
     val verifyConcurrency = MutableStateFlow(settingsRepo.getInt("pref_verify_concurrency", 4).coerceIn(1, 10))
     val isWindowsServiceAvailable = MutableStateFlow(false)
+    val windowsServiceInfo = MutableStateFlow(com.kiktor.v2whitelist.desktop.engine.WindowsServiceInfo())
     val smartDistributionPreset = MutableStateFlow(settingsRepo.getString("pref_smart_distribution", "EQUAL"))
     val useV2WCore = MutableStateFlow(settingsRepo.getBoolean("pref_use_v2w_core", true))
     val useFallbackScanner = MutableStateFlow(settingsRepo.getBoolean("pref_use_fallback_scanner", true))
@@ -684,35 +685,42 @@ class DesktopAppState(
         // Проверка и тихая регистрация службы Windows (только если пользователь не удалял службу вручную)
         if (DesktopTunManager.isWindows) {
             scope.launch(Dispatchers.IO) {
-                val state = DesktopTunManager.queryServiceState()
+                var info = DesktopTunManager.inspectWindowsService()
                 val wasInstalled = settingsRepo.getBoolean("pref_service_was_installed", false)
-                if (state == null && wasInstalled && !windowsServiceDisabledByUser.value) {
+                if (info.scmState == null && wasInstalled && !windowsServiceDisabledByUser.value) {
                     // Служба была установлена ранее, но удалена пользователем (например, через sc delete)
                     windowsServiceDisabledByUser.value = true
                     settingsRepo.setBoolean("pref_windows_service_disabled", true)
                     GeekModeLogger.log("TUN", "Обнаружено внешнее удаление службы v2w-service — автоустановка отключена.")
-                } else if (state != null) {
+                } else if (info.scmState != null) {
                     settingsRepo.setBoolean("pref_service_was_installed", true)
                 }
 
-                if (!windowsServiceDisabledByUser.value && !DesktopTunManager.isServiceAvailable()) {
-                    if (state != null) {
-                        // Уже зарегистрирована (ставили заранее) — только дожидаемся/запускаем
-                        DesktopTunManager.installOrStartService()
+                if (!windowsServiceDisabledByUser.value && !info.ipcReachable) {
+                    if (info.scmState != null) {
+                        // Служба уже зарегистрирована (по требованию). Стартуем при запуске только если нужен TUN и не включена экономия/остановка при выходе.
+                        if (routingMode.value != "PROXY" && !stopServiceOnExit.value) {
+                            DesktopTunManager.installOrStartService()
+                            info = DesktopTunManager.inspectWindowsService()
+                        }
                     } else if (DesktopTunManager.isWindowsAdmin()) {
                         if (DesktopTunManager.runSilentServiceInstall()) {
                             settingsRepo.setBoolean("pref_service_was_installed", true)
+                            info = DesktopTunManager.inspectWindowsService()
                         }
                     } else if (DesktopTunManager.isInstalledDistribution() &&
-                        !settingsRepo.getBoolean("pref_service_auto_prompted", false)) {
+                        !settingsRepo.getBoolean("pref_service_auto_prompted", false)
+                    ) {
                         // Установленная (не portable) версия: один раз сами регистрируем службу (один UAC)
                         settingsRepo.setBoolean("pref_service_auto_prompted", true)
                         if (DesktopTunManager.installServiceViaUac()) {
                             settingsRepo.setBoolean("pref_service_was_installed", true)
+                            info = DesktopTunManager.inspectWindowsService()
                         }
                     }
                 }
-                isWindowsServiceAvailable.value = DesktopTunManager.isServiceAvailable()
+                windowsServiceInfo.value = info
+                isWindowsServiceAvailable.value = info.ipcReachable
             }
         }
     }
@@ -720,8 +728,20 @@ class DesktopAppState(
     fun refreshWindowsServiceStatus() {
         if (DesktopTunManager.isWindows) {
             scope.launch(Dispatchers.IO) {
-                isWindowsServiceAvailable.value = DesktopTunManager.isServiceAvailable()
+                val info = DesktopTunManager.inspectWindowsService()
+                windowsServiceInfo.value = info
+                isWindowsServiceAvailable.value = info.ipcReachable
             }
+        }
+    }
+
+    fun startWindowsService() {
+        if (!DesktopTunManager.isWindows) return
+        scope.launch(Dispatchers.IO) {
+            DesktopTunManager.startServiceIfStopped()
+            val info = DesktopTunManager.inspectWindowsService()
+            windowsServiceInfo.value = info
+            isWindowsServiceAvailable.value = info.ipcReachable
         }
     }
 
@@ -2484,6 +2504,7 @@ class DesktopAppState(
                     }
                     if (tunStarted) {
                         GeekModeLogger.log("TUN", "Сетевой интерфейс v2w-tun успешно поднят. Весь трафик ОС направлен через TUN.")
+                        refreshWindowsServiceStatus()
                         if (isSystemProxyActive.value) {
                             DesktopProxyManager.disableSystemProxy()
                             isSystemProxyActive.value = false
