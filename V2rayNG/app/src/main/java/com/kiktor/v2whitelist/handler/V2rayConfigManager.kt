@@ -1079,7 +1079,6 @@ object V2rayConfigManager {
             updateOutboundWithGlobalSettings(customOutbound)
 
             val currentFirstOutbound = v2rayConfig.outbounds[0]
-            sanitizeTransitFlow(currentFirstOutbound)
             val transitTag = if (enableMultiTunnel) {
                 com.kiktor.v2whitelist.core.domain.multitunnel.MultiTunnelConstants.transitTag(0)
             } else {
@@ -1100,16 +1099,6 @@ object V2rayConfigManager {
         } catch (e: Exception) {
             Log.e(AppConfig.TAG, "Failed to configure custom endpoint outbound", e)
             return false
-        }
-    }
-
-    private fun sanitizeTransitFlow(outbound: OutboundBean) {
-        if (outbound.protocol.equals(EConfigType.VLESS.name, ignoreCase = true)) {
-            outbound.settings?.vnext?.forEach { vnext ->
-                vnext.users.forEach { user ->
-                    user.flow = ""
-                }
-            }
         }
     }
 
@@ -1178,7 +1167,6 @@ object V2rayConfigManager {
 
         val transitOutbound = convertProfile2Outbound(transitProfile) ?: return null
         if (!updateOutboundWithGlobalSettings(transitOutbound)) return null
-        sanitizeTransitFlow(transitOutbound)
 
         val chainOutbound = convertProfile2Outbound(customProfile) ?: return null
         if (!updateOutboundWithGlobalSettings(chainOutbound)) return null

@@ -284,7 +284,7 @@ class XrayConfigGeneratorTest {
         assertTrue(jsonStr.contains("\"tag\": \"api\""))
         assertTrue(jsonStr.contains("\"port\": 18085"))
         assertTrue(jsonStr.contains("\"dokodemo-door\""))
-        assertFalse(jsonStr.contains("\"xtls-rprx-vision\""), "Transit outbound must strip xtls-rprx-vision flow")
+        assertTrue(jsonStr.contains("\"xtls-rprx-vision\""), "Transit outbound must preserve xtls-rprx-vision flow")
     }
 
     @Test
@@ -318,6 +318,6 @@ class XrayConfigGeneratorTest {
         assertTrue(slotJson.contains("\"tag\": \"transit-1\""))
         assertTrue(slotJson.contains("\"tag\": \"chain-1\""))
         assertTrue(slotJson.contains("\"dialerProxy\": \"transit-1\""))
-        assertFalse(slotJson.contains("\"xtls-rprx-vision\""))
+        assertTrue(slotJson.contains("\"xtls-rprx-vision\""))
     }
 }
