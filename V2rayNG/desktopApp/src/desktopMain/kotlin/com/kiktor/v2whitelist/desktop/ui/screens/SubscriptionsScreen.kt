@@ -1,9 +1,15 @@
 package com.kiktor.v2whitelist.desktop.ui.screens
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitVerticalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.gestures.verticalDrag
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -18,15 +24,22 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.zIndex
+import kotlinx.coroutines.isActive
 import com.kiktor.v2whitelist.core.model.PersonalServersConfig
 import com.kiktor.v2whitelist.core.subscription.model.CustomSubData
 import com.kiktor.v2whitelist.desktop.state.DesktopAppState
@@ -207,23 +220,182 @@ fun SubscriptionsScreen(
             val listState = rememberLazyListState()
             val currentPublicSubs by rememberUpdatedState(publicSubscriptions)
             val updatingSubs by state.updatingSubIds.collectAsState()
+            val density = LocalDensity.current
+            val handleHitPadPx = with(density) { 8.dp.toPx() }
+            val edgeZonePx = with(density) { 72.dp.toPx() }
+            val maxScrollStepPx = with(density) { 20.dp.toPx() }
+
+            var listCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
+            val handleRects = remember { mutableMapOf<String, Rect>() }
             var draggedSubId by remember { mutableStateOf<String?>(null) }
-            var dragOffsetY by remember { mutableStateOf(0f) }
+            var currentPointerY by remember { mutableStateOf(0f) }
+            var grabOffsetInItem by remember { mutableStateOf(0f) }
+            var pendingSwapIdx by remember { mutableStateOf<Int?>(null) }
+
+            fun trySwapDraggedItem() {
+                val activeId = draggedSubId ?: return
+                val curList = currentPublicSubs
+                val curIdx = curList.indexOfFirst { it.id == activeId }
+                if (curIdx < 0) return
+
+                val visible = listState.layoutInfo.visibleItemsInfo
+                val curInfo = visible.firstOrNull { it.key == activeId } ?: return
+
+                val pending = pendingSwapIdx
+                if (pending != null) {
+                    if (curIdx != pending || curInfo.index != pending) return
+                    pendingSwapIdx = null
+                }
+
+                val desiredTop = currentPointerY - grabOffsetInItem
+                val desiredCenter = desiredTop + curInfo.size / 2f
+
+                val targetIdx = if (desiredTop < curInfo.offset && curIdx > 0) {
+                    val prevKey = curList[curIdx - 1].id
+                    val prevInfo = visible.firstOrNull { it.key == prevKey }
+                    if (prevInfo != null && desiredCenter < prevInfo.offset + prevInfo.size * 0.5f) {
+                        curIdx - 1
+                    } else null
+                } else if (desiredTop > curInfo.offset && curIdx < curList.lastIndex) {
+                    val nextKey = curList[curIdx + 1].id
+                    val nextInfo = visible.firstOrNull { it.key == nextKey }
+                    if (nextInfo != null && desiredCenter > nextInfo.offset + nextInfo.size * 0.5f) {
+                        curIdx + 1
+                    } else null
+                } else null
+
+                if (targetIdx != null) {
+                    pendingSwapIdx = targetIdx
+                    state.reorderPublicSubscriptions(curIdx, targetIdx)
+                }
+            }
+
+            LaunchedEffect(draggedSubId) {
+                val activeId = draggedSubId ?: return@LaunchedEffect
+                while (isActive && draggedSubId == activeId) {
+                    withFrameMillis { }
+                    val layoutInfo = listState.layoutInfo
+                    val vpStart = layoutInfo.viewportStartOffset.toFloat()
+                    val vpEnd = layoutInfo.viewportEndOffset.toFloat()
+                    val vpHeight = (vpEnd - vpStart).coerceAtLeast(1f)
+                    val effectiveZone = minOf(edgeZonePx, vpHeight * 0.22f)
+
+                    val curInfo = layoutInfo.visibleItemsInfo.firstOrNull { it.key == activeId }
+                    val desiredTop = currentPointerY - grabOffsetInItem
+                    val desiredBottom = if (curInfo != null) desiredTop + curInfo.size else currentPointerY
+
+                    val delta = when {
+                        (currentPointerY < vpStart + effectiveZone || (curInfo != null && desiredTop < vpStart + 8f)) &&
+                            listState.canScrollBackward -> {
+                            val triggerY = minOf(currentPointerY, desiredTop + effectiveZone * 0.35f)
+                            val dist = ((vpStart + effectiveZone) - triggerY).coerceIn(0f, effectiveZone)
+                            val fraction = (dist / effectiveZone).coerceIn(0.15f, 1f)
+                            -maxScrollStepPx * fraction
+                        }
+                        (currentPointerY > vpEnd - effectiveZone || (curInfo != null && desiredBottom > vpEnd - 8f)) &&
+                            listState.canScrollForward -> {
+                            val triggerY = maxOf(currentPointerY, desiredBottom - effectiveZone * 0.35f)
+                            val dist = (triggerY - (vpEnd - effectiveZone)).coerceIn(0f, effectiveZone)
+                            val fraction = (dist / effectiveZone).coerceIn(0.15f, 1f)
+                            maxScrollStepPx * fraction
+                        }
+                        else -> 0f
+                    }
+
+                    if (delta != 0f) {
+                        listState.scrollBy(delta)
+                    }
+                    trySwapDraggedItem()
+                }
+            }
 
             LazyColumn(
                 state = listState,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier
+                    .fillMaxSize()
+                    .onGloballyPositioned { listCoordinates = it }
+                    .pointerInput(Unit) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            val hitSubId = handleRects.entries.firstOrNull { (_, rect) ->
+                                rect.inflate(handleHitPadPx).contains(down.position)
+                            }?.key ?: return@awaitEachGesture
+
+                            var dragStarted = false
+                            val drag = awaitVerticalTouchSlopOrCancellation(down.id) { change, _ ->
+                                change.consume()
+                                dragStarted = true
+                            }
+                            if (drag == null || !dragStarted) return@awaitEachGesture
+
+                            val startInfo = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == hitSubId }
+                                ?: return@awaitEachGesture
+
+                            draggedSubId = hitSubId
+                            pendingSwapIdx = null
+                            grabOffsetInItem = (down.position.y - startInfo.offset).coerceIn(0f, startInfo.size.toFloat())
+                            currentPointerY = drag.position.y
+                            trySwapDraggedItem()
+
+                            try {
+                                verticalDrag(drag.id) { change ->
+                                    change.consume()
+                                    currentPointerY = change.position.y
+                                    trySwapDraggedItem()
+                                }
+                            } finally {
+                                draggedSubId = null
+                                pendingSwapIdx = null
+                            }
+                        }
+                    }
             ) {
                 itemsIndexed(publicSubscriptions, key = { _, sub -> sub.id }) { idx, sub ->
+                    DisposableEffect(sub.id) {
+                        onDispose { handleRects.remove(sub.id) }
+                    }
                     val serverCount = serverCountBySubId[sub.id] ?: serverCountBySubId[sub.name] ?: 0
                     val isUpdatingThis = updatingSubs.contains(sub.id)
                     val isDragging = draggedSubId == sub.id
+
+                    val itemModifier = if (isDragging) {
+                        Modifier
+                    } else {
+                        Modifier.animateItem(
+                            fadeInSpec = null,
+                            fadeOutSpec = null,
+                            placementSpec = spring(
+                                stiffness = Spring.StiffnessMediumLow,
+                                dampingRatio = Spring.DampingRatioNoBouncy
+                            )
+                        )
+                    }
+
                     Box(
-                        modifier = Modifier
-                            .zIndex(if (isDragging) 1f else 0f)
+                        modifier = itemModifier
+                            .zIndex(if (isDragging) 10f else 0f)
                             .graphicsLayer {
-                                translationY = if (isDragging) dragOffsetY else 0f
+                                if (isDragging) {
+                                    val layoutInfo = listState.layoutInfo
+                                    val curInfo = layoutInfo.visibleItemsInfo.firstOrNull { it.key == sub.id }
+                                    if (curInfo != null) {
+                                        val minTop = layoutInfo.viewportStartOffset.toFloat()
+                                        val maxTop = (layoutInfo.viewportEndOffset - curInfo.size)
+                                            .coerceAtLeast(layoutInfo.viewportStartOffset)
+                                            .toFloat()
+                                        val desiredTop = (currentPointerY - grabOffsetInItem).coerceIn(minTop, maxTop)
+                                        translationY = desiredTop - curInfo.offset
+                                    }
+                                    scaleX = 1.015f
+                                    scaleY = 1.015f
+                                    shadowElevation = 14f
+                                } else {
+                                    translationY = 0f
+                                    scaleX = 1f
+                                    scaleY = 1f
+                                    shadowElevation = 0f
+                                }
                             }
                     ) {
                         SubscriptionCard(
@@ -235,54 +407,14 @@ fun SubscriptionsScreen(
                             canMoveDown = idx < publicSubscriptions.lastIndex,
                             onMoveUp = { state.movePublicSubscription(sub.id, -1) },
                             onMoveDown = { state.movePublicSubscription(sub.id, 1) },
-                            dragHandleModifier = Modifier.pointerInput(sub.id) {
-                                detectDragGestures(
-                                    onDragStart = {
-                                        draggedSubId = sub.id
-                                        dragOffsetY = 0f
-                                    },
-                                    onDragEnd = {
-                                        draggedSubId = null
-                                        dragOffsetY = 0f
-                                    },
-                                    onDragCancel = {
-                                        draggedSubId = null
-                                        dragOffsetY = 0f
-                                    },
-                                    onDrag = { change, dragAmount ->
-                                        change.consume()
-                                        dragOffsetY += dragAmount.y
-                                        val curList = currentPublicSubs
-                                        val curIdx = curList.indexOfFirst { it.id == sub.id }
-                                        if (curIdx >= 0) {
-                                            val visible = listState.layoutInfo.visibleItemsInfo
-                                            val curInfo = visible.firstOrNull { it.key == sub.id }
-                                            if (curInfo != null) {
-                                                val curCenter = curInfo.offset + curInfo.size / 2f + dragOffsetY
-                                                val targetInfo = if (dragOffsetY < 0f && curIdx > 0) {
-                                                    val prevKey = curList[curIdx - 1].id
-                                                    visible.firstOrNull { it.key == prevKey }?.takeIf { prev ->
-                                                        curCenter < prev.offset + prev.size / 2f
-                                                    }
-                                                } else if (dragOffsetY > 0f && curIdx < curList.lastIndex) {
-                                                    val nextKey = curList[curIdx + 1].id
-                                                    visible.firstOrNull { it.key == nextKey }?.takeIf { next ->
-                                                        curCenter > next.offset + next.size / 2f
-                                                    }
-                                                } else null
-
-                                                if (targetInfo != null) {
-                                                    val targetIdx = curList.indexOfFirst { it.id == targetInfo.key }
-                                                    if (targetIdx >= 0) {
-                                                        dragOffsetY += (curInfo.offset - targetInfo.offset).toFloat()
-                                                        state.reorderPublicSubscriptions(curIdx, targetIdx)
-                                                    }
-                                                }
-                                            }
-                                        }
+                            dragHandleModifier = Modifier
+                                .pointerHoverIcon(PointerIcon.Hand)
+                                .onGloballyPositioned { coords ->
+                                    val root = listCoordinates
+                                    if (root != null && root.isAttached && coords.isAttached) {
+                                        handleRects[sub.id] = root.localBoundingBoxOf(coords, clipBounds = false)
                                     }
-                                )
-                            },
+                                },
                             onToggle = { state.toggleSubscriptionEnabled(sub.id) },
                             onEdit = { editingSub = sub },
                             onUpdate = { state.updateSingleSubscription(sub.id) },
@@ -314,9 +446,9 @@ private fun SubscriptionCard(
     val strings = LocalAppStrings.current
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
+        color = if (isDragging) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceVariant,
         border = BorderStroke(
-            width = if (isDragging) 1.5.dp else 1.dp,
+            width = if (isDragging) 2.dp else 1.dp,
             color = when {
                 isDragging -> MaterialTheme.colorScheme.primary
                 sub.lastUpdateFailed -> AccentRed.copy(alpha = 0.5f)
