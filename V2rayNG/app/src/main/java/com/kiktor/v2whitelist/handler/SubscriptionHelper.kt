@@ -30,6 +30,8 @@ import libv2ray.CoreController
 import java.net.ServerSocket
 import java.util.concurrent.atomic.AtomicInteger
 import com.kiktor.v2whitelist.core.model.ProfileItem
+import com.kiktor.v2whitelist.core.subscription.defaults.SubscriptionDeduplicator
+import com.kiktor.v2whitelist.helper.LegacySubBackupRecovery
 
 typealias CustomSubData = com.kiktor.v2whitelist.core.subscription.model.CustomSubData
 
@@ -419,20 +421,40 @@ object SubscriptionHelper {
         val json = MmkvManager.decodeSettingsString(AppConfig.PREF_CUSTOM_SUB_URLS)
         if (json.isNullOrEmpty()) return emptyList()
         return try {
-            val subs = com.kiktor.v2whitelist.util.JsonUtil.fromJson(json, Array<CustomSubData>::class.java)?.toList() ?: emptyList()
+            val parsed = LegacySubBackupRecovery.parseCustomSubArray(json)
+            val subs = parsed.items
+            var needsPersist = parsed.modifiedOrSanitized
+
             // Подтягиваем дефолтные сценарии для подписок, где сценарии еще не были назначены, и сбрасываем время у отключенных
             subs.forEach { sub ->
-                if (!sub.enabled) {
+                if (!sub.enabled && (sub.lastUpdated != 0L || sub.lastUpdateFailed)) {
                     sub.lastUpdated = 0L
                     sub.lastUpdateFailed = false
+                    needsPersist = true
                 }
                 if (sub.targetScenarios.isEmpty()) {
                     val defaultMatch = DefaultSubscriptions.PREPOPULATED_SUBS.find { it.id == sub.id }
                     if (defaultMatch != null && defaultMatch.targetScenarios.isNotEmpty()) {
                         sub.targetScenarios = defaultMatch.targetScenarios
+                        needsPersist = true
                     }
                 }
-                sub.targetScenarios = CustomSubData.normalizeScenarios(sub.targetScenarios)
+                val normalized = CustomSubData.normalizeScenarios(sub.targetScenarios)
+                if (normalized != sub.targetScenarios) {
+                    sub.targetScenarios = normalized
+                    needsPersist = true
+                }
+            }
+
+            if (needsPersist) {
+                if (subs.isNotEmpty()) {
+                    MmkvManager.encodeSettings(
+                        AppConfig.PREF_CUSTOM_SUB_URLS,
+                        com.kiktor.v2whitelist.util.JsonUtil.toJson(subs)
+                    )
+                } else {
+                    MmkvManager.removeSettings(AppConfig.PREF_CUSTOM_SUB_URLS)
+                }
             }
             subs
         } catch (e: Exception) {
@@ -564,31 +586,18 @@ object SubscriptionHelper {
         MmkvManager.encodeSettings(AppConfig.PREF_ONBOARDING_PURPOSE_SHOWN, true)
 
         val removedIds = getRemovedSubIds()
-        val rawJson = MmkvManager.decodeSettingsString(AppConfig.PREF_CUSTOM_SUB_URLS)
-        val customSubs = if (rawJson.isNullOrEmpty()) {
-            mutableListOf()
-        } else {
-            try {
-                (com.kiktor.v2whitelist.util.JsonUtil.fromJson(rawJson, Array<CustomSubData>::class.java)?.toMutableList()
-                    ?: mutableListOf())
-            } catch (_: Exception) {
-                mutableListOf()
-            }
-        }
+        val customSubs = loadCustomSubs().toMutableList()
         var customSubsChanged = false
-
-        for (sub in customSubs) {
-            val normalized = CustomSubData.normalizeScenarios(sub.targetScenarios)
-            if (normalized != sub.targetScenarios) {
-                sub.targetScenarios = normalized
-                customSubsChanged = true
-            }
-        }
 
         if (needRedesignMigration) {
             for (defaultSub in DefaultSubscriptions.PREPOPULATED_SUBS) {
                 if (removedIds.contains(defaultSub.id)) continue
-                val existing = customSubs.find { it.id == defaultSub.id }
+                val existing = SubscriptionDeduplicator.findDuplicate(
+                    candidateId = defaultSub.id,
+                    candidateUrl = defaultSub.url,
+                    existing = customSubs,
+                    defaults = DefaultSubscriptions.PREPOPULATED_SUBS
+                )
                 if (existing == null) {
                     customSubs.add(defaultSub.copy(enabled = true))
                     customSubsChanged = true
@@ -597,7 +606,7 @@ object SubscriptionHelper {
                     customSubsChanged = true
                 }
 
-                val guid = "custom_sub_${defaultSub.id}"
+                val guid = "custom_sub_${existing?.id ?: defaultSub.id}"
                 val storedSub = MmkvManager.decodeSubscription(guid)
                 if (storedSub != null && !storedSub.enabled) {
                     storedSub.enabled = true

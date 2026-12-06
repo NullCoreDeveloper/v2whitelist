@@ -8,9 +8,12 @@ import com.tencent.mmkv.MMKV
 import com.kiktor.v2whitelist.AppConfig
 import com.kiktor.v2whitelist.core.domain.security.BackupSecurityPolicy
 import com.kiktor.v2whitelist.core.model.PersonalServersConfig
+import com.kiktor.v2whitelist.core.subscription.defaults.DefaultSubscriptions
+import com.kiktor.v2whitelist.core.subscription.defaults.SubscriptionDeduplicator
 import com.kiktor.v2whitelist.core.subscription.model.CustomSubData
 import com.kiktor.v2whitelist.dto.BackupData
 import com.kiktor.v2whitelist.dto.ProfileItem
+import com.kiktor.v2whitelist.dto.SubscriptionCache
 import com.kiktor.v2whitelist.dto.SubscriptionItem
 import com.kiktor.v2whitelist.handler.MmkvManager
 import com.kiktor.v2whitelist.handler.PersonalServersManager
@@ -144,7 +147,7 @@ object BackupManager {
                     Log.w(AppConfig.TAG, "Rejected JSON backup due to excessive nesting or malformed structure")
                     return false
                 }
-                val backupData = gson.fromJson(rawText, BackupData::class.java)
+                val backupData = LegacySubBackupRecovery.parseBackupDataFromJson(rawText)
                 if (backupData != null) {
                     restoreFromJson(context, backupData)
                 } else {
@@ -193,14 +196,18 @@ object BackupManager {
                 try {
                     val rawText = jFile.readText(StandardCharsets.UTF_8)
                     if (!BackupSecurityPolicy.checkJsonDepth(rawText)) continue
-                    val parsed = gson.fromJson(rawText, BackupData::class.java)
+                    val parsed = LegacySubBackupRecovery.parseBackupDataFromJson(rawText)
                     if (parsed != null && (parsed.servers != null || parsed.settings != null || parsed.subscriptions != null || parsed.customSubscriptions != null)) {
                         return restoreFromJson(context, parsed)
                     }
                 } catch (_: Exception) {}
             }
 
-            // 2. Иначе это архив файлов MMKV
+            // 2. Иначе это архив файлов MMKV: сохраняем текущие подписки устройства до перезаписи директории
+            val existingSubCaches = MmkvManager.decodeSubscriptions()
+            val existingDeviceSubs = collectCurrentDeviceSubscriptions(existingSubCaches)
+            val existingRemovedIds = SubscriptionHelper.getRemovedSubIds()
+
             var count = MMKV.restoreAllFromDirectory(unzipDir.absolutePath)
             if (count <= 0) {
                 // Возможно, файлы упакованы в поддиректорию
@@ -216,8 +223,12 @@ object BackupManager {
                 MmkvManager.reloadAll()
                 SettingsManager.sanitizeSpeedCheckSettings()
 
-                // Синхронизируем подписки (если старый бэкап содержал подписки только в subStorage)
-                syncSubscriptionsAfterRestore(context)
+                // Синхронизируем подписки: сохраняем уже имеющиеся на устройстве и дозаливаем недостающие без дублей
+                syncSubscriptionsAfterRestore(
+                    existingDeviceSubs = existingDeviceSubs,
+                    existingSubCaches = existingSubCaches.associateBy { it.guid },
+                    existingRemovedIds = existingRemovedIds
+                )
 
                 // Оповещаем UI и перезапускаем сервисы
                 SettingsChangeManager.makeSetupGroupTab()
@@ -252,10 +263,21 @@ object BackupManager {
         return try {
             if (backupData.version < 1) return false
 
-            // Clear current data completely
+            // Снимок текущих подписок и их серверов на устройстве до очистки: встроенные и вручную добавленные подписки
+            // не должны затираться или дублироваться при восстановлении бэкапа.
+            val existingSubCaches = MmkvManager.decodeSubscriptions().associateBy { it.guid }
+            val existingDeviceSubs = collectCurrentDeviceSubscriptions(existingSubCaches.values.toList())
+            val existingRemovedIds = SubscriptionHelper.getRemovedSubIds()
+            val preservedSubGuids = existingDeviceSubs.map { "custom_sub_${it.id}" }.toSet()
+            val preservedDeviceServers = MmkvManager.decodeServerList()
+                .mapNotNull { MmkvManager.decodeServerConfig(it) }
+                .filter { profile -> profile.subscriptionId in preservedSubGuids }
+            val preservedServerSubIds = preservedDeviceServers.map { it.subscriptionId }.toSet()
+
+            // Clear current servers and raw storage before applying backup settings
             MmkvManager.removeAllServer()
-            MmkvManager.decodeSubscriptions().forEach {
-                MmkvManager.removeSubscription(it.guid)
+            existingSubCaches.keys.forEach { guid ->
+                MmkvManager.removeSubscription(guid)
             }
             MmkvManager.removeSettings(AppConfig.PREF_CUSTOM_SUB_URLS)
 
@@ -263,89 +285,75 @@ object BackupManager {
             backupData.settings?.let { MmkvManager.importSettings(it) }
             SettingsManager.sanitizeSpeedCheckSettings()
 
-            // Restore and merge Subscriptions
-            val mergedCustomSubs = mutableListOf<CustomSubData>()
+            val backupRemovedIds = SubscriptionHelper.getRemovedSubIds()
+            val combinedRemovedIds = (existingRemovedIds + backupRemovedIds).toMutableSet()
 
-            // 1. Из специального поля customSubscriptions (бэкапы v2)
+            // Собираем все валидные кандидаты подписок из бэкапа (включая старые обфусцированные форматы)
+            val backupCandidates = mutableListOf<CustomSubData>()
             backupData.customSubscriptions?.forEach { sub ->
-                if (!PersonalServersConfig.isPersonalServer(sub.id) &&
-                    mergedCustomSubs.none { it.id == sub.id || (it.url.isNotEmpty() && it.url == sub.url) }
-                ) {
-                    mergedCustomSubs.add(sub)
+                if (sub.url.isNotBlank() && !PersonalServersConfig.isPersonalServer(sub.id)) {
+                    backupCandidates.add(sub)
                 }
             }
 
-            // 2. Из settings[PREF_CUSTOM_SUB_URLS] (если экспортировался в настройках)
             val settingsSubRaw = backupData.settings?.get(AppConfig.PREF_CUSTOM_SUB_URLS)
             if (settingsSubRaw is String && settingsSubRaw.isNotEmpty()) {
                 try {
-                    val parsed = JsonUtil.fromJson(settingsSubRaw, Array<CustomSubData>::class.java)
-                    parsed?.forEach { sub ->
-                        if (!PersonalServersConfig.isPersonalServer(sub.id) &&
-                            mergedCustomSubs.none { it.id == sub.id || (it.url.isNotEmpty() && it.url == sub.url) }
-                        ) {
-                            mergedCustomSubs.add(sub)
+                    LegacySubBackupRecovery.parseCustomSubArray(settingsSubRaw).items.forEach { sub ->
+                        if (sub.url.isNotBlank() && !PersonalServersConfig.isPersonalServer(sub.id)) {
+                            backupCandidates.add(sub)
                         }
                     }
                 } catch (_: Exception) {}
             }
 
-            // 3. Из legacy subscriptions (v2rayNG и ранние версии v2whitelist)
             backupData.subscriptions?.forEach { subCache ->
-                val cleanId = if (subCache.guid.startsWith("custom_sub_")) {
-                    subCache.guid.removePrefix("custom_sub_")
-                } else {
-                    subCache.guid
-                }
-                if (PersonalServersConfig.isPersonalServer(subCache.guid) || PersonalServersConfig.isPersonalServer(cleanId)) {
-                    return@forEach
-                }
-                val existing = mergedCustomSubs.find {
-                    it.id == cleanId || (it.url.isNotEmpty() && it.url == subCache.subscription.url)
-                }
-                if (existing == null) {
-                    val newSub = CustomSubData(
-                        id = cleanId,
-                        name = subCache.subscription.remarks.ifEmpty { "Subscription" },
-                        url = subCache.subscription.url,
-                        filter = subCache.subscription.filter ?: "",
-                        groupRegex = "",
-                        enabled = subCache.subscription.enabled,
-                        lastUpdated = subCache.subscription.lastUpdated,
-                        sharePercent = subCache.subscription.sharePercent,
-                        lastUpdateFailed = subCache.subscription.lastUpdateFailed,
-                        targetScenarios = emptyList()
+                subCacheToCustomSub(subCache)?.let { backupCandidates.add(it) }
+            }
+
+            // Не восстанавливаем подписку из бэкапа, если она уже есть на устройстве (встроенная или вручную добавленная)
+            val mergedCustomSubs = SubscriptionDeduplicator.mergeSubscriptionsFromBackup(
+                currentSubs = existingDeviceSubs,
+                backupSubs = backupCandidates,
+                defaults = DefaultSubscriptions.PREPOPULATED_SUBS,
+                removedSubIds = combinedRemovedIds
+            )
+            persistMergedRemovedIds(combinedRemovedIds, mergedCustomSubs)
+
+            // Строим таблицу ремаппинга для legacy subscriptionId серверов -> канонический custom_sub_<id>
+            val legacyGuidRemap = mutableMapOf<String, String>()
+            backupData.subscriptions?.forEach { subCache ->
+                val rawGuid = subCache.guid
+                val url = subCache.subscription?.url
+                if (!rawGuid.isNullOrBlank() && !url.isNullOrBlank()) {
+                    val matched = SubscriptionDeduplicator.findDuplicate(
+                        candidateId = rawGuid,
+                        candidateUrl = url,
+                        existing = mergedCustomSubs,
+                        defaults = DefaultSubscriptions.PREPOPULATED_SUBS
                     )
-                    mergedCustomSubs.add(newSub)
+                    if (matched != null) {
+                        legacyGuidRemap[rawGuid] = "custom_sub_${matched.id}"
+                    }
                 }
             }
 
-            // Сохраняем объединенный список кастомных подписок в PREF_CUSTOM_SUB_URLS
-            if (mergedCustomSubs.isNotEmpty()) {
-                MmkvManager.encodeSettings(AppConfig.PREF_CUSTOM_SUB_URLS, JsonUtil.toJson(mergedCustomSubs))
-            }
+            persistCanonicalSubscriptions(mergedCustomSubs, existingDeviceSubs, existingSubCaches)
 
-            // Записываем все подписки в subStorage (и с префиксом custom_sub_, и с оригинальными guid)
-            mergedCustomSubs.forEach { sub ->
-                val subItem = SubscriptionItem().apply {
-                    remarks = sub.name
-                    url = sub.url
-                    filter = sub.filter
-                    enabled = sub.enabled
-                    lastUpdated = sub.lastUpdated
-                    sharePercent = sub.sharePercent
-                    lastUpdateFailed = sub.lastUpdateFailed
+            // Restore Servers: сохраняем серверы существующих подписок устройства + дозаливаем серверы восстановленных подписок
+            val serversToEncode = mutableListOf<ProfileItem>()
+            serversToEncode.addAll(preservedDeviceServers)
+            backupData.servers?.forEach { profile ->
+                val remapped = legacyGuidRemap[profile.subscriptionId]
+                if (remapped != null) {
+                    profile.subscriptionId = remapped
                 }
-                MmkvManager.encodeSubscription("custom_sub_${sub.id}", subItem)
+                if (profile.subscriptionId.isEmpty() || profile.subscriptionId !in preservedServerSubIds) {
+                    serversToEncode.add(profile)
+                }
             }
-
-            backupData.subscriptions?.forEach { subCache ->
-                MmkvManager.encodeSubscription(subCache.guid, subCache.subscription)
-            }
-
-            // Restore Servers
-            backupData.servers?.let {
-                MmkvManager.encodeServerConfigs(it)
+            if (serversToEncode.isNotEmpty()) {
+                MmkvManager.encodeServerConfigs(serversToEncode)
             }
             PersonalServersManager.sanitizeExitNode()
             val restoredPersonalCfg = PersonalServersManager.getConfig()
@@ -383,73 +391,117 @@ object BackupManager {
     }
 
     /**
-     * Synchronizes subscriptions between subStorage and PREF_CUSTOM_SUB_URLS.
-     * Crucial for legacy MMKV backups where subscriptions only existed in subStorage.
+     * Synchronizes subscriptions between subStorage and PREF_CUSTOM_SUB_URLS after MMKV ZIP restore,
+     * preserving existing device subscriptions and removing duplicates/broken entries.
      */
-    private fun syncSubscriptionsAfterRestore(context: Context) {
+    private fun syncSubscriptionsAfterRestore(
+        existingDeviceSubs: List<CustomSubData>,
+        existingSubCaches: Map<String, SubscriptionCache>,
+        existingRemovedIds: Set<String>
+    ) {
         try {
-            val customSubsJson = MmkvManager.decodeSettingsString(AppConfig.PREF_CUSTOM_SUB_URLS)
-            val existingCustomSubs = try {
-                if (!customSubsJson.isNullOrEmpty()) {
-                    JsonUtil.fromJson(customSubsJson, Array<CustomSubData>::class.java)?.toMutableList() ?: mutableListOf()
-                } else {
-                    mutableListOf()
-                }
-            } catch (_: Exception) {
-                mutableListOf()
-            }
+            val backupCustomSubs = LegacySubBackupRecovery.parseCustomSubArray(
+                MmkvManager.decodeSettingsString(AppConfig.PREF_CUSTOM_SUB_URLS)
+            ).items
+            val restoredSubCaches = MmkvManager.decodeSubscriptions()
+            val backupFromStorage = restoredSubCaches.mapNotNull(::subCacheToCustomSub)
+            val backupCandidates = backupCustomSubs + backupFromStorage
 
-            val mmkvSubs = MmkvManager.decodeSubscriptions()
-            var changed = false
+            val combinedRemovedIds = (existingRemovedIds + SubscriptionHelper.getRemovedSubIds()).toMutableSet()
+            val merged = SubscriptionDeduplicator.mergeSubscriptionsFromBackup(
+                currentSubs = existingDeviceSubs,
+                backupSubs = backupCandidates,
+                defaults = DefaultSubscriptions.PREPOPULATED_SUBS,
+                removedSubIds = combinedRemovedIds
+            )
+            persistMergedRemovedIds(combinedRemovedIds, merged)
 
-            // Переносим подписки из subStorage в PREF_CUSTOM_SUB_URLS
-            for (subCache in mmkvSubs) {
-                val rawGuid = subCache.guid
-                val cleanId = if (rawGuid.startsWith("custom_sub_")) rawGuid.removePrefix("custom_sub_") else rawGuid
-                val url = subCache.subscription.url
-
-                val found = existingCustomSubs.find { it.id == cleanId || (it.url.isNotEmpty() && it.url == url) }
-                if (found == null) {
-                    val newSub = CustomSubData(
-                        id = cleanId,
-                        name = subCache.subscription.remarks.ifEmpty { "Subscription" },
-                        url = url,
-                        filter = subCache.subscription.filter ?: "",
-                        groupRegex = "",
-                        enabled = subCache.subscription.enabled,
-                        lastUpdated = subCache.subscription.lastUpdated,
-                        sharePercent = subCache.subscription.sharePercent,
-                        lastUpdateFailed = subCache.subscription.lastUpdateFailed,
-                        targetScenarios = emptyList()
-                    )
-                    existingCustomSubs.add(newSub)
-                    changed = true
+            // Удаляем дубли и битые подписки из subStorage перед записью канонических записей
+            restoredSubCaches.forEach { subCache ->
+                if (!PersonalServersConfig.isPersonalServer(subCache.guid)) {
+                    MmkvManager.removeSubscription(subCache.guid)
                 }
             }
-
-            // Убеждаемся, что все кастомные подписки присутствуют в subStorage
-            for (customSub in existingCustomSubs) {
-                val targetGuid = "custom_sub_${customSub.id}"
-                val existingInMmkv = mmkvSubs.find { it.guid == targetGuid || it.guid == customSub.id }
-                if (existingInMmkv == null) {
-                    val subItem = SubscriptionItem().apply {
-                        remarks = customSub.name
-                        url = customSub.url
-                        filter = customSub.filter
-                        enabled = customSub.enabled
-                        lastUpdated = customSub.lastUpdated
-                        sharePercent = customSub.sharePercent
-                        lastUpdateFailed = customSub.lastUpdateFailed
-                    }
-                    MmkvManager.encodeSubscription(targetGuid, subItem)
-                }
-            }
-
-            if (changed || (customSubsJson.isNullOrEmpty() && existingCustomSubs.isNotEmpty())) {
-                MmkvManager.encodeSettings(AppConfig.PREF_CUSTOM_SUB_URLS, JsonUtil.toJson(existingCustomSubs))
-            }
+            val combinedCaches = restoredSubCaches.associateBy { it.guid } + existingSubCaches
+            persistCanonicalSubscriptions(merged, existingDeviceSubs, combinedCaches)
         } catch (e: Exception) {
             Log.e(AppConfig.TAG, "Failed syncSubscriptionsAfterRestore", e)
+        }
+    }
+
+    private fun collectCurrentDeviceSubscriptions(existingSubCaches: List<SubscriptionCache>): List<CustomSubData> {
+        val current = SubscriptionHelper.loadCustomSubs().toMutableList()
+        for (subCache in existingSubCaches) {
+            val converted = subCacheToCustomSub(subCache) ?: continue
+            if (SubscriptionDeduplicator.findDuplicate(converted.id, converted.url, current, DefaultSubscriptions.PREPOPULATED_SUBS) == null) {
+                current.add(converted)
+            }
+        }
+        return current
+    }
+
+    private fun subCacheToCustomSub(subCache: SubscriptionCache): CustomSubData? {
+        val rawGuid = subCache.guid
+        val subObj = subCache.subscription
+        if (rawGuid.isNullOrBlank() || subObj == null || subObj.url.isNullOrBlank()) return null
+        val cleanId = SubscriptionDeduplicator.stripCustomSubPrefix(rawGuid)
+        if (PersonalServersConfig.isPersonalServer(rawGuid) || PersonalServersConfig.isPersonalServer(cleanId)) {
+            return null
+        }
+        return CustomSubData(
+            id = cleanId,
+            name = subObj.remarks.ifEmpty { "Subscription" },
+            url = subObj.url,
+            filter = subObj.filter ?: "",
+            groupRegex = "",
+            enabled = subObj.enabled,
+            lastUpdated = subObj.lastUpdated,
+            sharePercent = subObj.sharePercent,
+            lastUpdateFailed = subObj.lastUpdateFailed,
+            targetScenarios = emptyList()
+        )
+    }
+
+    private fun persistMergedRemovedIds(combinedRemovedIds: MutableSet<String>, mergedSubs: List<CustomSubData>) {
+        val activeIds = mergedSubs.map { it.id }.toSet()
+        combinedRemovedIds.removeAll(activeIds)
+        if (combinedRemovedIds.isNotEmpty()) {
+            MmkvManager.encodeSettings(
+                AppConfig.PREF_REMOVED_CUSTOM_SUB_IDS,
+                JsonUtil.toJson(combinedRemovedIds.toList())
+            )
+        }
+    }
+
+    private fun persistCanonicalSubscriptions(
+        mergedSubs: List<CustomSubData>,
+        existingDeviceSubs: List<CustomSubData>,
+        preservedSubCaches: Map<String, SubscriptionCache>
+    ) {
+        if (mergedSubs.isNotEmpty()) {
+            MmkvManager.encodeSettings(AppConfig.PREF_CUSTOM_SUB_URLS, JsonUtil.toJson(mergedSubs))
+        } else {
+            MmkvManager.removeSettings(AppConfig.PREF_CUSTOM_SUB_URLS)
+        }
+
+        val existingIds = existingDeviceSubs.map { it.id }.toSet()
+        mergedSubs.forEach { sub ->
+            val canonicalGuid = "custom_sub_${sub.id}"
+            val preservedLocal = if (sub.id in existingIds) {
+                preservedSubCaches[canonicalGuid]?.subscription ?: preservedSubCaches[sub.id]?.subscription
+            } else {
+                null
+            }
+            val subItem = preservedLocal ?: SubscriptionItem().apply {
+                remarks = sub.name
+                url = sub.url
+                filter = sub.filter
+                enabled = sub.enabled
+                lastUpdated = sub.lastUpdated
+                sharePercent = sub.sharePercent
+                lastUpdateFailed = sub.lastUpdateFailed
+            }
+            MmkvManager.encodeSubscription(canonicalGuid, subItem)
         }
     }
 }
