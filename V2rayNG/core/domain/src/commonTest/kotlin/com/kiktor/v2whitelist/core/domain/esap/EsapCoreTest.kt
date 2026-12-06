@@ -1,0 +1,196 @@
+package com.kiktor.v2whitelist.core.domain.esap
+
+import com.kiktor.v2whitelist.core.model.EConfigType
+import com.kiktor.v2whitelist.core.model.ProfileItem
+import kotlin.random.Random
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
+import kotlin.test.assertTrue
+
+class EsapCoreTest {
+
+    @Test
+    fun bayesianSmoothingPreventsSingleLuckyNodeFromBeatingStrongSubscription() {
+        val now = 1_000_000L
+        var state = EsapStoreState()
+
+        // Подписка A: 1 из 1 (100% на 1 замере)
+        val samplesA = listOf(
+            EsapServerSample("subA", "LuckyOne", "🇩🇪", "cdn.example.com", alive = true)
+        )
+        state = EsapAggregator.recordSamples(
+            state, EsapNetworkContext.WHITELIST, EsapMode.STANDARD, EsapReportSource.FULL_SCAN, samplesA, now
+        ).first
+
+        // Подписка B: 45 из 50 (90% на большой выборке)
+        val samplesB = (1..50).map { i ->
+            EsapServerSample("subB", "SolidSub", "🇩🇪", "good.sni.net", alive = i <= 45)
+        }
+        state = EsapAggregator.recordSamples(
+            state, EsapNetworkContext.WHITELIST, EsapMode.STANDARD, EsapReportSource.FULL_SCAN, samplesB, now
+        ).first
+
+        val bucket = state.bucketFor(EsapNetworkContext.WHITELIST)
+        val scoreA = EsapScorer.score(bucket.subscriptions.getValue("subA"), EsapMode.STANDARD).totalScore
+        val scoreB = EsapScorer.score(bucket.subscriptions.getValue("subB"), EsapMode.STANDARD).totalScore
+
+        assertTrue(scoreB > scoreA, "SolidSub 45/50 ($scoreB) must outscore LuckyOne 1/1 ($scoreA)")
+    }
+
+    @Test
+    fun whitelistAndBlacklistStatsAreStrictlyIsolated() {
+        val now = 2_000_000L
+        var state = EsapStoreState()
+
+        // В ЧС подписка отличная
+        val blSamples = (1..10).map {
+            EsapServerSample("sub1", "SubOne", "🇺🇸", "a.com", alive = true)
+        }
+        state = EsapAggregator.recordSamples(
+            state, EsapNetworkContext.BLACKLIST, EsapMode.STANDARD, EsapReportSource.FULL_SCAN, blSamples, now
+        ).first
+
+        // В БС эта же подписка мертвая
+        val wlSamples = (1..10).map {
+            EsapServerSample("sub1", "SubOne", "🇺🇸", "a.com", alive = false)
+        }
+        state = EsapAggregator.recordSamples(
+            state, EsapNetworkContext.WHITELIST, EsapMode.STANDARD, EsapReportSource.FULL_SCAN, wlSamples, now
+        ).first
+
+        val blScore = EsapScorer.score(state.bucketFor(EsapNetworkContext.BLACKLIST).subscriptions.getValue("sub1"), EsapMode.STANDARD).totalScore
+        val wlScore = EsapScorer.score(state.bucketFor(EsapNetworkContext.WHITELIST).subscriptions.getValue("sub1"), EsapMode.STANDARD).totalScore
+
+        assertTrue(blScore > 60.0)
+        assertTrue(wlScore < 40.0)
+        assertNotEquals(blScore, wlScore)
+    }
+
+    @Test
+    fun servicesAndExitNodeModesUseRespectiveMetrics() {
+        val now = 3_000_000L
+        var state = EsapStoreState()
+
+        // SubServices: все живы, сервисы проходят, но exit node падает
+        val svcSamples = (1..10).map {
+            EsapServerSample(
+                subscriptionId = "subSvc",
+                subscriptionName = "SvcSub",
+                tag = "🇳🇱",
+                sni = "svc.io",
+                alive = true,
+                servicesChecked = 5,
+                servicesPassed = 5,
+                exitNodeChecked = true,
+                exitNodeOk = false
+            )
+        }
+        // SubExit: все живы, сервисы плохие, но exit node работает 10/10
+        val exitSamples = (1..10).map {
+            EsapServerSample(
+                subscriptionId = "subExit",
+                subscriptionName = "ExitSub",
+                tag = "🇫🇮",
+                sni = "exit.io",
+                alive = true,
+                servicesChecked = 5,
+                servicesPassed = 0,
+                exitNodeChecked = true,
+                exitNodeOk = true
+            )
+        }
+
+        state = EsapAggregator.recordSamples(
+            state, EsapNetworkContext.WHITELIST, EsapMode.SERVICES, EsapReportSource.FULL_SCAN, svcSamples + exitSamples, now
+        ).first
+
+        val bucket = state.bucketFor(EsapNetworkContext.WHITELIST)
+        val svcInSvcMode = EsapScorer.score(bucket.subscriptions.getValue("subSvc"), EsapMode.SERVICES).totalScore
+        val exitInSvcMode = EsapScorer.score(bucket.subscriptions.getValue("subExit"), EsapMode.SERVICES).totalScore
+        assertTrue(svcInSvcMode > exitInSvcMode)
+
+        val svcInExitMode = EsapScorer.score(bucket.subscriptions.getValue("subSvc"), EsapMode.EXIT_NODE).totalScore
+        val exitInExitMode = EsapScorer.score(bucket.subscriptions.getValue("subExit"), EsapMode.EXIT_NODE).totalScore
+        assertTrue(exitInExitMode > svcInExitMode)
+    }
+
+    @Test
+    fun manualDisconnectDoesNotPenalizeStability() {
+        val now = 4_000_000L
+        var state = EsapStoreState()
+
+        state = EsapAggregator.recordStabilityEvent(
+            state,
+            EsapSessionStabilityEvent("s1", "S1", "🇩🇪", "good.sni", EsapNetworkContext.WHITELIST, EsapMode.STANDARD, 1500L, endedByFailure = false),
+            now
+        )
+        state = EsapAggregator.recordStabilityEvent(
+            state,
+            EsapSessionStabilityEvent("s2", "S2", "🇩🇪", "bad.sni", EsapNetworkContext.WHITELIST, EsapMode.STANDARD, 60L, endedByFailure = true),
+            now
+        )
+
+        val bucket = state.bucketFor(EsapNetworkContext.WHITELIST)
+        assertEquals(0.0, bucket.subscriptions.getValue("s1").weightedFailures)
+        assertEquals(1.0, bucket.subscriptions.getValue("s2").weightedFailures)
+
+        val b1 = EsapScorer.score(bucket.subscriptions.getValue("s1"), EsapMode.STANDARD)
+        val b2 = EsapScorer.score(bucket.subscriptions.getValue("s2"), EsapMode.STANDARD)
+        assertTrue(b1.stabilityScore > b2.stabilityScore)
+    }
+
+    @Test
+    fun gradientRankerPrioritizesTopSubscriptionsLocationsAndSniWithMixing() {
+        val now = 5_000_000L
+        var state = EsapStoreState()
+
+        val good = (1..20).map {
+            EsapServerSample("topSub", "TopSub", "🇫🇮", "best.sni.org", alive = true, speedMbps = 25.0, latencyMs = 150L)
+        }
+        val bad = (1..20).map {
+            EsapServerSample("badSub", "BadSub", "🇹🇷", "bad.sni.org", alive = false)
+        }
+        state = EsapAggregator.recordSamples(
+            state, EsapNetworkContext.WHITELIST, EsapMode.STANDARD, EsapReportSource.FULL_SCAN, good + bad, now
+        ).first
+
+        val profiles = listOf(
+            "bad-1" to ProfileItem(configType = EConfigType.VLESS, subscriptionId = "badSub", remarks = "🇹🇷 Bad 1", sni = "bad.sni.org"),
+            "bad-2" to ProfileItem(configType = EConfigType.VLESS, subscriptionId = "badSub", remarks = "🇹🇷 Bad 2", sni = "bad.sni.org"),
+            "top-1" to ProfileItem(configType = EConfigType.VLESS, subscriptionId = "topSub", remarks = "🇫🇮 Top 1", sni = "best.sni.org"),
+            "top-2" to ProfileItem(configType = EConfigType.VLESS, subscriptionId = "topSub", remarks = "🇫🇮 Top 2", sni = "best.sni.org")
+        )
+        val metas = profiles.map { (g, p) -> EsapGradientRanker.extractMeta(g, p) }
+        val precomputed = EsapGradientRanker.precomputeWeights(state, metas, EsapNetworkContext.WHITELIST, EsapMode.STANDARD, now)
+
+        val rng = Random(42)
+        var topFirstCount = 0
+        repeat(40) {
+            val ranked = EsapGradientRanker.rankGradient(profiles, { it.first }, precomputed, rng)
+            if (ranked.first().first.startsWith("top-")) topFirstCount++
+        }
+        assertTrue(topFirstCount >= 35, "Top subscription+location+SNI must dominate top positions ($topFirstCount/40)")
+    }
+
+    @Test
+    fun explainerProducesNonEmptyStringsForAllFourLocales() {
+        val now = 6_000_000L
+        val samples = listOf(
+            EsapServerSample("s1", "AlphaSub", "🇩🇪", "dl.google.com", alive = true, servicesChecked = 4, servicesPassed = 3, speedMbps = 15.2, latencyMs = 210L)
+        )
+        val (state, report) = EsapAggregator.recordSamples(
+            EsapStoreState(), EsapNetworkContext.WHITELIST, EsapMode.SERVICES, EsapReportSource.FULL_SCAN, samples, now
+        )
+        val stats = state.bucketFor(EsapNetworkContext.WHITELIST).subscriptions.getValue("s1")
+        val breakdown = EsapScorer.score(stats, EsapMode.SERVICES)
+
+        for (locale in EsapLocale.entries) {
+            val entityText = EsapExplainer.explainEntity(stats, breakdown, EsapMode.SERVICES, locale)
+            val reportText = EsapExplainer.explainReport(report, locale)
+            assertFalse(entityText.isBlank(), "Entity explanation blank for $locale")
+            assertFalse(reportText.isBlank(), "Report explanation blank for $locale")
+        }
+    }
+}
