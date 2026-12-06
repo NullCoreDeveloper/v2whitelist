@@ -574,10 +574,10 @@
     <string name="onboarding_purpose_subtitle">سناریوی اصلی خود را انتخاب کنید. برنامه به‌طور خودکار اشتراک‌های مناسب را پیکربندی می‌کند (همیشه در تنظیمات قابل تغییر است).</string>
     <string name="scenario_vpn_title">۱. فیلترشکن استاندارد (VPN)</string>
     <string name="scenario_vpn_desc">برای دسترسی به سایت‌های مسدودشده و شبکه‌های اجتماعی.
-شامل: igareck، KIZYAK، CYBERPORTAL، RKP، EtoneYa</string>
+شامل: igareck، CYBERPORTAL، RKP، EtoneYa</string>
     <string name="scenario_whitelist_title">۲. دور زدن لیست سفید (ضد قطعی)</string>
     <string name="scenario_whitelist_desc">برای اتصال در شرایط قطعی اینترنت بین‌الملل، اختلال شدید یا وضعیت لیست سفید.
-شامل: zieng2، igareck، KIZYAK، CYBERPORTAL، AirLink، rjsxrd و سایرین</string>
+شامل: zieng2، igareck، CYBERPORTAL، AirLink، rjsxrd و سایرین</string>
     <string name="scenario_youtube_title">۳. یوتیوب و موسیقی</string>
     <string name="scenario_youtube_desc">برای افزایش سرعت و باز کردن یوتیوب و سرویس‌های استریم.
 شامل: EtoneYa YouTube، Music، Aetris</string>

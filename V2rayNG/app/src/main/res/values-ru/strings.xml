@@ -720,9 +720,9 @@
     <string name="scenario_auto_title">0. Авто (Рекомендуется)</string>
     <string name="scenario_auto_desc">Умное переключение под сеть: быстрый обычный VPN на Wi-Fi и домашнем интернете, автоматический переход на Белые списки при глушилках и изоляции.</string>
     <string name="scenario_vpn_title">1. Просто VPN</string>
-    <string name="scenario_vpn_desc">Для доступа к заблокированным сайтам и соцсетям.\nВключает: igareck ЧС, КIЗЯК ЧС, CYBERPORTAL ЧС, RKP ЧС, ЭтоНеЯ ЧС</string>
+    <string name="scenario_vpn_desc">Для доступа к заблокированным сайтам и соцсетям.\nВключает: igareck ЧС, CYBERPORTAL ЧС, RKP ЧС, ЭтоНеЯ ЧС</string>
     <string name="scenario_whitelist_title">2. Обход белых списков (БС)</string>
-    <string name="scenario_whitelist_desc">Для работы при глушилках и изоляции интернета.\nВключает: zieng2, КIЗЯК БС (обе), CYBERPORTAL БС, ЭтоНеЯ БС</string>
+    <string name="scenario_whitelist_desc">Для работы при глушилках и изоляции интернета.\nВключает: zieng2, CYBERPORTAL БС, RKP БС, ЭтоНеЯ БС</string>
     <string name="scenario_youtube_title">3. YouTube и Музыка</string>
     <string name="scenario_youtube_desc">Для ускорения и обхода замедления YouTube (больше под черные списки).\nВключает: ЭтоНеЯ YouTube, Музыка, Aetris</string>
     <string name="scenario_keep_title">4. Оставить как есть</string>

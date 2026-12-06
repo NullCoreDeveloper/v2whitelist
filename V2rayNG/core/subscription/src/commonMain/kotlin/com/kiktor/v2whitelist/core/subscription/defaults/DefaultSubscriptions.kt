@@ -287,64 +287,6 @@ object DefaultSubscriptions {
             targetScenarios = listOf(CustomSubData.SCENARIO_WHITELIST)
         ),
 
-        // --- 23. КIЗЯК VPN v7 ---
-        CustomSubData(
-            id = "def_kizyak_v7",
-            name = "КIЗЯК VPN v7 (Белые списки) [@kizyak_vpn]",
-            url = listOf(
-                "https://raw.githubusercontent.com/Maskkost93/kizyak-vpn-4.0/main/kizyakbeta7.txt",
-                "https://fastly.jsdelivr.net/gh/Maskkost93/kizyak-vpn-4.0@main/kizyakbeta7.txt",
-                "https://cdn.jsdelivr.net/gh/Maskkost93/kizyak-vpn-4.0@main/kizyakbeta7.txt",
-                "https://raw.githubusercontent.com/Maskkost93/kizyak-vpn-4.0/refs/heads/main/kizyakbeta7.txt"
-            ).joinToString("|"),
-            groupRegex = "(?i)\\[(.*?)\\]",
-            enabled = true,
-            targetScenarios = listOf(CustomSubData.SCENARIO_WHITELIST)
-        ),
-
-        // --- 24. КIЗЯК VPN v6 ---
-        CustomSubData(
-            id = "def_kizyak_v6",
-            name = "КIЗЯК VPN v6 (LTE БС) [@kizyak_vpn]",
-            url = listOf(
-                "https://raw.githubusercontent.com/Maskkost93/kizyak-vpn-4.0/main/kizyakbeta6.txt",
-                "https://fastly.jsdelivr.net/gh/Maskkost93/kizyak-vpn-4.0@main/kizyakbeta6.txt",
-                "https://cdn.jsdelivr.net/gh/Maskkost93/kizyak-vpn-4.0@main/kizyakbeta6.txt",
-                "https://raw.githubusercontent.com/Maskkost93/kizyak-vpn-4.0/refs/heads/main/kizyakbeta6.txt"
-            ).joinToString("|"),
-            groupRegex = "(?i)\\[(.*?)\\]",
-            enabled = true,
-            targetScenarios = listOf(CustomSubData.SCENARIO_WHITELIST)
-        ),
-
-        // --- 25. КIЗЯК VPN v6BL ---
-        CustomSubData(
-            id = "def_kizyak_v6_bl",
-            name = "КIЗЯК VPN v6 (Черные списки) [@kizyak_vpn]",
-            url = listOf(
-                "https://raw.githubusercontent.com/Maskkost93/kizyak-vpn-4.0/main/kizyakbeta6BL.txt",
-                "https://fastly.jsdelivr.net/gh/Maskkost93/kizyak-vpn-4.0@main/kizyakbeta6BL.txt",
-                "https://raw.githubusercontent.com/Maskkost93/kizyak-vpn-4.0/refs/heads/main/kizyakbeta6BL.txt"
-            ).joinToString("|"),
-            groupRegex = "(?i)\\[(.*?)\\]",
-            enabled = true,
-            targetScenarios = listOf(CustomSubData.SCENARIO_BLACKLIST)
-        ),
-
-        // --- 26. КIЗЯК VPN v8 ---
-        CustomSubData(
-            id = "def_kizyak_v8",
-            name = "КIЗЯК VPN v8 (Best) [@kizyak_vpn]",
-            url = listOf(
-                "https://raw.githubusercontent.com/Maskkost93/kizyak-vpn-4.0/main/kizyakbeta8.txt",
-                "https://fastly.jsdelivr.net/gh/Maskkost93/kizyak-vpn-4.0@main/kizyakbeta8.txt",
-                "https://raw.githubusercontent.com/Maskkost93/kizyak-vpn-4.0/refs/heads/main/kizyakbeta8.txt"
-            ).joinToString("|"),
-            groupRegex = "(?i)(LTE|BL|КIЗЯК)",
-            enabled = true,
-            targetScenarios = listOf(CustomSubData.SCENARIO_WHITELIST, CustomSubData.SCENARIO_BLACKLIST)
-        ),
-
         // --- 27. VLESS-PO-GRIBI (из прошлых версий ПроБел) ---
         CustomSubData(
             id = "def_hiztin_gribi",

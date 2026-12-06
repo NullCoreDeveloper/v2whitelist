@@ -743,9 +743,9 @@
     <string name="scenario_auto_title">0. Auto (Recommended)</string>
     <string name="scenario_auto_desc">Smart network adaptation: fast standard VPN on Wi-Fi and regular networks, automatic switch to Whitelist bypass during network jamming and throttling.</string>
     <string name="scenario_vpn_title">1. Standard VPN</string>
-    <string name="scenario_vpn_desc">For accessing blocked websites and social media.\nIncludes: igareck Blacklist, KIZYAK Blacklist, CYBERPORTAL Blacklist, RKP Blacklist, EtoneYa Blacklist</string>
+    <string name="scenario_vpn_desc">For accessing blocked websites and social media.\nIncludes: igareck Blacklist, CYBERPORTAL Blacklist, RKP Blacklist, EtoneYa Blacklist</string>
     <string name="scenario_whitelist_title">2. Whitelist Bypass (Anti-throttling)</string>
-    <string name="scenario_whitelist_desc">For connectivity during internet shutdowns, jamming, or whitelist-only access.\nIncludes: zieng2, KIZYAK Whitelist (both), CYBERPORTAL Whitelist, EtoneYa Whitelist</string>
+    <string name="scenario_whitelist_desc">For connectivity during internet shutdowns, jamming, or whitelist-only access.\nIncludes: zieng2, CYBERPORTAL Whitelist, RKP Whitelist, EtoneYa Whitelist</string>
     <string name="scenario_youtube_title">3. YouTube &amp; Music</string>
     <string name="scenario_youtube_desc">For accelerating and unblocking YouTube and streaming services.\nIncludes: EtoneYa YouTube, Music, Aetris</string>
     <string name="scenario_keep_title">4. Keep As Is</string>

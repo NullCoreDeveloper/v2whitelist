@@ -567,10 +567,10 @@
     <string name="onboarding_purpose_subtitle">选择您的主要使用场景。应用将自动配置合适的订阅源（可在设置中随时调整）。</string>
     <string name="scenario_vpn_title">1. 常规 VPN 翻墙</string>
     <string name="scenario_vpn_desc">用于访问被屏蔽的海外网站与社交媒体。
-包含: igareck 黑名单、KIZYAK、CYBERPORTAL、RKP、EtoneYa 等</string>
+包含: igareck 黑名单、CYBERPORTAL、RKP、EtoneYa 等</string>
     <string name="scenario_whitelist_title">2. 突破白名单模式 (防断网/防干扰)</string>
     <string name="scenario_whitelist_desc">用于区域断网、深度干扰或仅开放白名单时的网络连接。
-包含: zieng2、igareck、KIZYAK、CYBERPORTAL、AirLink、rjsxrd 等</string>
+包含: zieng2、igareck、CYBERPORTAL、AirLink、rjsxrd 等</string>
     <string name="scenario_youtube_title">3. YouTube 与流媒体加速</string>
     <string name="scenario_youtube_desc">用于加速并解锁 YouTube、流媒体与音乐服务。
 包含: EtoneYa YouTube、Music、Aetris</string>
