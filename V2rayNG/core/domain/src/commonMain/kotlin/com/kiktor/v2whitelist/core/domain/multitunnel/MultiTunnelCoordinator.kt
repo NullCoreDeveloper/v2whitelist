@@ -1,5 +1,6 @@
 package com.kiktor.v2whitelist.core.domain.multitunnel
 
+import com.kiktor.v2whitelist.core.domain.failover.ServerSwitchCooldown
 import com.kiktor.v2whitelist.core.model.logger.GeekModeLogger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -22,7 +23,9 @@ class MultiTunnelCoordinator(
     private val scope: CoroutineScope,
     private val bridge: MultiTunnelRuntimeBridge,
     private val candidateFinder: StandbyCandidateFinder,
-    private val healthCheckIntervalMs: Long = MultiTunnelConstants.DEFAULT_STANDBY_CHECK_INTERVAL_MS
+    private val healthCheckIntervalMs: Long = MultiTunnelConstants.DEFAULT_STANDBY_CHECK_INTERVAL_MS,
+    private val switchCooldown: ServerSwitchCooldown = ServerSwitchCooldown(),
+    private val onSlotRemovedOnFailure: ((guid: String, remarks: String) -> Unit)? = null
 ) {
     private val mutex = Mutex()
     private val _snapshot = MutableStateFlow(MultiTunnelSnapshot())
@@ -32,7 +35,6 @@ class MultiTunnelCoordinator(
     private var healthJob: Job? = null
     private var sessionGeneration: Long = 0L
     private var nextSlotIndex: Int = 1
-    private val recentlyFailedGuids = linkedSetOf<String>()
 
     /**
      * Запускает мульти-туннельный пул поверх уже подключённого слота `0`.
@@ -51,7 +53,6 @@ class MultiTunnelCoordinator(
             cancelBackgroundJobsLocked()
             sessionGeneration += 1L
             nextSlotIndex = 1
-            recentlyFailedGuids.clear()
 
             val primarySlot = TunnelSlot(
                 slotIndex = 0,
@@ -139,7 +140,20 @@ class MultiTunnelCoordinator(
                     }
                     _snapshot.value = _snapshot.value.copy(slots = updatedSlots)
                 }
+                switchCooldown.markFailure(candidate.serverGuid)
+                onSlotRemovedOnFailure?.invoke(candidate.serverGuid, candidate.serverRemarks)
                 continue
+            }
+
+            val isManualSwitch = reason.equals("manual_switch", ignoreCase = true) ||
+                reason.equals("switch", ignoreCase = true)
+            if (oldPrimary != null) {
+                if (isManualSwitch) {
+                    switchCooldown.markManualSwitch(oldPrimary.serverGuid)
+                } else {
+                    switchCooldown.markFailure(oldPrimary.serverGuid)
+                    onSlotRemovedOnFailure?.invoke(oldPrimary.serverGuid, oldPrimary.serverRemarks)
+                }
             }
 
             val newPrimary = candidate.copy(status = TunnelSlotStatus.PRIMARY)
@@ -147,13 +161,6 @@ class MultiTunnelCoordinator(
             mutex.withLock {
                 if (sessionGeneration != generation || !_snapshot.value.isActive) return null
                 val snap = _snapshot.value
-                if (oldPrimary != null) {
-                    recentlyFailedGuids.add(oldPrimary.serverGuid)
-                    while (recentlyFailedGuids.size > MAX_RECENT_FAILED_GUIDS) {
-                        val first = recentlyFailedGuids.firstOrNull() ?: break
-                        recentlyFailedGuids.remove(first)
-                    }
-                }
                 val remaining = snap.slots
                     .filter { it.slotIndex != oldPrimary?.slotIndex && it.status != TunnelSlotStatus.FAILED }
                     .map { slot ->
@@ -204,7 +211,6 @@ class MultiTunnelCoordinator(
         mutex.withLock {
             cancelBackgroundJobsLocked()
             sessionGeneration += 1L
-            recentlyFailedGuids.clear()
             _snapshot.value = MultiTunnelSnapshot()
         }
     }
@@ -239,7 +245,7 @@ class MultiTunnelCoordinator(
                     }
                     val excludes = buildSet {
                         snap.slots.forEach { add(it.serverGuid) }
-                        addAll(recentlyFailedGuids)
+                        addAll(switchCooldown.activeCooldownGuids())
                     }
                     Triple(snap.config.standbyTargetCount, snap.readyStandbyCount, excludes)
                 }
@@ -265,9 +271,8 @@ class MultiTunnelCoordinator(
                 }.getOrDefault(false)
 
                 if (!added) {
-                    mutex.withLock {
-                        recentlyFailedGuids.add(guid)
-                    }
+                    switchCooldown.markFailure(guid)
+                    onSlotRemovedOnFailure?.invoke(guid, remarks)
                     GeekModeLogger.log("MultiTunnel", "Failed to add standby slot-$slotIndex for $remarks")
                     continue
                 }
@@ -343,9 +348,10 @@ class MultiTunnelCoordinator(
                             "Standby health check failed for ${slot.chainTag} (${slot.serverRemarks}), removing"
                         )
                         runCatching { bridge.removeSlotOutbounds(slot.chainTag, slot.transitTag) }
+                        switchCooldown.markFailure(slot.serverGuid)
+                        onSlotRemovedOnFailure?.invoke(slot.serverGuid, slot.serverRemarks)
                         mutex.withLock {
                             if (sessionGeneration != generation || !_snapshot.value.isActive) return@launch
-                            recentlyFailedGuids.add(slot.serverGuid)
                             val updated = _snapshot.value.slots.filterNot { it.slotIndex == slot.slotIndex }
                             _snapshot.value = _snapshot.value.copy(slots = updated)
                         }
@@ -365,9 +371,5 @@ class MultiTunnelCoordinator(
                 }
             }
         }
-    }
-
-    private companion object {
-        const val MAX_RECENT_FAILED_GUIDS = 32
     }
 }

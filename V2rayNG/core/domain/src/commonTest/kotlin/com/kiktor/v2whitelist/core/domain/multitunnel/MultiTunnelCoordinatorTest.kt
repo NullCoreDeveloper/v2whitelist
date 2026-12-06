@@ -1,5 +1,6 @@
 package com.kiktor.v2whitelist.core.domain.multitunnel
 
+import com.kiktor.v2whitelist.core.domain.failover.ServerSwitchCooldown
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -174,5 +175,39 @@ class MultiTunnelCoordinatorTest {
 
         coordinator.stop()
         assertFalse(coordinator.snapshot.value.isActive)
+    }
+
+    @Test
+    fun cooldownPersistsAcrossCoordinatorRestartAndPreventsLooping() = runTest {
+        val bgScope = TestScope(StandardTestDispatcher(testScheduler))
+        val bridge = FakeBridge()
+        var now = 1_000_000L
+        val cooldown = ServerSwitchCooldown(clockMs = { now })
+        val failedCallbacks = mutableListOf<String>()
+        val pool = listOf("g1" to "Transit 1", "g2" to "Transit 2", "g3" to "Transit 3")
+        val coordinator = MultiTunnelCoordinator(
+            scope = bgScope,
+            bridge = bridge,
+            candidateFinder = makeCandidateFinder(pool),
+            switchCooldown = cooldown,
+            onSlotRemovedOnFailure = { guid, _ -> failedCallbacks.add(guid) }
+        )
+
+        coordinator.start(MultiTunnelConfig(enabled = true, tunnelCount = 2), "g0", "Primary")
+        runCurrent()
+        assertEquals("g1", coordinator.snapshot.value.standbySlots.first().serverGuid)
+
+        // Failover с g0 на g1: g0 должен попасть в failure cooldown и callback
+        val switched = coordinator.failoverToStandby("stall")
+        runCurrent()
+        assertEquals("g1", switched?.serverGuid)
+        assertEquals(listOf("g0"), failedCallbacks)
+        assertTrue(cooldown.activeCooldownGuids(now).contains("g0"))
+
+        // Перезапуск координатора (например после рестарта ядра) НЕ должен сбрасывать cooldown
+        coordinator.start(MultiTunnelConfig(enabled = true, tunnelCount = 2), "g2", "Transit 2")
+        runCurrent()
+        assertFalse(coordinator.snapshot.value.standbySlots.any { it.serverGuid == "g0" })
+        coordinator.stop()
     }
 }
