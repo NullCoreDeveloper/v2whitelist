@@ -83,6 +83,10 @@ object AndroidMultiTunnelManager {
         bridge = bridge,
         candidateFinder = StandbyCandidateFinder { excludeGuids ->
             findStandbyCandidate(excludeGuids)
+        },
+        switchCooldown = SmartConnectManager.switchCooldown,
+        onSlotRemovedOnFailure = { guid, _ ->
+            MmkvManager.removeVipServer(guid)
         }
     )
 

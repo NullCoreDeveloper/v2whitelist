@@ -434,6 +434,7 @@ object SmartFailoverManager {
                 }
             }
 
+            val failingGuid = MmkvManager.getSelectServer()
             AndroidEsapManager.onSessionEnded(service.applicationContext, endedByFailure = true)
             val failoverEsapCtx = AndroidEsapManager.resolveFromPhysicalState(physicalState)
 
@@ -453,9 +454,17 @@ object SmartFailoverManager {
                 }
             }
 
+            if (!failingGuid.isNullOrBlank()) {
+                SmartConnectManager.markServerFailed(failingGuid)
+            }
+
             GeekModeLogger.log("Failover", "Triggering SmartConnectManager.switchServer due to: $reason [esap=$failoverEsapCtx]")
             NotificationManager.showFailoverNotification()
-            val switched = SmartConnectManager.switchServer(service.applicationContext, networkContext = failoverEsapCtx)
+            val switched = SmartConnectManager.switchServer(
+                service.applicationContext,
+                networkContext = failoverEsapCtx,
+                isFailover = true
+            )
             if (!switched) {
                 val killswitchOn = SettingsManager.isVpnMode() &&
                     MmkvManager.decodeSettingsBool(AppConfig.PREF_VPN_KILLSWITCH, false)
