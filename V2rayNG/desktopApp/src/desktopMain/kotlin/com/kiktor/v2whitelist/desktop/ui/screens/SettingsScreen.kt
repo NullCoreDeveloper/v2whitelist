@@ -1613,7 +1613,7 @@ fun SettingsScreen(
                                             enabled = true
                                         )
                                         state.saveSubscription(newSub)
-                                        state.updateAllActiveSubscriptions()
+                                        state.updateSingleSubscription(newSub.id)
                                     } else {
                                         val lines = trimmed.lines().map { it.trim() }.filter { it.isNotBlank() }
                                         for (line in lines) {

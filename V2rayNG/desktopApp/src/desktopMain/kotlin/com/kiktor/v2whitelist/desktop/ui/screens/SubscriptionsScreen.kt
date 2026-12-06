@@ -22,6 +22,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import com.kiktor.v2whitelist.core.model.PersonalServersConfig
 import com.kiktor.v2whitelist.core.subscription.model.CustomSubData
 import com.kiktor.v2whitelist.desktop.state.DesktopAppState
 import com.kiktor.v2whitelist.desktop.ui.i18n.LocalAppStrings
@@ -137,8 +138,12 @@ fun SubscriptionsScreen(
 
         Spacer(Modifier.height(16.dp))
 
+        val publicSubscriptions = remember(subscriptions) {
+            subscriptions.filter { !PersonalServersConfig.isPersonalServer(it.id) }
+        }
+
         // Баннер сбойных подписок (как на Android)
-        val failedSubs = remember(subscriptions) { subscriptions.filter { it.enabled && it.lastUpdateFailed } }
+        val failedSubs = remember(publicSubscriptions) { publicSubscriptions.filter { it.enabled && it.lastUpdateFailed } }
         if (failedSubs.isNotEmpty()) {
             Surface(
                 shape = RoundedCornerShape(12.dp),
@@ -182,7 +187,7 @@ fun SubscriptionsScreen(
         }
 
         // Список подписок
-        if (subscriptions.isEmpty()) {
+        if (publicSubscriptions.isEmpty()) {
             Box(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center
@@ -198,7 +203,7 @@ fun SubscriptionsScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.fillMaxSize()
             ) {
-                items(subscriptions, key = { it.id }) { sub ->
+                items(publicSubscriptions, key = { it.id }) { sub ->
                     val serverCount = serverCountBySubId[sub.id] ?: serverCountBySubId[sub.name] ?: 0
                     val updatingSubs by state.updatingSubIds.collectAsState()
                     val isUpdatingThis = updatingSubs.contains(sub.id)

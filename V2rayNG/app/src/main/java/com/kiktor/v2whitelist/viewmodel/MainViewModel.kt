@@ -129,15 +129,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * @param toPosition The target position of the server.
      */
     fun swapServer(fromPosition: Int, toPosition: Int) {
+        val guidFrom: String
+        val guidTo: String
         if (subscriptionId.isEmpty()) {
+            guidFrom = serverList.getOrNull(fromPosition) ?: return
+            guidTo = serverList.getOrNull(toPosition) ?: return
             Collections.swap(serverList, fromPosition, toPosition)
         } else {
-            val fromPosition2 = serverList.indexOf(serversCache[fromPosition].guid)
-            val toPosition2 = serverList.indexOf(serversCache[toPosition].guid)
-            Collections.swap(serverList, fromPosition2, toPosition2)
+            guidFrom = serversCache.getOrNull(fromPosition)?.guid ?: return
+            guidTo = serversCache.getOrNull(toPosition)?.guid ?: return
+            val fromPosition2 = serverList.indexOf(guidFrom)
+            val toPosition2 = serverList.indexOf(guidTo)
+            if (fromPosition2 >= 0 && toPosition2 >= 0) {
+                Collections.swap(serverList, fromPosition2, toPosition2)
+            }
         }
         Collections.swap(serversCache, fromPosition, toPosition)
-        MmkvManager.encodeServerList(serverList)
+        MmkvManager.updateServerListAtomic { list ->
+            val idx1 = list.indexOf(guidFrom)
+            val idx2 = list.indexOf(guidTo)
+            if (idx1 >= 0 && idx2 >= 0) {
+                Collections.swap(list, idx1, idx2)
+            }
+        }
     }
 
     /**
@@ -356,20 +370,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun sortByTestResults() {
         data class ServerDelay(var guid: String, var testDelayMillis: Long)
 
-        val serverDelays = mutableListOf<ServerDelay>()
-        val serverList = MmkvManager.decodeServerList()
-        serverList.forEach { key ->
-            val delay = MmkvManager.decodeServerAffiliationInfo(key)?.testDelayMillis ?: 0L
-            serverDelays.add(ServerDelay(key, if (delay <= 0L) 999999 else delay))
-        }
-        serverDelays.sortBy { it.testDelayMillis }
+        MmkvManager.updateServerListAtomic { list ->
+            val serverDelays = mutableListOf<ServerDelay>()
+            list.forEach { key ->
+                val delay = MmkvManager.decodeServerAffiliationInfo(key)?.testDelayMillis ?: 0L
+                serverDelays.add(ServerDelay(key, if (delay <= 0L) 999999 else delay))
+            }
+            serverDelays.sortBy { it.testDelayMillis }
 
-        serverDelays.forEach {
-            serverList.remove(it.guid)
-            serverList.add(it.guid)
+            serverDelays.forEach {
+                list.remove(it.guid)
+                list.add(it.guid)
+            }
+            serverList.clear()
+            serverList.addAll(list)
         }
-
-        MmkvManager.encodeServerList(serverList)
     }
 
     /**

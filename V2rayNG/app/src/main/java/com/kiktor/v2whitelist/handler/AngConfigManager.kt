@@ -426,10 +426,20 @@ object AngConfigManager {
                 }
             }
 
-            if (restoredPersonalSelectedGuid != null || restoredExitNodeGuid != null) {
+            val shouldClearOrphanSelected = removedPersonalSelectedServer != null &&
+                restoredPersonalSelectedGuid == null &&
+                !personalConfig.selectedServerGuid.isNullOrBlank() &&
+                MmkvManager.decodeServerConfig(personalConfig.selectedServerGuid!!) == null
+
+            if (restoredPersonalSelectedGuid != null || restoredExitNodeGuid != null || shouldClearOrphanSelected) {
                 val currentPersonal = PersonalServersManager.getConfig()
+                val newSelectedGuid = when {
+                    restoredPersonalSelectedGuid != null -> restoredPersonalSelectedGuid
+                    shouldClearOrphanSelected -> null
+                    else -> currentPersonal.selectedServerGuid
+                }
                 val updatedPersonal = currentPersonal.copy(
-                    selectedServerGuid = restoredPersonalSelectedGuid ?: currentPersonal.selectedServerGuid,
+                    selectedServerGuid = newSelectedGuid,
                     exitNodeServerGuid = restoredExitNodeGuid ?: currentPersonal.exitNodeServerGuid
                 )
                 PersonalServersManager.saveConfig(updatedPersonal)

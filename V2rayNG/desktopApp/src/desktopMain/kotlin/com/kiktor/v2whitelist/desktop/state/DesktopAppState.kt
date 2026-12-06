@@ -1260,7 +1260,12 @@ class DesktopAppState(
         val hostOrSni = (profile.sni?.takeIf { it.isNotBlank() } ?: profile.host).orEmpty().trim().lowercase()
         val srv = profile.server.orEmpty().trim().lowercase()
         val pwd = profile.password.orEmpty().trim()
-        val key = "${profile.configType}:$srv:${profile.serverPort}:$pwd:$hostOrSni"
+        val prefix = if (com.kiktor.v2whitelist.core.model.PersonalServersConfig.isPersonalServer(profile.subscriptionId)) {
+            "personal:${profile.subscriptionId}:"
+        } else {
+            ""
+        }
+        val key = "$prefix${profile.configType}:$srv:${profile.serverPort}:$pwd:$hostOrSni"
         return try {
             val md = java.security.MessageDigest.getInstance("MD5")
             val digest = md.digest(key.toByteArray(Charsets.UTF_8))

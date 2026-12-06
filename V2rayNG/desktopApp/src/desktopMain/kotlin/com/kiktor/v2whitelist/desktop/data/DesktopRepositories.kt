@@ -620,6 +620,13 @@ class DesktopFileServerRepository : ServerRepository {
         var restoredSelectedGuid: String? = null
 
         for ((guid, profile) in newConfigs) {
+            val existing = serverMap[guid]
+            if (existing != null &&
+                PersonalServersConfig.isPersonalServer(existing.subscriptionId) &&
+                !PersonalServersConfig.isPersonalServer(profile.subscriptionId)
+            ) {
+                continue
+            }
             serverMap[guid] = profile
             val key = getNetworkIdentityKey(profile)
             if (guid in oldVipGuids || key in oldVipKeys) {

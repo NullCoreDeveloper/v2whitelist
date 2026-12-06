@@ -7,11 +7,13 @@ import com.google.gson.Gson
 import com.tencent.mmkv.MMKV
 import com.kiktor.v2whitelist.AppConfig
 import com.kiktor.v2whitelist.core.domain.security.BackupSecurityPolicy
+import com.kiktor.v2whitelist.core.model.PersonalServersConfig
 import com.kiktor.v2whitelist.core.subscription.model.CustomSubData
 import com.kiktor.v2whitelist.dto.BackupData
 import com.kiktor.v2whitelist.dto.ProfileItem
 import com.kiktor.v2whitelist.dto.SubscriptionItem
 import com.kiktor.v2whitelist.handler.MmkvManager
+import com.kiktor.v2whitelist.handler.PersonalServersManager
 import com.kiktor.v2whitelist.handler.SettingsChangeManager
 import com.kiktor.v2whitelist.handler.SettingsManager
 import com.kiktor.v2whitelist.handler.SubscriptionHelper
@@ -266,7 +268,9 @@ object BackupManager {
 
             // 1. Из специального поля customSubscriptions (бэкапы v2)
             backupData.customSubscriptions?.forEach { sub ->
-                if (mergedCustomSubs.none { it.id == sub.id || (it.url.isNotEmpty() && it.url == sub.url) }) {
+                if (!PersonalServersConfig.isPersonalServer(sub.id) &&
+                    mergedCustomSubs.none { it.id == sub.id || (it.url.isNotEmpty() && it.url == sub.url) }
+                ) {
                     mergedCustomSubs.add(sub)
                 }
             }
@@ -277,7 +281,9 @@ object BackupManager {
                 try {
                     val parsed = JsonUtil.fromJson(settingsSubRaw, Array<CustomSubData>::class.java)
                     parsed?.forEach { sub ->
-                        if (mergedCustomSubs.none { it.id == sub.id || (it.url.isNotEmpty() && it.url == sub.url) }) {
+                        if (!PersonalServersConfig.isPersonalServer(sub.id) &&
+                            mergedCustomSubs.none { it.id == sub.id || (it.url.isNotEmpty() && it.url == sub.url) }
+                        ) {
                             mergedCustomSubs.add(sub)
                         }
                     }
@@ -290,6 +296,9 @@ object BackupManager {
                     subCache.guid.removePrefix("custom_sub_")
                 } else {
                     subCache.guid
+                }
+                if (PersonalServersConfig.isPersonalServer(subCache.guid) || PersonalServersConfig.isPersonalServer(cleanId)) {
+                    return@forEach
                 }
                 val existing = mergedCustomSubs.find {
                     it.id == cleanId || (it.url.isNotEmpty() && it.url == subCache.subscription.url)
@@ -337,6 +346,12 @@ object BackupManager {
             // Restore Servers
             backupData.servers?.let {
                 MmkvManager.encodeServerConfigs(it)
+            }
+            PersonalServersManager.sanitizeExitNode()
+            val restoredPersonalCfg = PersonalServersManager.getConfig()
+            val selectedPersonalGuid = restoredPersonalCfg.selectedServerGuid
+            if (!selectedPersonalGuid.isNullOrBlank() && MmkvManager.decodeServerConfig(selectedPersonalGuid) == null) {
+                PersonalServersManager.saveConfig(restoredPersonalCfg.copy(selectedServerGuid = null))
             }
 
             // Restore Routing

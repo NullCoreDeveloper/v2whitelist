@@ -56,6 +56,8 @@ object MmkvManager {
     @Volatile
     private var cryptKey: String? = null
 
+    private val serverListLock = Any()
+
     fun initializeEncryption(context: Context) {
         val key = MmkvKeyManager.getOrCreateCryptKey(context)
         if (key != null) {
@@ -153,7 +155,9 @@ object MmkvManager {
      * @param serverList The list of server GUIDs.
      */
     fun encodeServerList(serverList: MutableList<String>) {
-        mainStorage.encode(KEY_ANG_CONFIGS, JsonUtil.toJson(serverList))
+        synchronized(serverListLock) {
+            mainStorage.encode(KEY_ANG_CONFIGS, JsonUtil.toJson(serverList))
+        }
     }
 
     /**
@@ -162,11 +166,24 @@ object MmkvManager {
      * @return The list of server GUIDs.
      */
     fun decodeServerList(): MutableList<String> {
-        val json = mainStorage.decodeString(KEY_ANG_CONFIGS)
-        return if (json.isNullOrBlank()) {
-            mutableListOf()
-        } else {
-            JsonUtil.fromJson(json, Array<String>::class.java)?.toMutableList() ?: mutableListOf()
+        synchronized(serverListLock) {
+            val json = mainStorage.decodeString(KEY_ANG_CONFIGS)
+            return if (json.isNullOrBlank()) {
+                mutableListOf()
+            } else {
+                JsonUtil.fromJson(json, Array<String>::class.java)?.toMutableList() ?: mutableListOf()
+            }
+        }
+    }
+
+    /**
+     * Атомарно изменяет список GUID серверов под единой блокировкой, исключая гонки записи.
+     */
+    fun updateServerListAtomic(transform: (MutableList<String>) -> Unit) {
+        synchronized(serverListLock) {
+            val list = decodeServerList()
+            transform(list)
+            encodeServerList(list)
         }
     }
 
@@ -222,13 +239,15 @@ object MmkvManager {
      */
     fun encodeServerConfig(guid: String, config: ProfileItem): String {
         val key = guid.ifBlank { Utils.getUuid() }
-        profileFullStorage.encode(key, JsonUtil.toJson(config))
-        val serverList = decodeServerList()
-        if (!serverList.contains(key)) {
-            serverList.add(0, key)
-            encodeServerList(serverList)
-            if (getSelectServer().isNullOrBlank()) {
-                mainStorage.encode(KEY_SELECTED_SERVER, key)
+        synchronized(serverListLock) {
+            profileFullStorage.encode(key, JsonUtil.toJson(config))
+            val serverList = decodeServerList()
+            if (!serverList.contains(key)) {
+                serverList.add(0, key)
+                encodeServerList(serverList)
+                if (getSelectServer().isNullOrBlank()) {
+                    mainStorage.encode(KEY_SELECTED_SERVER, key)
+                }
             }
         }
         return key
@@ -241,32 +260,34 @@ object MmkvManager {
      * @return The list of generated GUIDs.
      */
     fun encodeServerConfigs(configs: List<ProfileItem>): List<String> {
-        val serverList = decodeServerList()
-        var changed = false
-        val guids = mutableListOf<String>()
-        
-        for (config in configs) {
-            val key = Utils.getUuid()
-            profileFullStorage.encode(key, JsonUtil.toJson(config))
-            guids.add(key)
-        }
-        
-        // Reverse because each add(0) prepends, preserving original list order
-        for (key in guids.reversed()) {
-            if (!serverList.contains(key)) {
-                serverList.add(0, key)
-                changed = true
-                if (getSelectServer().isNullOrBlank()) {
-                    mainStorage.encode(KEY_SELECTED_SERVER, key)
+        synchronized(serverListLock) {
+            val serverList = decodeServerList()
+            var changed = false
+            val guids = mutableListOf<String>()
+
+            for (config in configs) {
+                val key = Utils.getUuid()
+                profileFullStorage.encode(key, JsonUtil.toJson(config))
+                guids.add(key)
+            }
+
+            // Reverse because each add(0) prepends, preserving original list order
+            for (key in guids.reversed()) {
+                if (!serverList.contains(key)) {
+                    serverList.add(0, key)
+                    changed = true
+                    if (getSelectServer().isNullOrBlank()) {
+                        mainStorage.encode(KEY_SELECTED_SERVER, key)
+                    }
                 }
             }
+
+            if (changed) {
+                encodeServerList(serverList)
+            }
+
+            return guids
         }
-        
-        if (changed) {
-            encodeServerList(serverList)
-        }
-        
-        return guids
     }
 
     /**
@@ -278,17 +299,19 @@ object MmkvManager {
         if (guid.isBlank()) {
             return
         }
-        if (getSelectServer() == guid) {
-            mainStorage.remove(KEY_SELECTED_SERVER)
+        synchronized(serverListLock) {
+            if (getSelectServer() == guid) {
+                mainStorage.remove(KEY_SELECTED_SERVER)
+            }
+            val serverList = decodeServerList()
+            serverList.remove(guid)
+            encodeServerList(serverList)
+            profileFullStorage.remove(guid)
+            //profileStorage.remove(guid)
+            serverAffStorage.remove(guid)
+            serverInspectionStorage.remove(guid)
+            removeVipServer(guid)
         }
-        val serverList = decodeServerList()
-        serverList.remove(guid)
-        encodeServerList(serverList)
-        profileFullStorage.remove(guid)
-        //profileStorage.remove(guid)
-        serverAffStorage.remove(guid)
-        serverInspectionStorage.remove(guid)
-        removeVipServer(guid)
     }
 
     /**
@@ -301,7 +324,7 @@ object MmkvManager {
      *
      * @return The number of removed servers.
      */
-    fun removeDuplicateServer(): Int {
+    fun removeDuplicateServer(): Int = synchronized(serverListLock) {
         val serverList = decodeServerList()
         val uniqueServers = mutableSetOf<String>() // key = address:port:password
         val toDelete = mutableListOf<String>()
@@ -373,7 +396,7 @@ object MmkvManager {
         }
         encodeLastRemovedDuplicatesCount(duplicateCount)
 
-        return toDelete.size
+        toDelete.size
     }
 
     /**
@@ -414,19 +437,46 @@ object MmkvManager {
         return keysToRemove
     }
 
+    private fun buildProfileIdentity(profile: ProfileItem): String {
+        val hostOrSni = (profile.sni?.takeIf { it.isNotBlank() } ?: profile.host).orEmpty().trim().lowercase()
+        val srv = profile.server.orEmpty().trim().lowercase()
+        val pwd = profile.password.orEmpty().trim()
+        return "${profile.configType.name}:$srv:${profile.serverPort.orEmpty().trim()}:$pwd:$hostOrSni"
+    }
+
     /**
-     * Атомарно заменяет серверы указанной подписки за одно чтение и одну запись serverList.
+     * Атомарно заменяет серверы указанной подписки за одно чтение и одну запись serverList,
+     * сохраняя прежние GUID для неизменившихся серверов (чтобы не сбрасывались selectedServerGuid / exitNodeServerGuid).
      */
-    fun replaceSubConfigs(subid: String, configs: List<ProfileItem>): List<String> {
+    fun replaceSubConfigs(subid: String, configs: List<ProfileItem>): List<String> = synchronized(serverListLock) {
         val serverList = decodeServerList()
         var listChanged = false
 
-        if (subid.isNotBlank()) {
-            val keysToRemove = findKeysForSubid(subid)
+        val keysToRemove = if (subid.isNotBlank()) findKeysForSubid(subid) else emptySet()
+        val oldIdentityToGuid = HashMap<String, ArrayDeque<String>>()
+        for (key in keysToRemove) {
+            val oldProfile = decodeServerConfig(key) ?: continue
+            oldIdentityToGuid.getOrPut(buildProfileIdentity(oldProfile)) { ArrayDeque() }.addLast(key)
+        }
+
+        val reusedGuids = HashSet<String>()
+        val guids = ArrayList<String>(configs.size)
+        for (config in configs) {
+            val reused = oldIdentityToGuid[buildProfileIdentity(config)]?.removeFirstOrNull()
+            val key = reused ?: Utils.getUuid()
+            if (reused != null) {
+                reusedGuids.add(reused)
+            }
+            profileFullStorage.encode(key, JsonUtil.toJson(config))
+            guids.add(key)
+        }
+
+        val actuallyRemovedKeys = keysToRemove - reusedGuids
+        if (actuallyRemovedKeys.isNotEmpty()) {
             val currentSelected = getSelectServer()
             val isServiceRunning = V2RayServiceManager.isRunning()
 
-            for (key in keysToRemove) {
+            for (key in actuallyRemovedKeys) {
                 if (currentSelected == key) {
                     if (!isServiceRunning) {
                         mainStorage.remove(KEY_SELECTED_SERVER)
@@ -441,16 +491,9 @@ object MmkvManager {
                 }
                 removeVipServer(key)
             }
-            if (keysToRemove.isNotEmpty() && serverList.removeAll(keysToRemove)) {
+            if (serverList.removeAll(actuallyRemovedKeys)) {
                 listChanged = true
             }
-        }
-
-        val guids = ArrayList<String>(configs.size)
-        for (config in configs) {
-            val key = Utils.getUuid()
-            profileFullStorage.encode(key, JsonUtil.toJson(config))
-            guids.add(key)
         }
 
         if (guids.isNotEmpty()) {
@@ -473,44 +516,46 @@ object MmkvManager {
         if (listChanged) {
             encodeServerList(serverList)
         }
-        return guids
+        guids
     }
 
     fun removeServerViaSubid(subid: String) {
         if (subid.isBlank()) {
             return
         }
-        val serverList = decodeServerList()
-        var changed = false
-        val keysToRemove = findKeysForSubid(subid)
+        synchronized(serverListLock) {
+            val serverList = decodeServerList()
+            var changed = false
+            val keysToRemove = findKeysForSubid(subid)
 
-        val currentSelected = getSelectServer()
-        val isServiceRunning = V2RayServiceManager.isRunning()
+            val currentSelected = getSelectServer()
+            val isServiceRunning = V2RayServiceManager.isRunning()
 
-        keysToRemove.forEach { key ->
-            if (currentSelected == key) {
-                // Если сервис сейчас запущен и работает на этом сервере, не стираем его сразу из mainStorage
-                // и profileFullStorage, чтобы не сломать UI, показ QR-кода и проверку статуса.
-                if (!isServiceRunning) {
-                    mainStorage.remove(KEY_SELECTED_SERVER)
+            keysToRemove.forEach { key ->
+                if (currentSelected == key) {
+                    // Если сервис сейчас запущен и работает на этом сервере, не стираем его сразу из mainStorage
+                    // и profileFullStorage, чтобы не сломать UI, показ QR-кода и проверку статуса.
+                    if (!isServiceRunning) {
+                        mainStorage.remove(KEY_SELECTED_SERVER)
+                        profileFullStorage.remove(key)
+                        serverAffStorage.remove(key)
+                    }
+                } else {
                     profileFullStorage.remove(key)
                     serverAffStorage.remove(key)
                 }
-            } else {
-                profileFullStorage.remove(key)
-                serverAffStorage.remove(key)
+                removeVipServer(key)
             }
-            removeVipServer(key)
-        }
 
-        if (keysToRemove.isNotEmpty()) {
-            if (serverList.removeAll(keysToRemove)) changed = true
-        }
+            if (keysToRemove.isNotEmpty()) {
+                if (serverList.removeAll(keysToRemove)) changed = true
+            }
 
-        if (changed) {
-            encodeServerList(serverList)
-            if (getSelectServer().isNullOrBlank() && serverList.isNotEmpty()) {
-                mainStorage.encode(KEY_SELECTED_SERVER, serverList.first())
+            if (changed) {
+                encodeServerList(serverList)
+                if (getSelectServer().isNullOrBlank() && serverList.isNotEmpty()) {
+                    mainStorage.encode(KEY_SELECTED_SERVER, serverList.first())
+                }
             }
         }
     }
@@ -639,7 +684,7 @@ object MmkvManager {
      *
      * @return The number of server configurations removed.
      */
-    fun removeAllServer(): Int {
+    fun removeAllServer(): Int = synchronized(serverListLock) {
         val count = profileFullStorage.allKeys()?.count() ?: 0
         mainStorage.clearAll()
         profileFullStorage.clearAll()
@@ -647,7 +692,7 @@ object MmkvManager {
         serverAffStorage.clearAll()
         serverInspectionStorage.clearAll()
         clearVipCache()
-        return count
+        count
     }
 
     /**
@@ -656,12 +701,12 @@ object MmkvManager {
      * @param guid The server GUID.
      * @return The number of server configurations removed.
      */
-    fun removeInvalidServer(guid: String): Int {
+    fun removeInvalidServer(guid: String): Int = synchronized(serverListLock) {
         var count = 0
         if (guid.isNotEmpty()) {
             val profile = decodeServerConfig(guid)
             if (profile != null && com.kiktor.v2whitelist.core.model.PersonalServersConfig.isPersonalServer(profile.subscriptionId)) {
-                return 0 // Защита: личные/доверенные серверы пользователя никогда не удаляются как нерабочие!
+                return@synchronized 0 // Защита: личные/доверенные серверы пользователя никогда не удаляются как нерабочие!
             }
             decodeServerAffiliationInfo(guid)?.let { aff ->
                 if (aff.testDelayMillis < 0L) {
@@ -682,7 +727,7 @@ object MmkvManager {
                 }
             }
         }
-        return count
+        count
     }
 
     /**
