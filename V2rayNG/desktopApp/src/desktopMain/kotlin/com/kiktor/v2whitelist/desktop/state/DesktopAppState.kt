@@ -1,6 +1,9 @@
 package com.kiktor.v2whitelist.desktop.state
 
 import com.kiktor.v2whitelist.core.config.xray.XrayGeneratorOptions
+import com.kiktor.v2whitelist.core.domain.esap.EsapMode
+import com.kiktor.v2whitelist.core.domain.esap.EsapNetworkContext
+import com.kiktor.v2whitelist.core.domain.esap.EsapStoreState
 import com.kiktor.v2whitelist.core.domain.multitunnel.MultiTunnelConfig
 import com.kiktor.v2whitelist.core.domain.multitunnel.MultiTunnelConstants
 import com.kiktor.v2whitelist.core.domain.multitunnel.MultiTunnelCoordinator
@@ -42,6 +45,7 @@ import com.kiktor.v2whitelist.desktop.engine.AppSplitMode
 import com.kiktor.v2whitelist.desktop.engine.AppSplitTunnelingConfig
 import com.kiktor.v2whitelist.desktop.engine.DesktopBinaryResolver
 import com.kiktor.v2whitelist.desktop.engine.DesktopCoreState
+import com.kiktor.v2whitelist.desktop.engine.DesktopEsapManager
 import com.kiktor.v2whitelist.desktop.engine.DesktopFullScanManager
 import com.kiktor.v2whitelist.desktop.engine.DesktopFullScanMode
 import com.kiktor.v2whitelist.desktop.engine.DesktopFullScanUiState
@@ -81,6 +85,7 @@ enum class DesktopTab {
     MAIN,
     SERVERS,
     SUBSCRIPTIONS,
+    ESAP,
     GEEK_MODE,
     APPEARANCE,
     SETTINGS
@@ -503,6 +508,9 @@ class DesktopAppState(
     @Volatile
     private var activeTunBindInterface: String? = null
 
+    val esapManager = DesktopEsapManager(scope = scope)
+    val esapState: StateFlow<EsapStoreState> = esapManager.state
+
     val smartConnectManager = com.kiktor.v2whitelist.desktop.engine.DesktopSmartConnectManager(
         serverRepo = serverRepo,
         settingsRepo = settingsRepo,
@@ -510,7 +518,8 @@ class DesktopAppState(
         subscriptionsProvider = { _subscriptions.value },
         networkStatusProvider = { networkStatus.value },
         bindInterfaceProvider = { if (DesktopTunManager.isTunActive) activeTunBindInterface else null },
-        scope = scope
+        scope = scope,
+        esapManager = esapManager
     )
 
     private val multiTunnelBridge = DesktopMultiTunnelBridge(
@@ -568,7 +577,8 @@ class DesktopAppState(
         activeSocksPortProvider = {
             if (coreState.value == DesktopCoreState.RUNNING) socksPort.value else null
         },
-        scope = scope
+        scope = scope,
+        esapManager = esapManager
     )
 
     val fullScanState: StateFlow<DesktopFullScanUiState> = fullScanManager.scanState
@@ -580,6 +590,7 @@ class DesktopAppState(
             java.io.File(DesktopStorageManager.baseDir, "logs")
         )
         syncLoopbackProxyAuthenticator()
+        notifyEsapPrecompute()
         GeekModeLogger.log("DesktopApp", "v2whitelist Desktop инициализирован по спецификации UI ПроБел.")
 
         smartConnectManager.onStageChanged = { _, text ->
@@ -1734,6 +1745,7 @@ class DesktopAppState(
                     inspectionStore.flushToDisk()
                     GeekModeLogger.log("Subscriptions", "Пакетное сохранение (${pendingBatches.size} подписок) завершено, устранено дубликатов: $removed")
                     _selectedGuid.value = serverRepo.getSelectedServerGuid()
+                    notifyEsapPrecompute()
                 }
             } catch (e: Exception) {
                 GeekModeLogger.log("Subscriptions", "Критический сбой обновления: ${e.message}")
@@ -1877,6 +1889,7 @@ class DesktopAppState(
                     }
                     _subscriptions.value = updatedSubsList
                     saveSubscriptionsToStorage(updatedSubsList)
+                    notifyEsapPrecompute()
                     GeekModeLogger.log("Subscriptions", "${targetSub.name}: успешно обновлена, получено +${parsed.size} узлов")
                     onComplete?.invoke(true, parsed.size)
                 } else {
@@ -2124,7 +2137,7 @@ class DesktopAppState(
 
     val isSwitchingServer = MutableStateFlow(false)
 
-    fun switchToNextServer() {
+    fun switchToNextServer(fromFailover: Boolean = false) {
         if (isSwitchingServer.value) return
         if (!ensureLinuxSudoForTun(PendingSudoAction.SWITCH_TO_NEXT_SERVER)) return
         scope.launch {
@@ -2132,6 +2145,11 @@ class DesktopAppState(
             isManualSelection.value = false
             settingsRepo.setBoolean("pref_manual_server_selected", false)
             try {
+                esapManager.onSessionEnded(
+                    endedByFailure = fromFailover,
+                    serversForPrecompute = serverRepo.serversFlow.value,
+                    groupRegexMap = buildEsapGroupRegexMap()
+                )
                 val currentGuidBeforeSwitch = _selectedGuid.value
                 val currentProfileBeforeSwitch = currentGuidBeforeSwitch?.let { serverRepo.getServerConfig(it) }
                 val isCurrentPersonalBefore = currentProfileBeforeSwitch != null &&
@@ -2145,6 +2163,9 @@ class DesktopAppState(
                         serverRepo.setSelectedServerGuid(instantSlot.serverGuid)
                         _selectedGuid.value = instantSlot.serverGuid
                         _smartConnectStatus.value = null
+                        serverRepo.getServerConfig(instantSlot.serverGuid)?.let { p ->
+                            onEsapSessionStarted(instantSlot.serverGuid, p)
+                        }
                         GeekModeLogger.log(
                             "MultiTunnel",
                             "Мгновенное переключение на резерв ${instantSlot.chainTag}: ${instantSlot.serverRemarks}"
@@ -2322,6 +2343,62 @@ class DesktopAppState(
         settingsRevision.value++
     }
 
+    fun buildEsapGroupRegexMap(): Map<String, String> {
+        val map = mutableMapOf<String, String>()
+        for (sub in _subscriptions.value) {
+            if (sub.groupRegex.isNotBlank()) {
+                map[sub.id] = sub.groupRegex
+                map[sub.name] = sub.groupRegex
+                map["custom_sub_${sub.id}"] = sub.groupRegex
+            }
+        }
+        return map
+    }
+
+    private fun resolveSubscriptionName(subId: String): String {
+        val sub = _subscriptions.value.firstOrNull {
+            it.id == subId || it.name == subId || "custom_sub_${it.id}" == subId
+        }
+        return sub?.name ?: subId.ifBlank { "Manual" }
+    }
+
+    private fun currentEsapContext(): EsapNetworkContext {
+        return EsapNetworkContext.fromInternetStatus(networkStatus.value)
+    }
+
+    private fun currentEsapMode(profile: ProfileItem? = null): EsapMode {
+        val endpointOn = if (profile != null) {
+            !resolveActiveCustomEndpointUrl(profile).isNullOrBlank()
+        } else {
+            useCustomEndpoint.value && customEndpointUrl.value.isNotBlank()
+        }
+        return when {
+            endpointOn -> EsapMode.EXIT_NODE
+            serviceCheckEnabled.value -> EsapMode.SERVICES
+            else -> EsapMode.STANDARD
+        }
+    }
+
+    private fun onEsapSessionStarted(guid: String, profile: ProfileItem) {
+        if (com.kiktor.v2whitelist.core.model.PersonalServersConfig.isPersonalServer(profile.subscriptionId)) return
+        esapManager.onSessionStarted(
+            guid = guid,
+            profile = profile,
+            subscriptionName = resolveSubscriptionName(profile.subscriptionId),
+            groupRegexMap = buildEsapGroupRegexMap(),
+            networkContext = currentEsapContext(),
+            mode = currentEsapMode(profile)
+        )
+    }
+
+    fun notifyEsapPrecompute() {
+        esapManager.precomputeAllAsync(serverRepo.serversFlow.value, buildEsapGroupRegexMap())
+    }
+
+    fun clearEsapHistory() {
+        esapManager.clearAll(serverRepo.serversFlow.value, buildEsapGroupRegexMap())
+    }
+
     private fun buildMultiTunnelGeneratorOptions(): XrayGeneratorOptions {
         val endpoint = if (useCustomEndpoint.value) customEndpointUrl.value.trim().ifBlank { null } else null
         return XrayGeneratorOptions(
@@ -2444,6 +2521,11 @@ class DesktopAppState(
         V2WCoreScanner.stop()
         isSwitchingServer.value = false
         stopFailoverWatchdog()
+        esapManager.onSessionEnded(
+            endedByFailure = false,
+            serversForPrecompute = serverRepo.serversFlow.value,
+            groupRegexMap = buildEsapGroupRegexMap()
+        )
         multiTunnelBridge.clearTrackedSlots()
         scope.launch { multiTunnelCoordinator.stop() }
         _smartConnectStatus.value = null
@@ -2719,6 +2801,7 @@ class DesktopAppState(
                 checkNetworkStatus()
                 fetchExitIp()
                 _smartConnectStatus.value = null
+                onEsapSessionStarted(guid, profile)
                 if (canMultiTunnel && xrayRunner.isApiReady()) {
                     multiTunnelCoordinator.start(
                         config = MultiTunnelConfig(
@@ -2773,7 +2856,7 @@ class DesktopAppState(
                             GeekModeLogger.log("Failover", "Физическая сеть доступна, но туннель не отвечает. Запуск Auto-Failover...")
                             consecutiveFails = 0
                             withContext(Dispatchers.Main) {
-                                switchToNextServer()
+                                switchToNextServer(fromFailover = true)
                             }
                             break
                         } else {

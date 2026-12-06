@@ -1,5 +1,9 @@
 package com.kiktor.v2whitelist.desktop.engine
 
+import com.kiktor.v2whitelist.core.domain.esap.EsapGradientRanker
+import com.kiktor.v2whitelist.core.domain.esap.EsapMode
+import com.kiktor.v2whitelist.core.domain.esap.EsapNetworkContext
+import com.kiktor.v2whitelist.core.domain.esap.EsapServerSample
 import com.kiktor.v2whitelist.core.domain.network.NetworkStatusChecker
 import com.kiktor.v2whitelist.core.domain.personal.PersonalConnectDecision
 import com.kiktor.v2whitelist.core.domain.personal.PersonalServerEvaluator
@@ -46,7 +50,8 @@ class DesktopSmartConnectManager(
     private val subscriptionsProvider: () -> List<CustomSubData> = { emptyList() },
     private val networkStatusProvider: () -> Int = { NetworkStatusChecker.STATUS_FULL_INTERNET },
     private val bindInterfaceProvider: () -> String? = { null },
-    private val scope: CoroutineScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+    private val scope: CoroutineScope = CoroutineScope(Dispatchers.IO + SupervisorJob()),
+    private val esapManager: DesktopEsapManager? = null
 ) {
     private fun resolveBindInterface(): String? = bindInterfaceProvider()?.trim()?.takeIf { it.isNotEmpty() }
     var onStageChanged: ((SmartConnectStage, String) -> Unit)? = null
@@ -377,9 +382,23 @@ class DesktopSmartConnectManager(
                 return@withContext false
             }
 
-            // Фильтрация кандидатов по сценарию (БС / ЧС / YouTube / Авто) + фильтр локаций 1-в-1 как на Android
+            // Фильтрация кандидатов по сценарию (БС / ЧС / YouTube / Авто) + градиентная выборка ЭСАП
             val filterConfig = loadLocationFilterConfig(scenario = scenario)
-            val candidates = SmartServerSelector.filterServerPairs(allPublicServers, filterConfig).shuffled()
+            val filtered = SmartServerSelector.filterServerPairs(allPublicServers, filterConfig)
+            val esapContext = EsapNetworkContext.fromInternetStatus(networkStatusProvider())
+            val esapMode = when {
+                !customEndpointUrl.isNullOrBlank() -> EsapMode.EXIT_NODE
+                serviceCheckEnabled -> EsapMode.SERVICES
+                else -> EsapMode.STANDARD
+            }
+            val esapSamples = java.util.concurrent.ConcurrentHashMap<String, EsapServerSample>()
+            val subNameMap = buildSubNameMap()
+            val candidates = esapManager?.rankCandidates(
+                candidates = filtered,
+                networkContext = esapContext,
+                mode = esapMode,
+                groupRegexMap = filterConfig.groupRegexMap
+            ) ?: filtered.shuffled()
             if (candidates.isEmpty()) {
                 GeekModeLogger.log("SmartConnect", "Нет серверов, соответствующих сценарию $scenario с учетом фильтра стран.")
                 onStageChanged?.invoke(SmartConnectStage.FAILED, "Нет серверов под сценарий $scenario")
@@ -433,6 +452,17 @@ class DesktopSmartConnectManager(
                     if (res.latencyMs > 0) {
                         onNodeVerified?.invoke(guid, res.latencyMs)
                     }
+                    esapSamples[guid] = buildEsapSample(
+                        profile = profile,
+                        success = true,
+                        latencyMs = res.latencyMs,
+                        speedMbps = res.speedMbps,
+                        subNameMap = subNameMap,
+                        regexMap = filterConfig.groupRegexMap,
+                        isExitNode = !customEndpointUrl.isNullOrBlank(),
+                        serviceCheckCount = if (serviceCheckEnabled && customEndpointUrl.isNullOrBlank()) servicesList.count { it.enabled } else 0
+                    )
+                    flushSmartConnectEsap(esapSamples, esapContext, esapMode, allServers, filterConfig.groupRegexMap)
                     GeekModeLogger.log("SmartConnect", "Топ-сервер подтвержден: ${profile.remarks} (${res.latencyMs}ms, ${res.speedMbps?.let { "%.2f".format(it) } ?: "—"} Мбит/с)")
                     onStageChanged?.invoke(SmartConnectStage.SUCCESS, "Нашли отличный сервер! Подключаемся к $serverName…")
                     delay(250)
@@ -526,6 +556,16 @@ class DesktopSmartConnectManager(
                                 }
 
                                 if (verifyRes.success) {
+                                    esapSamples[candidate.guid] = buildEsapSample(
+                                        profile = candidate.profile,
+                                        success = true,
+                                        latencyMs = if (verifyRes.latencyMs > 0) verifyRes.latencyMs else candidate.delayMs,
+                                        speedMbps = verifyRes.speedMbps,
+                                        subNameMap = subNameMap,
+                                        regexMap = filterConfig.groupRegexMap,
+                                        isExitNode = !customEndpointUrl.isNullOrBlank(),
+                                        serviceCheckCount = if (serviceCheckEnabled && customEndpointUrl.isNullOrBlank()) servicesList.count { it.enabled } else 0
+                                    )
                                     if (winnerFound.compareAndSet(false, true)) {
                                         winnerResult.complete(candidate to verifyRes)
                                         scanJob.cancel()
@@ -534,6 +574,16 @@ class DesktopSmartConnectManager(
                                     }
                                     break
                                 } else {
+                                    esapSamples[candidate.guid] = buildEsapSample(
+                                        profile = candidate.profile,
+                                        success = false,
+                                        latencyMs = null,
+                                        speedMbps = verifyRes.speedMbps,
+                                        subNameMap = subNameMap,
+                                        regexMap = filterConfig.groupRegexMap,
+                                        isExitNode = !customEndpointUrl.isNullOrBlank(),
+                                        serviceCheckCount = 0
+                                    )
                                     GeekModeLogger.log("SmartConnect", "Узел $serverName не прошел проверку (${verifyRes.errorMessage ?: "таймаут"}), берем следующий...")
                                 }
                             }
@@ -593,6 +643,7 @@ class DesktopSmartConnectManager(
                         }
 
                         onStageChanged?.invoke(SmartConnectStage.SUCCESS, "Нашли отличный сервер! Подключаемся к $serverName…")
+                        flushSmartConnectEsap(esapSamples, esapContext, esapMode, allServers, filterConfig.groupRegexMap)
                         delay(250)
                         connectAndFinish(winCandidate.guid, winCandidate.profile)
                         stage2Connected = true
@@ -633,6 +684,17 @@ class DesktopSmartConnectManager(
                     if (res.latencyMs > 0) {
                         onNodeVerified?.invoke(guid, res.latencyMs)
                     }
+                    esapSamples[guid] = buildEsapSample(
+                        profile = profile,
+                        success = true,
+                        latencyMs = res.latencyMs,
+                        speedMbps = res.speedMbps,
+                        subNameMap = subNameMap,
+                        regexMap = filterConfig.groupRegexMap,
+                        isExitNode = !customEndpointUrl.isNullOrBlank(),
+                        serviceCheckCount = if (serviceCheckEnabled && customEndpointUrl.isNullOrBlank()) servicesList.count { it.enabled } else 0
+                    )
+                    flushSmartConnectEsap(esapSamples, esapContext, esapMode, allServers, filterConfig.groupRegexMap)
                     GeekModeLogger.log("SmartConnect", "Классический фоллбек нашел узел: $serverName")
                     serverRepo.addVipServer(guid, limit)
                     onStageChanged?.invoke(SmartConnectStage.SUCCESS, "Нашли отличный сервер! Подключаемся к $serverName…")
@@ -775,10 +837,18 @@ class DesktopSmartConnectManager(
                 }
             }
 
-            // 2. Если VIP не ответил — параллельный перебор остальных кандидатов
+            // 2. Если VIP не ответил — параллельный перебор остальных кандидатов (с учетом ЭСАП)
             onStageChanged?.invoke(SmartConnectStage.VERIFYING_NODE, "Выбираем другой сервер…")
             GeekModeLogger.log("SmartConnect", "Смена сервера: перебор ${candidates.size} кандидатов (потоков: $verifyConcurrency)...")
-            val nonVipCandidates = candidates.shuffled().filter { !vipGuids.contains(it.first) }
+            val nonVipRaw = candidates.filter { !vipGuids.contains(it.first) }
+            val esapCtx = EsapNetworkContext.fromInternetStatus(networkStatusProvider())
+            val esapModeSwitch = when {
+                !customEndpointUrl.isNullOrBlank() -> EsapMode.EXIT_NODE
+                serviceCheckEnabled -> EsapMode.SERVICES
+                else -> EsapMode.STANDARD
+            }
+            val nonVipCandidates = esapManager?.rankCandidates(nonVipRaw, esapCtx, esapModeSwitch, filterConfig.groupRegexMap)
+                ?: nonVipRaw.shuffled()
             val switchWin = verifyListInParallel(
                 items = nonVipCandidates,
                 concurrency = verifyConcurrency,
@@ -1127,9 +1197,17 @@ class DesktopSmartConnectManager(
             if (candidates.isEmpty()) return@withContext null
 
             val vipSet = serverRepo.getVipServerGuids().toSet()
+            val regularFiltered = candidates.filter { !vipSet.contains(it.first) }
+            val esapCtx = EsapNetworkContext.fromInternetStatus(networkStatusProvider())
+            val regularOrdered = esapManager?.rankCandidates(
+                regularFiltered,
+                esapCtx,
+                EsapMode.EXIT_NODE,
+                filterConfig.groupRegexMap
+            ) ?: regularFiltered.shuffled()
             val orderedCandidates = buildList {
                 addAll(candidates.filter { vipSet.contains(it.first) })
-                addAll(candidates.filter { !vipSet.contains(it.first) }.shuffled().take(80))
+                addAll(regularOrdered.take(80))
             }
 
             val xrayPath = settingsRepo.getString("xray_path")
@@ -1216,5 +1294,61 @@ class DesktopSmartConnectManager(
                 }
             }
         }
+
+    private fun buildSubNameMap(): Map<String, String> {
+        val map = mutableMapOf<String, String>()
+        for (sub in subscriptionsProvider()) {
+            map[sub.id] = sub.name
+            map[sub.name] = sub.name
+            map["custom_sub_${sub.id}"] = sub.name
+        }
+        return map
+    }
+
+    private fun buildEsapSample(
+        profile: ProfileItem,
+        success: Boolean,
+        latencyMs: Long?,
+        speedMbps: Double?,
+        subNameMap: Map<String, String>,
+        regexMap: Map<String, String>,
+        isExitNode: Boolean,
+        serviceCheckCount: Int
+    ): EsapServerSample {
+        val sid = profile.subscriptionId.ifBlank { "__manual__" }
+        val subName = subNameMap[profile.subscriptionId] ?: sid
+        val tag = ServerTagResolver.resolveServerTag(profile.remarks, regexMap[profile.subscriptionId])
+        val sni = EsapGradientRanker.extractNormalizedSni(profile)
+        return EsapServerSample(
+            subscriptionId = sid,
+            subscriptionName = subName,
+            tag = tag,
+            sni = sni,
+            alive = success,
+            servicesChecked = serviceCheckCount,
+            servicesPassed = if (success) serviceCheckCount else 0,
+            exitNodeChecked = isExitNode,
+            exitNodeOk = isExitNode && success,
+            speedMbps = speedMbps?.takeIf { it >= 0.0 },
+            latencyMs = latencyMs?.takeIf { it > 0L }
+        )
+    }
+
+    private fun flushSmartConnectEsap(
+        samples: Map<String, EsapServerSample>,
+        networkContext: EsapNetworkContext,
+        mode: EsapMode,
+        allServers: List<Pair<String, ProfileItem>>,
+        regexMap: Map<String, String>
+    ) {
+        if (samples.isEmpty()) return
+        esapManager?.recordSmartConnectReport(
+            samples = samples.values.toList(),
+            networkContext = networkContext,
+            mode = mode,
+            serversForPrecompute = allServers,
+            groupRegexMap = regexMap
+        )
+    }
 }
 
