@@ -510,6 +510,8 @@ class DesktopAppState(
 
     private val isSyncingRemoteDefaults = java.util.concurrent.atomic.AtomicBoolean(false)
 
+    val serverSwitchCooldown = com.kiktor.v2whitelist.core.domain.failover.ServerSwitchCooldown()
+
     val esapManager = DesktopEsapManager(scope = scope)
     val esapState: StateFlow<EsapStoreState> = esapManager.state
 
@@ -526,7 +528,8 @@ class DesktopAppState(
             if (status != NetworkStatusChecker.STATUS_NO_INTERNET) {
                 networkStatus.value = status
             }
-        }
+        },
+        switchCooldown = serverSwitchCooldown
     )
 
     private val multiTunnelBridge = DesktopMultiTunnelBridge(
@@ -543,6 +546,10 @@ class DesktopAppState(
             found?.let { (guid, profile) ->
                 guid to profile.remarks.ifBlank { profile.server.orEmpty() }
             }
+        },
+        switchCooldown = serverSwitchCooldown,
+        onSlotRemovedOnFailure = { guid, _ ->
+            serverRepo.removeVipServer(guid)
         }
     )
 
@@ -2258,7 +2265,7 @@ class DesktopAppState(
 
                 if (!isCurrentPersonalBefore && multiTunnelCoordinator.snapshot.value.isActive) {
                     val instantSlot = withContext(Dispatchers.IO) {
-                        multiTunnelCoordinator.failoverToStandby("switch")
+                        multiTunnelCoordinator.failoverToStandby(if (fromFailover) "failover" else "switch")
                     }
                     if (instantSlot != null) {
                         serverRepo.setSelectedServerGuid(instantSlot.serverGuid)
@@ -2312,6 +2319,14 @@ class DesktopAppState(
                 }
 
                 val current = _selectedGuid.value
+                if (!isCurrentPersonal && !current.isNullOrBlank()) {
+                    if (fromFailover) {
+                        serverSwitchCooldown.markFailure(current)
+                        serverRepo.removeVipServer(current)
+                    } else {
+                        serverSwitchCooldown.markManualSwitch(current)
+                    }
+                }
                 val success = smartConnectManager.switchToNextServer(current)
                 if (!success) {
                     GeekModeLogger.log("AppState", "Быстрое переключение не нашло узлов, запуск полного поиска...")
@@ -2319,7 +2334,8 @@ class DesktopAppState(
                     val fullSuccess = smartConnectManager.startSmartConnect(
                         scenario = _scenario.value,
                         minSpeedMbps = minSpeedThresholdMbps.value,
-                        speedCheckEnabled = speedTestOnCheck.value
+                        speedCheckEnabled = speedTestOnCheck.value,
+                        excludeGuid = current
                     )
                     if (!fullSuccess) {
                         xrayRunner.setError("Нет доступных серверов под текущий сценарий")

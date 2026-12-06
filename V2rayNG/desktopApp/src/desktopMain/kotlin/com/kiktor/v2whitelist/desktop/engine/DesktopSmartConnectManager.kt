@@ -52,7 +52,9 @@ class DesktopSmartConnectManager(
     private val bindInterfaceProvider: () -> String? = { null },
     private val scope: CoroutineScope = CoroutineScope(Dispatchers.IO + SupervisorJob()),
     private val esapManager: DesktopEsapManager? = null,
-    private val onNetworkStatusDetected: ((Int) -> Unit)? = null
+    private val onNetworkStatusDetected: ((Int) -> Unit)? = null,
+    private val switchCooldown: com.kiktor.v2whitelist.core.domain.failover.ServerSwitchCooldown =
+        com.kiktor.v2whitelist.core.domain.failover.ServerSwitchCooldown()
 ) {
     private fun resolveBindInterface(): String? = bindInterfaceProvider()?.trim()?.takeIf { it.isNotEmpty() }
     var onStageChanged: ((SmartConnectStage, String) -> Unit)? = null
@@ -162,7 +164,8 @@ class DesktopSmartConnectManager(
     suspend fun startSmartConnect(
         scenario: AppScenario = settingsRepo.getAppScenario(),
         minSpeedMbps: Double = 1.0,
-        speedCheckEnabled: Boolean = true
+        speedCheckEnabled: Boolean = true,
+        excludeGuid: String? = null
     ): Boolean = withContext(Dispatchers.IO) {
         val currentJob = coroutineContext[Job]
         if (activeJob != null && activeJob != currentJob) {
@@ -405,7 +408,7 @@ class DesktopSmartConnectManager(
             }
 
             // Фильтрация кандидатов по сценарию (БС / ЧС / YouTube / Авто) + градиентная выборка ЭСАП
-            val filterConfig = loadLocationFilterConfig(scenario = scenario)
+            val filterConfig = loadLocationFilterConfig(excludeGuid = excludeGuid, scenario = scenario)
             val filtered = SmartServerSelector.filterServerPairs(allPublicServers, filterConfig)
             val esapContext = EsapNetworkContext.fromInternetStatus(networkStatusProvider())
             val esapMode = when {
@@ -433,12 +436,18 @@ class DesktopSmartConnectManager(
             // ══════════════════════════════════════════════════════════════════════════════
             // ЭТАП 1: Проверка Топ-серверов (Fast Path через v2w-core + Xray)
             // ══════════════════════════════════════════════════════════════════════════════
-            val vipGuids = serverRepo.getVipServerGuids()
+            val vipGuids = serverRepo.getVipServerGuids().filter { it != excludeGuid }
             if (vipGuids.isNotEmpty()) {
                 onStageChanged?.invoke(SmartConnectStage.CHECKING_VIP, "Быстрое подключение через топ серверов…")
                 GeekModeLogger.log("SmartConnect", "Топ-кэш: проверка ${vipGuids.size} узлов (потоков: $verifyConcurrency)...")
 
-                val vipCandidates = vipGuids.mapNotNull { guid -> candidates.find { it.first == guid } }
+                val rawVipCandidates = vipGuids.mapNotNull { guid -> candidates.find { it.first == guid } }
+                val (freshVip, cooledVip) = switchCooldown.partitionWithFallback(
+                    candidates = rawVipCandidates,
+                    guidSelector = { it.first },
+                    hardExcludeGuids = setOfNotNull(excludeGuid)
+                )
+                val vipCandidates = if (excludeGuid != null) freshVip else (freshVip + cooledVip)
                 val vipWinner = checkTopCacheViaV2WOrFallback(
                     items = vipCandidates,
                     v2wPath = v2wPath,
@@ -851,14 +860,19 @@ class DesktopSmartConnectManager(
                 if (it < 1000) 4000L else it.toLong()
             }
 
-            // 1. Быстрый путь: Топ-кэш (через v2w-core + Xray)
+            // 1. Быстрый путь: Топ-кэш (сначала только свежие узлы вне cooldown)
             val vipGuids = serverRepo.getVipServerGuids().filter { it != currentGuid }
-            if (vipGuids.isNotEmpty()) {
+            val allVipCandidates = vipGuids.mapNotNull { guid -> candidates.find { it.first == guid } }
+            val (freshVipCandidates, cooledVipCandidates) = switchCooldown.partitionWithFallback(
+                candidates = allVipCandidates,
+                guidSelector = { it.first },
+                hardExcludeGuids = setOfNotNull(currentGuid)
+            )
+            if (freshVipCandidates.isNotEmpty()) {
                 onStageChanged?.invoke(SmartConnectStage.CHECKING_VIP, "Быстрое подключение через топ серверов…")
-                GeekModeLogger.log("SmartConnect", "Смена сервера: проверка ${vipGuids.size} узлов из топ-кэша...")
-                val vipCandidates = vipGuids.mapNotNull { guid -> candidates.find { it.first == guid } }
+                GeekModeLogger.log("SmartConnect", "Смена сервера: проверка ${freshVipCandidates.size} узлов из топ-кэша (вне cooldown)...")
                 val vipWin = checkTopCacheViaV2WOrFallback(
-                    items = vipCandidates,
+                    items = freshVipCandidates,
                     v2wPath = v2wPath,
                     v2wCoreSockets = v2wCoreSockets,
                     tcpPrecheckConcurrency = tcpPrecheckConcurrency,
@@ -915,63 +929,84 @@ class DesktopSmartConnectManager(
                 }
             }
 
-            // 2. Если VIP не ответил — параллельный перебор остальных кандидатов (с учетом ЭСАП)
+            // 2. Если свежий VIP не ответил — перебор свежих кандидатов (с учетом ЭСАП),
+            // а если свежих рабочих нет — мягкий fallback на охлаждённые (в порядке давности)
             onStageChanged?.invoke(SmartConnectStage.VERIFYING_NODE, "Выбираем другой сервер…")
-            GeekModeLogger.log("SmartConnect", "Смена сервера: перебор ${candidates.size} кандидатов (потоков: $verifyConcurrency)...")
             val nonVipRaw = candidates.filter { !vipGuids.contains(it.first) }
-            val nonVipCandidates = esapManager?.rankCandidates(nonVipRaw, esapCtx, esapModeSwitch, filterConfig.groupRegexMap)
-                ?: nonVipRaw.shuffled()
-            val switchWin = verifyListInParallel(
-                items = nonVipCandidates,
-                concurrency = verifyConcurrency,
-                xrayPath = xrayPath,
-                timeoutMs = speedTestTimeoutMs,
-                speedCheckEnabled = false,
-                minSpeedMbps = 0.5,
-                bytesToDownload = speedTestBytes,
-                customEndpointUrl = customEndpointUrl,
-                endpointE2eCheck = endpointE2eCheck,
-                serviceCheckEnabled = serviceCheckEnabled,
-                servicesList = servicesList,
-                acceptPredicate = { res -> res.success && (res.latencyMs <= 0 || res.latencyMs < 3000L) },
-                onFailed = { guid, profile ->
+            val (freshNonVip, cooledNonVip) = switchCooldown.partitionWithFallback(
+                candidates = nonVipRaw,
+                guidSelector = { it.first },
+                hardExcludeGuids = setOfNotNull(currentGuid)
+            )
+            val rankedFreshNonVip = esapManager?.rankCandidates(freshNonVip, esapCtx, esapModeSwitch, filterConfig.groupRegexMap)
+                ?: freshNonVip.shuffled()
+            val cooledFallbackPool = (cooledVipCandidates + cooledNonVip).distinctBy { it.first }
+            val candidateBatches = buildList {
+                if (rankedFreshNonVip.isNotEmpty()) add(rankedFreshNonVip)
+                if (cooledFallbackPool.isNotEmpty()) add(cooledFallbackPool)
+            }
+
+            for ((batchIdx, batch) in candidateBatches.withIndex()) {
+                if (batchIdx > 0) {
+                    GeekModeLogger.log(
+                        "SmartConnect",
+                        "Смена сервера: свежие узлы не подошли, проверяем ${batch.size} узлов после cooldown..."
+                    )
+                } else {
+                    GeekModeLogger.log("SmartConnect", "Смена сервера: перебор ${batch.size} кандидатов (потоков: $verifyConcurrency)...")
+                }
+                val switchWin = verifyListInParallel(
+                    items = batch,
+                    concurrency = verifyConcurrency,
+                    xrayPath = xrayPath,
+                    timeoutMs = speedTestTimeoutMs,
+                    speedCheckEnabled = false,
+                    minSpeedMbps = 0.5,
+                    bytesToDownload = speedTestBytes,
+                    customEndpointUrl = customEndpointUrl,
+                    endpointE2eCheck = endpointE2eCheck,
+                    serviceCheckEnabled = serviceCheckEnabled,
+                    servicesList = servicesList,
+                    acceptPredicate = { res -> res.success && (res.latencyMs <= 0 || res.latencyMs < 3000L) },
+                    onFailed = { guid, profile ->
+                        esapSamples[guid] = buildEsapSample(
+                            profile = profile,
+                            success = false,
+                            latencyMs = null,
+                            speedMbps = null,
+                            subNameMap = subNameMap,
+                            regexMap = filterConfig.groupRegexMap,
+                            isExitNode = !customEndpointUrl.isNullOrBlank(),
+                            serviceCheckCount = 0
+                        )
+                    }
+                )
+                if (switchWin != null) {
+                    val (winPair, res) = switchWin
+                    val (guid, profile) = winPair
+                    val serverName = profile.remarks.ifBlank { profile.server }
+                    serverRepo.addVipServer(guid, limit)
+                    if (res.latencyMs > 0) {
+                        onNodeVerified?.invoke(guid, res.latencyMs)
+                    }
                     esapSamples[guid] = buildEsapSample(
                         profile = profile,
-                        success = false,
-                        latencyMs = null,
-                        speedMbps = null,
+                        success = true,
+                        latencyMs = res.latencyMs,
+                        speedMbps = res.speedMbps,
                         subNameMap = subNameMap,
                         regexMap = filterConfig.groupRegexMap,
                         isExitNode = !customEndpointUrl.isNullOrBlank(),
-                        serviceCheckCount = 0
+                        serviceCheckCount = if (serviceCheckEnabled && customEndpointUrl.isNullOrBlank()) servicesList.count { it.enabled } else 0
                     )
+                    flushSmartConnectEsap(esapSamples, esapCtx, esapModeSwitch, allServers, filterConfig.groupRegexMap)
+                    activeEsapFlush = null
+                    GeekModeLogger.log("SmartConnect", "Новый узел подтвержден при смене: $serverName")
+                    onStageChanged?.invoke(SmartConnectStage.SUCCESS, "Подключаемся к $serverName…")
+                    delay(250)
+                    connectAndFinish(guid, profile)
+                    return@withContext true
                 }
-            )
-            if (switchWin != null) {
-                val (winPair, res) = switchWin
-                val (guid, profile) = winPair
-                val serverName = profile.remarks.ifBlank { profile.server }
-                serverRepo.addVipServer(guid, limit)
-                if (res.latencyMs > 0) {
-                    onNodeVerified?.invoke(guid, res.latencyMs)
-                }
-                esapSamples[guid] = buildEsapSample(
-                    profile = profile,
-                    success = true,
-                    latencyMs = res.latencyMs,
-                    speedMbps = res.speedMbps,
-                    subNameMap = subNameMap,
-                    regexMap = filterConfig.groupRegexMap,
-                    isExitNode = !customEndpointUrl.isNullOrBlank(),
-                    serviceCheckCount = if (serviceCheckEnabled && customEndpointUrl.isNullOrBlank()) servicesList.count { it.enabled } else 0
-                )
-                flushSmartConnectEsap(esapSamples, esapCtx, esapModeSwitch, allServers, filterConfig.groupRegexMap)
-                activeEsapFlush = null
-                GeekModeLogger.log("SmartConnect", "Новый узел подтвержден при смене: $serverName")
-                onStageChanged?.invoke(SmartConnectStage.SUCCESS, "Подключаемся к $serverName…")
-                delay(250)
-                connectAndFinish(guid, profile)
-                return@withContext true
             }
             GeekModeLogger.log("SmartConnect", "Смена сервера: ни один узел не подошел.")
             onStageChanged?.invoke(SmartConnectStage.FAILED, "Серверы не найдены. Попробуйте обновить список.")
