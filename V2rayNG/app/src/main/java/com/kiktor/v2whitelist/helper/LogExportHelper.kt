@@ -9,6 +9,7 @@ import com.kiktor.v2whitelist.AppConfig
 import com.kiktor.v2whitelist.BuildConfig
 import com.kiktor.v2whitelist.core.model.PersonalServersConfig
 import com.kiktor.v2whitelist.core.model.logger.GeekModeLogger
+import com.kiktor.v2whitelist.handler.AndroidMultiTunnelManager
 import com.kiktor.v2whitelist.handler.MmkvManager
 import com.kiktor.v2whitelist.handler.NetworkManager
 import com.kiktor.v2whitelist.handler.SettingsManager
@@ -144,6 +145,14 @@ object LogExportHelper {
         sb.appendLine("--- Settings ---")
         sb.appendLine("mode=${MmkvManager.decodeSettingsString(AppConfig.PREF_MODE, AppConfig.VPN)}")
         sb.appendLine("smartFailover=${MmkvManager.decodeSettingsBool(AppConfig.PREF_SMART_FAILOVER_ENABLED, true)}")
+        val mtSnap = AndroidMultiTunnelManager.snapshot.value
+        val exitNodeOn = MmkvManager.decodeSettingsBool(AppConfig.PREF_CUSTOM_ENDPOINT_ENABLED, false) &&
+            !MmkvManager.decodeSettingsString(AppConfig.PREF_CUSTOM_ENDPOINT_URL).isNullOrBlank()
+        val slotsSummary = mtSnap.slots.joinToString(",") { "${it.chainTag}:${it.status}" }.ifBlank { "none" }
+        sb.appendLine(
+            "exitNode=$exitNodeOn, multiTunnelEnabled=${MmkvManager.decodeSettingsBool(AppConfig.PREF_MULTI_TUNNEL_ENABLED, false)}, " +
+                "runtimeSupported=${V2RayServiceManager.isMultiTunnelRuntimeSupported()}, active=${mtSnap.isActive}, slots=[$slotsSummary]"
+        )
         sb.appendLine("v2wCoreEnabled=${MmkvManager.decodeSettingsBool(AppConfig.PREF_V2W_CORE_ENABLED, true)}, fallback=${MmkvManager.decodeSettingsBool(AppConfig.PREF_V2W_CORE_FALLBACK, true)}, chunkSize=${MmkvManager.decodeSettingsString(AppConfig.PREF_CHUNK_SIZE, "20")}")
         sb.appendLine("subAutoUpdate=${MmkvManager.decodeSettingsBool(AppConfig.SUBSCRIPTION_AUTO_UPDATE, true)}, intervalMin=${MmkvManager.decodeSettingsString(AppConfig.SUBSCRIPTION_AUTO_UPDATE_INTERVAL, AppConfig.SUBSCRIPTION_DEFAULT_UPDATE_INTERVAL)}, onlyViaVpn=${MmkvManager.decodeSettingsBool(AppConfig.PREF_UPDATE_SUB_ONLY_VIA_VPN, false)}, yandexBs=${MmkvManager.decodeSettingsBool(AppConfig.PREF_UPDATE_VIA_YANDEX_ON_BS, false)}")
         sb.appendLine("perAppProxy=${MmkvManager.decodeSettingsBool(AppConfig.PREF_PER_APP_PROXY, false)}, preferIpv6=${MmkvManager.decodeSettingsBool(AppConfig.PREF_PREFER_IPV6, false)}, allowInsecure=${MmkvManager.decodeSettingsBool(AppConfig.PREF_ALLOW_INSECURE, false)}")

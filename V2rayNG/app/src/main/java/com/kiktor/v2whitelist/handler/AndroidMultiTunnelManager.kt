@@ -1,6 +1,7 @@
 package com.kiktor.v2whitelist.handler
 
 import android.content.Context
+import android.util.Log
 import com.kiktor.v2whitelist.AppConfig
 import com.kiktor.v2whitelist.core.domain.multitunnel.MultiTunnelConfig
 import com.kiktor.v2whitelist.core.domain.multitunnel.MultiTunnelConstants
@@ -10,6 +11,7 @@ import com.kiktor.v2whitelist.core.domain.multitunnel.MultiTunnelSnapshot
 import com.kiktor.v2whitelist.core.domain.multitunnel.StandbyCandidateFinder
 import com.kiktor.v2whitelist.core.domain.multitunnel.TunnelSlot
 import com.kiktor.v2whitelist.core.model.PersonalServersConfig
+import com.kiktor.v2whitelist.core.model.logger.GeekModeLogger
 import com.kiktor.v2whitelist.dto.ProfileItem
 import com.kiktor.v2whitelist.enums.EConfigType
 import kotlinx.coroutines.CoroutineScope
@@ -44,15 +46,24 @@ object AndroidMultiTunnelManager {
         override suspend fun addSlotOutbounds(slotIndex: Int, transitGuid: String): Boolean =
             withContext(Dispatchers.IO) {
                 val json = V2rayConfigManager.generateMultiTunnelSlotJson(transitGuid, slotIndex)
-                    ?: return@withContext false
-                V2RayServiceManager.addOutboundsJson(json)
+                if (json == null) {
+                    GeekModeLogger.log("MultiTunnel", "Failed to build slot-$slotIndex JSON for $transitGuid")
+                    return@withContext false
+                }
+                val added = V2RayServiceManager.addOutboundsJson(json)
+                if (!added) {
+                    GeekModeLogger.log("MultiTunnel", "addOutboundsJson returned false for slot-$slotIndex ($transitGuid)")
+                }
+                added
             }
 
         override suspend fun removeSlotOutbounds(chainTag: String, transitTag: String): Boolean =
             withContext(Dispatchers.IO) {
                 val okChain = V2RayServiceManager.removeOutbound(chainTag)
-                val okTransit = V2RayServiceManager.removeOutbound(transitTag)
-                okChain && okTransit
+                if (transitTag.isNotBlank()) {
+                    V2RayServiceManager.removeOutbound(transitTag)
+                }
+                okChain
             }
 
         override suspend fun overrideBalancerTarget(balancerTag: String, targetTag: String): Boolean =
@@ -90,25 +101,31 @@ object AndroidMultiTunnelManager {
         appContext = ctx
 
         val enabled = MmkvManager.decodeSettingsBool(AppConfig.PREF_MULTI_TUNNEL_ENABLED, false)
-        val endpointOn = MmkvManager.decodeSettingsBool(AppConfig.PREF_CUSTOM_ENDPOINT_ENABLED, false) &&
-            !MmkvManager.decodeSettingsString(AppConfig.PREF_CUSTOM_ENDPOINT_URL).isNullOrBlank()
-        val personalCfg = PersonalServersManager.getConfig()
-        val primaryProfile = MmkvManager.decodeServerConfig(primaryGuid)
-        val isPersonalPrimary = primaryProfile != null &&
-            PersonalServersConfig.isPersonalServer(primaryProfile.subscriptionId)
-
-        if (!enabled || !endpointOn || !personalCfg.exitNodeEnabled ||
-            (isPersonalPrimary && personalCfg.ignoreExitNodeForPersonal) ||
-            !V2RayServiceManager.isMultiTunnelRuntimeSupported()
-        ) {
+        if (!enabled) {
             scope.launch { coordinator.stop() }
             return
         }
 
-        val count = MmkvManager.decodeSettingsInt(
-            AppConfig.PREF_MULTI_TUNNEL_COUNT,
-            MultiTunnelConstants.MIN_TUNNEL_COUNT
-        ).coerceIn(MultiTunnelConstants.MIN_TUNNEL_COUNT, MultiTunnelConstants.MAX_TUNNEL_COUNT)
+        val primaryProfile = MmkvManager.decodeServerConfig(primaryGuid)
+        val isPersonalPrimary = primaryProfile != null &&
+            PersonalServersConfig.isPersonalServer(primaryProfile.subscriptionId)
+        val runtimeSupported = V2RayServiceManager.isMultiTunnelRuntimeSupported()
+
+        if (isPersonalPrimary || !runtimeSupported) {
+            val reason = if (isPersonalPrimary) {
+                "primary server is personal ($primaryRemarks)"
+            } else {
+                "native libv2ray does not support multi-tunnel API"
+            }
+            GeekModeLogger.log("MultiTunnel", "Multi-tunnel skipped on connect: $reason")
+            Log.w(AppConfig.TAG, "Multi-tunnel skipped on connect: $reason")
+            scope.launch { coordinator.stop() }
+            return
+        }
+
+        val count = (MmkvManager.decodeSettingsString(AppConfig.PREF_MULTI_TUNNEL_COUNT)?.toIntOrNull()
+            ?: MmkvManager.decodeSettingsInt(AppConfig.PREF_MULTI_TUNNEL_COUNT, MultiTunnelConstants.MIN_TUNNEL_COUNT))
+            .coerceIn(MultiTunnelConstants.MIN_TUNNEL_COUNT, MultiTunnelConstants.MAX_TUNNEL_COUNT)
         val autoReplenish = MmkvManager.decodeSettingsBool(AppConfig.PREF_MULTI_TUNNEL_AUTO_REPLENISH, true)
 
         scope.launch {
@@ -145,7 +162,10 @@ object AndroidMultiTunnelManager {
                 !excludeGuids.contains(guid) &&
                     !PersonalServersConfig.isPersonalServer(profile.subscriptionId)
             }
-        if (filtered.isEmpty()) return null
+        if (filtered.isEmpty()) {
+            GeekModeLogger.log("MultiTunnel", "Standby search: 0 candidates after filtering (excluded=${excludeGuids.size})")
+            return null
+        }
 
         val vipSet = MmkvManager.getVipCache().toSet()
         val ordered = buildList {
@@ -153,8 +173,13 @@ object AndroidMultiTunnelManager {
             addAll(filtered.filter { !vipSet.contains(it.first) }.shuffled().take(60))
         }
 
+        GeekModeLogger.log("MultiTunnel", "Standby search started: filtered=${filtered.size}, pool=${ordered.size}")
         val tcpReachable = precheckTcp(ordered)
-        if (tcpReachable.isEmpty()) return null
+        if (tcpReachable.isEmpty()) {
+            GeekModeLogger.log("MultiTunnel", "Standby search: 0 TCP-reachable servers out of ${ordered.size}")
+            return null
+        }
+        GeekModeLogger.log("MultiTunnel", "Standby search: TCP precheck passed ${tcpReachable.size}/${ordered.size}")
 
         val delayUrl = SettingsManager.getDelayTestUrl()
         val speedCheckEnabled = MmkvManager.decodeSettingsBool(AppConfig.PREF_PROFILE_SPEED_CHECK_ENABLED, true)
@@ -191,7 +216,9 @@ object AndroidMultiTunnelManager {
                                 )
                                 if (!speedOk) return@withPermit null
                             }
-                            guid to profile.remarks.ifBlank { profile.server.orEmpty() }
+                            val name = profile.remarks.ifBlank { profile.server.orEmpty() }
+                            GeekModeLogger.log("MultiTunnel", "Standby candidate verified: $name (${delay}ms)")
+                            guid to name
                         }
                     }
                 }.awaitAll().firstOrNull { it != null }

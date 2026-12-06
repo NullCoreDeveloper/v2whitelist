@@ -639,8 +639,6 @@ object SmartConnectManager {
             return@withContext false
         }
         val switchingMsg = context.getString(R.string.status_switching_server)
-        NotificationManager.showScanningNotification(context, switchingMsg)
-        sendStatus(context, switchingMsg)
         var activeEsapCtx = AndroidEsapManager.resolveNetworkContext()
         var activeEsapMode = AndroidEsapManager.resolveCurrentMode()
         try {
@@ -652,13 +650,17 @@ object SmartConnectManager {
             if (!isCurrentPersonal && AndroidMultiTunnelManager.isActive()) {
                 val instantSlot = AndroidMultiTunnelManager.tryInstantFailover("manual_switch")
                 if (instantSlot != null) {
+                    GeekModeLogger.log("MultiTunnel", "Manual instant switch -> ${instantSlot.chainTag} (${instantSlot.serverRemarks})")
                     AndroidEsapManager.onSessionEnded(context, endedByFailure = false)
-                    V2RayServiceManager.updateActiveServerForMultiTunnel(instantSlot.serverGuid)
                     sendStatus(context, context.getString(R.string.status_connecting_to, instantSlot.serverRemarks))
+                    V2RayServiceManager.updateActiveServerForMultiTunnel(instantSlot.serverGuid)
                     NotificationManager.cancelFailoverNotification()
                     return@withContext true
                 }
             }
+
+            NotificationManager.showScanningNotification(context, switchingMsg)
+            sendStatus(context, switchingMsg)
 
             // В обычном режиме само приложение уже исключено через addDisallowedApplication(selfPackageName),
             // поэтому сканируем в фоне без остановки активного VPN (hot-swap после выбора нового узла).

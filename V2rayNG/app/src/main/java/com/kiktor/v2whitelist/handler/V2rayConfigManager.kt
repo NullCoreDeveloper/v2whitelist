@@ -277,12 +277,17 @@ object V2rayConfigManager {
 
         getInbounds(v2rayConfig)
 
+        val isPersonalPrimary = com.kiktor.v2whitelist.core.model.PersonalServersConfig.isPersonalServer(config.subscriptionId)
         val wantMultiTunnel = MmkvManager.decodeSettingsBool(AppConfig.PREF_MULTI_TUNNEL_ENABLED, false) &&
+            !isPersonalPrimary &&
             V2RayServiceManager.isMultiTunnelRuntimeSupported()
 
         getOutbounds(v2rayConfig, config) ?: return result
         getMoreOutbounds(v2rayConfig, config.subscriptionId)
-        val hasMultiTunnelEndpoint = getCustomEndpointOutbound(v2rayConfig, config, enableMultiTunnel = wantMultiTunnel) && wantMultiTunnel
+        val hasCustomEndpoint = getCustomEndpointOutbound(v2rayConfig, config, enableMultiTunnel = wantMultiTunnel)
+        if (wantMultiTunnel && !hasCustomEndpoint && v2rayConfig.outbounds.isNotEmpty()) {
+            v2rayConfig.outbounds[0].tag = com.kiktor.v2whitelist.core.domain.multitunnel.MultiTunnelConstants.chainTag(0)
+        }
 
         getRouting(v2rayConfig)
 
@@ -293,7 +298,7 @@ object V2rayConfigManager {
         if (MmkvManager.decodeSettingsBool(AppConfig.PREF_LOCAL_DNS_ENABLED) == true) {
             getCustomLocalDns(v2rayConfig)
         }
-        if (hasMultiTunnelEndpoint) {
+        if (wantMultiTunnel) {
             applyMultiTunnelRouting(v2rayConfig)
         }
         if (MmkvManager.decodeSettingsBool(AppConfig.PREF_SPEED_ENABLED) != true) {
@@ -1142,19 +1147,29 @@ object V2rayConfigManager {
     }
 
     /**
-     * Генерирует JSON `{"outbounds": [transit-N, chain-N]}` для динамического добавления слота в работающий Xray.
+     * Генерирует JSON `{"outbounds": [transit-N, chain-N]}` (при активном Конечном узле)
+     * или `{"outbounds": [chain-N]}` (без Конечного узла) для динамического добавления слота в работающий Xray.
      */
     fun generateMultiTunnelSlotJson(transitGuid: String, slotIndex: Int): String? {
         val transitProfile = MmkvManager.decodeServerConfig(transitGuid) ?: return null
+        val transitOutbound = convertProfile2Outbound(transitProfile) ?: return null
+        if (!updateOutboundWithGlobalSettings(transitOutbound)) return null
+
+        val transitTag = com.kiktor.v2whitelist.core.domain.multitunnel.MultiTunnelConstants.transitTag(slotIndex)
+        val chainTag = com.kiktor.v2whitelist.core.domain.multitunnel.MultiTunnelConstants.chainTag(slotIndex)
+
         PersonalServersManager.sanitizeExitNode()
         val personalConfig = PersonalServersManager.getConfig()
-        val personalServers = PersonalServersManager.getPersonalServers()
-        if (!personalConfig.exitNodeEnabled || MmkvManager.decodeSettingsBool(AppConfig.PREF_CUSTOM_ENDPOINT_ENABLED) != true) {
-            return null
-        }
-        val url = MmkvManager.decodeSettingsString(AppConfig.PREF_CUSTOM_ENDPOINT_URL)
-        if (url.isNullOrBlank()) return null
+        val exitEnabled = personalConfig.exitNodeEnabled &&
+            MmkvManager.decodeSettingsBool(AppConfig.PREF_CUSTOM_ENDPOINT_ENABLED) == true
+        val url = if (exitEnabled) MmkvManager.decodeSettingsString(AppConfig.PREF_CUSTOM_ENDPOINT_URL) else null
 
+        if (url.isNullOrBlank()) {
+            transitOutbound.tag = chainTag
+            return JsonUtil.toJson(mapOf("outbounds" to listOf(transitOutbound)))
+        }
+
+        val personalServers = PersonalServersManager.getPersonalServers()
         val customProfile = AngConfigManager.identifyConfigType(url) ?: return null
         val isExitPersonal = personalServers.any { (_, p) ->
             com.kiktor.v2whitelist.core.config.UniversalConfigParser.toUri(p) == url ||
@@ -1165,14 +1180,9 @@ object V2rayConfigManager {
             return null
         }
 
-        val transitOutbound = convertProfile2Outbound(transitProfile) ?: return null
-        if (!updateOutboundWithGlobalSettings(transitOutbound)) return null
-
         val chainOutbound = convertProfile2Outbound(customProfile) ?: return null
         if (!updateOutboundWithGlobalSettings(chainOutbound)) return null
 
-        val transitTag = com.kiktor.v2whitelist.core.domain.multitunnel.MultiTunnelConstants.transitTag(slotIndex)
-        val chainTag = com.kiktor.v2whitelist.core.domain.multitunnel.MultiTunnelConstants.chainTag(slotIndex)
         transitOutbound.tag = transitTag
         chainOutbound.tag = chainTag
         chainOutbound.ensureSockopt().dialerProxy = transitTag
