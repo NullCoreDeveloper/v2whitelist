@@ -42,6 +42,7 @@ object V2RayServiceManager {
         MmkvManager.decodeSettingsBool(AppConfig.PREF_VPN_KILLSWITCH_HOLD, false)
 
     private fun stopCoreLoopForHotSwap() {
+        AndroidMultiTunnelManager.onDisconnected()
         if (!coreController.isRunning) return
         isHotSwapping = true
         try {
@@ -443,6 +444,7 @@ object V2RayServiceManager {
             MessageUtil.sendMsg2UI(service, AppConfig.MSG_STATE_START_SUCCESS, "")
             NotificationManager.startSpeedNotification(currentConfig)
             startFailoverMonitor()
+            AndroidMultiTunnelManager.onConnected(service.applicationContext, guid, config.remarks)
             notifyLanSharingIfEnabled(service)
         } catch (e: Exception) {
             Log.e(AppConfig.TAG, "startCoreLoop: Failed to send startup notifications", e)
@@ -480,6 +482,7 @@ object V2RayServiceManager {
         NotificationManager.setKillswitchHoldState(false)
         
         SmartFailoverManager.stopFailoverMonitor()
+        AndroidMultiTunnelManager.onDisconnected()
 
         if (coreController.isRunning) {
             Log.i(AppConfig.TAG, "stopCoreLoop: stopping V2Ray core loop synchronously...")
@@ -513,6 +516,85 @@ object V2RayServiceManager {
 
     private val queryAllStatsMethod: java.lang.reflect.Method? by lazy {
         runCatching { coreController.javaClass.getMethod("queryAllOutboundTrafficStats") }.getOrNull()
+    }
+
+    private val addOutboundsJsonMethod: java.lang.reflect.Method? by lazy {
+        runCatching { coreController.javaClass.getMethod("addOutboundsJson", String::class.java) }.getOrNull()
+    }
+
+    private val removeOutboundMethod: java.lang.reflect.Method? by lazy {
+        runCatching { coreController.javaClass.getMethod("removeOutbound", String::class.java) }.getOrNull()
+    }
+
+    private val overrideBalancerTargetMethod: java.lang.reflect.Method? by lazy {
+        runCatching {
+            coreController.javaClass.getMethod("overrideBalancerTarget", String::class.java, String::class.java)
+        }.getOrNull()
+    }
+
+    private val measureOutboundDelayMethod: java.lang.reflect.Method? by lazy {
+        runCatching {
+            coreController.javaClass.getMethod("measureOutboundDelay", String::class.java, String::class.java)
+        }.getOrNull()
+    }
+
+    fun isMultiTunnelRuntimeSupported(): Boolean {
+        return addOutboundsJsonMethod != null &&
+            removeOutboundMethod != null &&
+            overrideBalancerTargetMethod != null &&
+            measureOutboundDelayMethod != null
+    }
+
+    fun addOutboundsJson(json: String): Boolean {
+        val method = addOutboundsJsonMethod ?: return false
+        if (!coreController.isRunning) return false
+        return runCatching {
+            method.invoke(coreController, json)
+            true
+        }.onFailure { e ->
+            Log.w(AppConfig.TAG, "addOutboundsJson failed: ${e.cause?.message ?: e.message}")
+        }.getOrDefault(false)
+    }
+
+    fun removeOutbound(tag: String): Boolean {
+        val method = removeOutboundMethod ?: return false
+        if (!coreController.isRunning) return false
+        return runCatching {
+            method.invoke(coreController, tag)
+            true
+        }.onFailure { e ->
+            Log.w(AppConfig.TAG, "removeOutbound($tag) failed: ${e.cause?.message ?: e.message}")
+        }.getOrDefault(false)
+    }
+
+    fun overrideBalancerTarget(balancerTag: String, targetTag: String): Boolean {
+        val method = overrideBalancerTargetMethod ?: return false
+        if (!coreController.isRunning) return false
+        return runCatching {
+            method.invoke(coreController, balancerTag, targetTag)
+            true
+        }.onFailure { e ->
+            Log.w(AppConfig.TAG, "overrideBalancerTarget($balancerTag -> $targetTag) failed: ${e.cause?.message ?: e.message}")
+        }.getOrDefault(false)
+    }
+
+    fun measureOutboundDelay(tag: String, url: String): Long {
+        val method = measureOutboundDelayMethod ?: return -1L
+        if (!coreController.isRunning) return -1L
+        return runCatching {
+            (method.invoke(coreController, tag, url) as? Number)?.toLong() ?: -1L
+        }.getOrDefault(-1L)
+    }
+
+    fun updateActiveServerForMultiTunnel(guid: String) {
+        val profile = MmkvManager.decodeServerConfig(guid) ?: return
+        currentConfig = profile
+        MmkvManager.setSelectServer(guid)
+        MmkvManager.encodeRunningServerConfig(profile)
+        NotificationManager.showNotification(profile)
+        getService()?.let { svc ->
+            MessageUtil.sendMsg2UI(svc, AppConfig.MSG_STATE_START_SUCCESS, "")
+        }
     }
 
     private val legacyQueryStatsMethod: java.lang.reflect.Method? by lazy {
@@ -774,6 +856,7 @@ object V2RayServiceManager {
                     val guid = MmkvManager.getSelectServer()
                     Log.i(AppConfig.TAG, "MSG_STATE_SWITCH_SERVER: target guid=$guid")
                     SmartFailoverManager.stopFailoverMonitor()
+        AndroidMultiTunnelManager.onDisconnected()
                     if (coreController.isRunning) {
                         stopCoreLoopForHotSwap()
                         Log.i(AppConfig.TAG, "MSG_STATE_SWITCH_SERVER: old core stopped")

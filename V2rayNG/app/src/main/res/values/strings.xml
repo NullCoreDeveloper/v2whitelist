@@ -1126,4 +1126,11 @@
     <string name="mode_services_toggle_desc">Before connecting, verifies that selected sites and apps (Telegram, YouTube, AI, etc.) actually open through the server.</string>
     <string name="mode_services_configure_btn">Select services (%1$d/%2$d)</string>
     <string name="mode_services_disabled_by_endpoint">Disabled while an exit node is active — traffic is routed through your custom server.</string>
+
+    <string name="mode_section_multi_tunnel">Multi-Tunnel (Hot-Standby)</string>
+    <string name="mode_multi_tunnel_toggle_title">Dual / triple tunnel</string>
+    <string name="mode_multi_tunnel_toggle_desc">Keeps warm backup transits in background for instant failover without changing IP.</string>
+    <string name="mode_multi_tunnel_requires_endpoint">Requires an active Exit Node.</string>
+    <string name="mode_multi_tunnel_count_label">Tunnels</string>
+    <string name="mode_multi_tunnel_auto_replenish">Auto-replenish</string>
 </resources>

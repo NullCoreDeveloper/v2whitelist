@@ -1119,4 +1119,11 @@
     <string name="mode_services_toggle_desc">Перед подключением проверяет, что через сервер реально открываются выбранные сайты и приложения (Telegram, YouTube, AI и др.).</string>
     <string name="mode_services_configure_btn">Выбрать сервисы (%1$d/%2$d)</string>
     <string name="mode_services_disabled_by_endpoint">Отключено, пока активен конечный узел — трафик идёт через ваш сервер.</string>
+
+    <string name="mode_section_multi_tunnel">Мульти-туннель (Hot-Standby)</string>
+    <string name="mode_multi_tunnel_toggle_title">Двойной / тройной туннель</string>
+    <string name="mode_multi_tunnel_toggle_desc">Держит резервные транзиты в фоне для мгновенного failover без смены IP.</string>
+    <string name="mode_multi_tunnel_requires_endpoint">Требуется включённый Конечный узел.</string>
+    <string name="mode_multi_tunnel_count_label">Туннелей</string>
+    <string name="mode_multi_tunnel_auto_replenish">Автопоиск резерва</string>
 </resources>

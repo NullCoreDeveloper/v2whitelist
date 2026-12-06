@@ -433,6 +433,19 @@ object SmartFailoverManager {
                 }
             }
 
+            if (AndroidMultiTunnelManager.isActive()) {
+                val instantSlot = AndroidMultiTunnelManager.tryInstantFailover(reason)
+                if (instantSlot != null) {
+                    V2RayServiceManager.updateActiveServerForMultiTunnel(instantSlot.serverGuid)
+                    stallDetector?.reset()
+                    GeekModeLogger.log(
+                        "MultiTunnel",
+                        "Instant failover succeeded -> ${instantSlot.chainTag} (${instantSlot.serverRemarks}) without Xray/TUN restart"
+                    )
+                    return
+                }
+            }
+
             GeekModeLogger.log("Failover", "Triggering SmartConnectManager.switchServer due to: $reason")
             NotificationManager.showFailoverNotification()
             val switched = SmartConnectManager.switchServer(service.applicationContext)

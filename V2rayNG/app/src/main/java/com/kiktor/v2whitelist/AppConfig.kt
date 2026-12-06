@@ -180,6 +180,11 @@ object AppConfig {
     const val PREF_ENDPOINT_E2E_CHECK_ENABLED = "pref_endpoint_e2e_check_enabled"
     const val PREF_FULL_SCAN_CHECK_SERVICES = "pref_full_scan_check_services"
 
+    /** Multi-Tunnel (Hot-Standby) */
+    const val PREF_MULTI_TUNNEL_ENABLED = "pref_multi_tunnel_enabled"
+    const val PREF_MULTI_TUNNEL_COUNT = "pref_multi_tunnel_count"
+    const val PREF_MULTI_TUNNEL_AUTO_REPLENISH = "pref_multi_tunnel_auto_replenish"
+
     /** Personal Servers (Личные сервера) */
     const val PREF_PERSONAL_SERVERS_CONFIG = "pref_personal_servers_config"
 

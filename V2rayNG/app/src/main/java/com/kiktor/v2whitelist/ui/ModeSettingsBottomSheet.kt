@@ -36,6 +36,12 @@ class ModeSettingsBottomSheet(
     private var switchCheckServices: MaterialSwitch? = null
     private var btnOpenServicesConfig: MaterialButton? = null
     private var tvEndpointNotice: TextView? = null
+    private var rowMultiTunnelToggle: View? = null
+    private var switchMultiTunnel: MaterialSwitch? = null
+    private var tvMultiTunnelEndpointNotice: TextView? = null
+    private var layoutMultiTunnelOptions: View? = null
+    private var toggleMultiTunnelCount: MaterialButtonToggleGroup? = null
+    private var switchMultiTunnelReplenish: MaterialSwitch? = null
 
     fun show() {
         val view = activity.layoutInflater.inflate(R.layout.bottom_sheet_mode_settings, null)
@@ -56,6 +62,12 @@ class ModeSettingsBottomSheet(
         switchCheckServices = view.findViewById(R.id.switch_check_services)
         btnOpenServicesConfig = view.findViewById(R.id.btn_open_services_config)
         tvEndpointNotice = view.findViewById(R.id.tv_services_endpoint_notice)
+        rowMultiTunnelToggle = view.findViewById(R.id.row_multi_tunnel_toggle)
+        switchMultiTunnel = view.findViewById(R.id.switch_multi_tunnel)
+        tvMultiTunnelEndpointNotice = view.findViewById(R.id.tv_multi_tunnel_endpoint_notice)
+        layoutMultiTunnelOptions = view.findViewById(R.id.layout_multi_tunnel_options)
+        toggleMultiTunnelCount = view.findViewById(R.id.toggle_multi_tunnel_count)
+        switchMultiTunnelReplenish = view.findViewById(R.id.switch_multi_tunnel_replenish)
 
         // --- 1. Режим сети ---
         fun updateModeDescription(scenario: AppScenario) {
@@ -225,6 +237,18 @@ class ModeSettingsBottomSheet(
             onOpenServiceCheck(Intent(activity, ServiceCheckActivity::class.java))
         }
 
+        toggleMultiTunnelCount?.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (!isChecked) return@addOnButtonCheckedListener
+            val count = if (checkedId == R.id.btn_multi_tunnel_3) 3 else 2
+            MmkvManager.encodeSettings(AppConfig.PREF_MULTI_TUNNEL_COUNT, count)
+            onStateChanged()
+        }
+
+        switchMultiTunnelReplenish?.setOnCheckedChangeListener { _, checked ->
+            MmkvManager.encodeSettings(AppConfig.PREF_MULTI_TUNNEL_AUTO_REPLENISH, checked)
+            onStateChanged()
+        }
+
         // --- Отображение ---
         val isTvMode = Utils.isTv(activity)
         if (isTvMode) {
@@ -294,6 +318,38 @@ class ModeSettingsBottomSheet(
         }
 
         tvEndpointNotice?.visibility = if (exitNodeActive) View.VISIBLE else View.GONE
+        refreshMultiTunnelState(exitNodeActive)
+    }
+
+    private fun refreshMultiTunnelState(exitNodeActive: Boolean) {
+        val multiTunnelEnabled = MmkvManager.decodeSettingsBool(AppConfig.PREF_MULTI_TUNNEL_ENABLED, false)
+        val count = MmkvManager.decodeSettingsInt(AppConfig.PREF_MULTI_TUNNEL_COUNT, 2).coerceIn(2, 3)
+        val autoReplenish = MmkvManager.decodeSettingsBool(AppConfig.PREF_MULTI_TUNNEL_AUTO_REPLENISH, true)
+
+        rowMultiTunnelToggle?.alpha = if (exitNodeActive) 1.0f else 0.5f
+        switchMultiTunnel?.apply {
+            setOnCheckedChangeListener(null)
+            isChecked = multiTunnelEnabled && exitNodeActive
+            isEnabled = exitNodeActive
+            setOnCheckedChangeListener { _, checked ->
+                if (isExitNodeActive()) {
+                    MmkvManager.encodeSettings(AppConfig.PREF_MULTI_TUNNEL_ENABLED, checked)
+                    refreshMultiTunnelState(true)
+                    onStateChanged()
+                }
+            }
+        }
+        tvMultiTunnelEndpointNotice?.visibility = if (exitNodeActive) View.GONE else View.VISIBLE
+        layoutMultiTunnelOptions?.visibility = if (exitNodeActive && multiTunnelEnabled) View.VISIBLE else View.GONE
+        toggleMultiTunnelCount?.check(if (count == 3) R.id.btn_multi_tunnel_3 else R.id.btn_multi_tunnel_2)
+        switchMultiTunnelReplenish?.apply {
+            setOnCheckedChangeListener(null)
+            isChecked = autoReplenish
+            setOnCheckedChangeListener { _, checked ->
+                MmkvManager.encodeSettings(AppConfig.PREF_MULTI_TUNNEL_AUTO_REPLENISH, checked)
+                onStateChanged()
+            }
+        }
     }
 
     private fun isExitNodeActive(): Boolean {
@@ -307,5 +363,11 @@ class ModeSettingsBottomSheet(
         switchCheckServices = null
         btnOpenServicesConfig = null
         tvEndpointNotice = null
+        rowMultiTunnelToggle = null
+        switchMultiTunnel = null
+        tvMultiTunnelEndpointNotice = null
+        layoutMultiTunnelOptions = null
+        toggleMultiTunnelCount = null
+        switchMultiTunnelReplenish = null
     }
 }

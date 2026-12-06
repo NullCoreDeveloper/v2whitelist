@@ -277,9 +277,12 @@ object V2rayConfigManager {
 
         getInbounds(v2rayConfig)
 
+        val wantMultiTunnel = MmkvManager.decodeSettingsBool(AppConfig.PREF_MULTI_TUNNEL_ENABLED, false) &&
+            V2RayServiceManager.isMultiTunnelRuntimeSupported()
+
         getOutbounds(v2rayConfig, config) ?: return result
         getMoreOutbounds(v2rayConfig, config.subscriptionId)
-        getCustomEndpointOutbound(v2rayConfig, config)
+        val hasMultiTunnelEndpoint = getCustomEndpointOutbound(v2rayConfig, config, enableMultiTunnel = wantMultiTunnel) && wantMultiTunnel
 
         getRouting(v2rayConfig)
 
@@ -289,6 +292,9 @@ object V2rayConfigManager {
 
         if (MmkvManager.decodeSettingsBool(AppConfig.PREF_LOCAL_DNS_ENABLED) == true) {
             getCustomLocalDns(v2rayConfig)
+        }
+        if (hasMultiTunnelEndpoint) {
+            applyMultiTunnelRouting(v2rayConfig)
         }
         if (MmkvManager.decodeSettingsBool(AppConfig.PREF_SPEED_ENABLED) != true) {
             v2rayConfig.stats = null
@@ -1024,7 +1030,11 @@ object V2rayConfigManager {
      * Configures a custom user endpoint proxy to form a proxy chain.
      * Local -> Smart Connect Node -> Custom Endpoint -> Internet
      */
-    private fun getCustomEndpointOutbound(v2rayConfig: V2rayConfig, currentConfig: ProfileItem? = null): Boolean {
+    private fun getCustomEndpointOutbound(
+        v2rayConfig: V2rayConfig,
+        currentConfig: ProfileItem? = null,
+        enableMultiTunnel: Boolean = false
+    ): Boolean {
         PersonalServersManager.sanitizeExitNode()
         val personalConfig = PersonalServersManager.getConfig()
         val personalServers = PersonalServersManager.getPersonalServers()
@@ -1067,21 +1077,119 @@ object V2rayConfigManager {
         try {
             val customOutbound = convertProfile2Outbound(customProfile) ?: return false
             updateOutboundWithGlobalSettings(customOutbound)
-            
-            // The first outbound is currently the Smart Connect node.
-            // We want traffic to go: Local -> Smart Connect (proxy1) -> Custom Node (proxy)
+
             val currentFirstOutbound = v2rayConfig.outbounds[0]
-            currentFirstOutbound.tag = AppConfig.TAG_PROXY + "1"
-            
-            customOutbound.tag = AppConfig.TAG_PROXY
-            customOutbound.ensureSockopt().dialerProxy = currentFirstOutbound.tag
-            
+            sanitizeTransitFlow(currentFirstOutbound)
+            val transitTag = if (enableMultiTunnel) {
+                com.kiktor.v2whitelist.core.domain.multitunnel.MultiTunnelConstants.transitTag(0)
+            } else {
+                AppConfig.TAG_PROXY + "1"
+            }
+            val chainTag = if (enableMultiTunnel) {
+                com.kiktor.v2whitelist.core.domain.multitunnel.MultiTunnelConstants.chainTag(0)
+            } else {
+                AppConfig.TAG_PROXY
+            }
+
+            currentFirstOutbound.tag = transitTag
+            customOutbound.tag = chainTag
+            customOutbound.ensureSockopt().dialerProxy = transitTag
+
             v2rayConfig.outbounds.add(0, customOutbound)
             return true
         } catch (e: Exception) {
             Log.e(AppConfig.TAG, "Failed to configure custom endpoint outbound", e)
             return false
         }
+    }
+
+    private fun sanitizeTransitFlow(outbound: OutboundBean) {
+        if (outbound.protocol.equals(EConfigType.VLESS.name, ignoreCase = true)) {
+            outbound.settings?.vnext?.forEach { vnext ->
+                vnext.users.forEach { user ->
+                    user.flow = ""
+                }
+            }
+        }
+    }
+
+    private fun applyMultiTunnelRouting(v2rayConfig: V2rayConfig) {
+        val balancerTag = com.kiktor.v2whitelist.core.domain.multitunnel.MultiTunnelConstants.BALANCER_TAG
+        val chainPrefix = com.kiktor.v2whitelist.core.domain.multitunnel.MultiTunnelConstants.CHAIN_TAG_PREFIX
+        val existingBalancers = v2rayConfig.routing.balancers.orEmpty().toMutableList()
+        if (existingBalancers.none { it.tag == balancerTag }) {
+            existingBalancers.add(
+                V2rayConfig.RoutingBean.BalancerBean(
+                    tag = balancerTag,
+                    selector = listOf(chainPrefix),
+                    strategy = V2rayConfig.RoutingBean.StrategyObject(type = "random")
+                )
+            )
+        }
+        v2rayConfig.routing.balancers = existingBalancers
+
+        for (rule in v2rayConfig.routing.rules) {
+            if (rule.outboundTag == AppConfig.TAG_PROXY) {
+                rule.outboundTag = null
+                rule.balancerTag = balancerTag
+            }
+        }
+
+        val hasCatchAllDirect = v2rayConfig.routing.rules.any {
+            it.outboundTag == AppConfig.TAG_DIRECT &&
+                it.network == "tcp,udp" &&
+                it.domain.isNullOrEmpty() &&
+                it.ip.isNullOrEmpty() &&
+                it.inboundTag.isNullOrEmpty()
+        }
+        if (!hasCatchAllDirect) {
+            v2rayConfig.routing.rules.add(
+                RulesBean(
+                    network = "tcp,udp",
+                    balancerTag = balancerTag
+                )
+            )
+        }
+    }
+
+    /**
+     * Генерирует JSON `{"outbounds": [transit-N, chain-N]}` для динамического добавления слота в работающий Xray.
+     */
+    fun generateMultiTunnelSlotJson(transitGuid: String, slotIndex: Int): String? {
+        val transitProfile = MmkvManager.decodeServerConfig(transitGuid) ?: return null
+        PersonalServersManager.sanitizeExitNode()
+        val personalConfig = PersonalServersManager.getConfig()
+        val personalServers = PersonalServersManager.getPersonalServers()
+        if (!personalConfig.exitNodeEnabled || MmkvManager.decodeSettingsBool(AppConfig.PREF_CUSTOM_ENDPOINT_ENABLED) != true) {
+            return null
+        }
+        val url = MmkvManager.decodeSettingsString(AppConfig.PREF_CUSTOM_ENDPOINT_URL)
+        if (url.isNullOrBlank()) return null
+
+        val customProfile = AngConfigManager.identifyConfigType(url) ?: return null
+        val isExitPersonal = personalServers.any { (_, p) ->
+            com.kiktor.v2whitelist.core.config.UniversalConfigParser.toUri(p) == url ||
+                (!p.server.isNullOrBlank() && p.server == customProfile.server && p.serverPort == customProfile.serverPort)
+        }
+        if (!isExitPersonal) return null
+        if (customProfile.server == transitProfile.server && customProfile.serverPort == transitProfile.serverPort) {
+            return null
+        }
+
+        val transitOutbound = convertProfile2Outbound(transitProfile) ?: return null
+        if (!updateOutboundWithGlobalSettings(transitOutbound)) return null
+        sanitizeTransitFlow(transitOutbound)
+
+        val chainOutbound = convertProfile2Outbound(customProfile) ?: return null
+        if (!updateOutboundWithGlobalSettings(chainOutbound)) return null
+
+        val transitTag = com.kiktor.v2whitelist.core.domain.multitunnel.MultiTunnelConstants.transitTag(slotIndex)
+        val chainTag = com.kiktor.v2whitelist.core.domain.multitunnel.MultiTunnelConstants.chainTag(slotIndex)
+        transitOutbound.tag = transitTag
+        chainOutbound.tag = chainTag
+        chainOutbound.ensureSockopt().dialerProxy = transitTag
+
+        return JsonUtil.toJson(mapOf("outbounds" to listOf(transitOutbound, chainOutbound)))
     }
 
     /**

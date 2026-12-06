@@ -84,12 +84,21 @@ object NotificationManager {
                 var proxyUpSum = 0L
                 var proxyDownSum = 0L
                 val text = StringBuilder()
+                val activeTags = LinkedHashSet<String>()
+                outboundTags?.let { activeTags.addAll(it) }
+                activeTags.addAll(AndroidMultiTunnelManager.activeChainTags())
                 val allStatsTags = buildList {
-                    outboundTags?.let { addAll(it) }
+                    addAll(activeTags)
                     add(AppConfig.TAG_DIRECT)
                 }
                 val stats = V2RayServiceManager.queryOutboundTrafficStats(allStatsTags)
-                outboundTags?.forEach {
+                for ((pair, _) in stats) {
+                    val tag = pair.first
+                    if (tag.startsWith(com.kiktor.v2whitelist.core.domain.multitunnel.MultiTunnelConstants.CHAIN_TAG_PREFIX)) {
+                        activeTags.add(tag)
+                    }
+                }
+                activeTags.forEach {
                     val up = stats[it to AppConfig.UPLINK] ?: 0L
                     val down = stats[it to AppConfig.DOWNLINK] ?: 0L
                     if (up + down > 0) {
