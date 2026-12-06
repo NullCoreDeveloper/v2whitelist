@@ -88,7 +88,40 @@ object AndroidMultiTunnelManager {
 
     val snapshot: StateFlow<MultiTunnelSnapshot> = coordinator.snapshot
 
+    init {
+        scope.launch {
+            var prevSummary = ""
+            coordinator.snapshot.collect { snap ->
+                val slotsSummary = snap.slots.joinToString(",") { "${it.chainTag}:${it.status}" }
+                MmkvManager.encodeSettings(AppConfig.PREF_MULTI_TUNNEL_RUNTIME_ACTIVE, snap.isActive)
+                MmkvManager.encodeSettings(AppConfig.PREF_MULTI_TUNNEL_RUNTIME_SLOTS, slotsSummary)
+                MmkvManager.encodeSettings(AppConfig.PREF_MULTI_TUNNEL_RUNTIME_HAS_STANDBY, snap.readyStandbyCount > 0)
+                val summary = "active=${snap.isActive}, searching=${snap.isSearchingStandby}, slots=[$slotsSummary], failovers=${snap.failoverCount}"
+                if (summary != prevSummary) {
+                    prevSummary = summary
+                    Log.i("MultiTunnel", "Pool state: $summary")
+                }
+            }
+        }
+    }
+
     fun isActive(): Boolean = coordinator.snapshot.value.isActive
+
+    fun isActiveCrossProcess(): Boolean =
+        isActive() || MmkvManager.decodeSettingsBool(AppConfig.PREF_MULTI_TUNNEL_RUNTIME_ACTIVE, false)
+
+    fun hasReadyStandbyCrossProcess(): Boolean =
+        coordinator.snapshot.value.readyStandbyCount > 0 ||
+            MmkvManager.decodeSettingsBool(AppConfig.PREF_MULTI_TUNNEL_RUNTIME_HAS_STANDBY, false)
+
+    fun runtimeSlotsSummary(): String {
+        val snap = coordinator.snapshot.value
+        if (snap.isActive) {
+            return snap.slots.joinToString(",") { "${it.chainTag}:${it.status}" }.ifBlank { "none" }
+        }
+        return MmkvManager.decodeSettingsString(AppConfig.PREF_MULTI_TUNNEL_RUNTIME_SLOTS)
+            ?.takeIf { it.isNotBlank() } ?: "none"
+    }
 
     fun activeChainTags(): Set<String> {
         val snap = coordinator.snapshot.value
@@ -142,6 +175,9 @@ object AndroidMultiTunnelManager {
     }
 
     fun onDisconnected() {
+        MmkvManager.encodeSettings(AppConfig.PREF_MULTI_TUNNEL_RUNTIME_ACTIVE, false)
+        MmkvManager.encodeSettings(AppConfig.PREF_MULTI_TUNNEL_RUNTIME_SLOTS, "")
+        MmkvManager.encodeSettings(AppConfig.PREF_MULTI_TUNNEL_RUNTIME_HAS_STANDBY, false)
         scope.launch {
             coordinator.stop()
         }

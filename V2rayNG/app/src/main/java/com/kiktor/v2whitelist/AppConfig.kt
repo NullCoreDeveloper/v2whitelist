@@ -184,6 +184,9 @@ object AppConfig {
     const val PREF_MULTI_TUNNEL_ENABLED = "pref_multi_tunnel_enabled"
     const val PREF_MULTI_TUNNEL_COUNT = "pref_multi_tunnel_count"
     const val PREF_MULTI_TUNNEL_AUTO_REPLENISH = "pref_multi_tunnel_auto_replenish"
+    const val PREF_MULTI_TUNNEL_RUNTIME_ACTIVE = "pref_multi_tunnel_runtime_active"
+    const val PREF_MULTI_TUNNEL_RUNTIME_SLOTS = "pref_multi_tunnel_runtime_slots"
+    const val PREF_MULTI_TUNNEL_RUNTIME_HAS_STANDBY = "pref_multi_tunnel_runtime_has_standby"
 
     /** Personal Servers (Личные сервера) */
     const val PREF_PERSONAL_SERVERS_CONFIG = "pref_personal_servers_config"
@@ -316,6 +319,8 @@ object AppConfig {
     const val MSG_STATE_STOP_SUCCESS = 41
     const val MSG_STATE_RESTART = 5
     const val MSG_STATE_SWITCH_SERVER = 51
+    const val MSG_MULTI_TUNNEL_SWITCH = 52
+    const val MSG_MULTI_TUNNEL_SWITCH_FAILED = 53
     const val MSG_STATE_RELOAD_SERVER_LIST = 62
     const val MSG_MEASURE_DELAY = 6
     const val MSG_MEASURE_DELAY_SUCCESS = 61

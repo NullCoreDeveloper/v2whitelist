@@ -900,6 +900,22 @@ object V2RayServiceManager {
                     val silent = intent?.getStringExtra("content") == "silent"
                     measureV2rayDelay(silent = silent)
                 }
+
+                AppConfig.MSG_MULTI_TUNNEL_SWITCH -> {
+                    CoroutineScope(Dispatchers.IO).launch {
+                        val svc = getService()
+                        val instantSlot = AndroidMultiTunnelManager.tryInstantFailover("manual_switch")
+                        if (instantSlot != null) {
+                            Log.i("MultiTunnel", "IPC manual instant switch -> ${instantSlot.chainTag} (${instantSlot.serverRemarks})")
+                            svc?.let { AndroidEsapManager.onSessionEnded(it.applicationContext, endedByFailure = false) }
+                            updateActiveServerForMultiTunnel(instantSlot.serverGuid)
+                            NotificationManager.cancelFailoverNotification()
+                        } else {
+                            Log.w("MultiTunnel", "IPC manual instant switch unavailable (no standby slots)")
+                            svc?.let { MessageUtil.sendMsg2UI(it, AppConfig.MSG_MULTI_TUNNEL_SWITCH_FAILED, "") }
+                        }
+                    }
+                }
             }
 
             when (intent?.action) {

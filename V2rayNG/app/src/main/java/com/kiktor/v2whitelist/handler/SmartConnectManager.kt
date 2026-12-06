@@ -1,7 +1,11 @@
 package com.kiktor.v2whitelist.handler
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.util.Log
+import androidx.core.content.ContextCompat
 import com.kiktor.v2whitelist.handler.GeekModeLogger
 import com.kiktor.v2whitelist.AppConfig
 import com.kiktor.v2whitelist.dto.ProfileItem
@@ -14,9 +18,11 @@ import com.kiktor.v2whitelist.handler.V2rayConfigManager
 import com.kiktor.v2whitelist.handler.V2RayNativeManager
 import com.kiktor.v2whitelist.handler.V2RayServiceManager
 import com.kiktor.v2whitelist.util.MessageUtil
+import com.kiktor.v2whitelist.util.Utils
 import com.kiktor.v2whitelist.R
 import com.kiktor.v2whitelist.core.model.NetworkBindingRule
 import com.kiktor.v2whitelist.ui.LocationFilterActivity
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -657,6 +663,18 @@ object SmartConnectManager {
                     NotificationManager.cancelFailoverNotification()
                     return@withContext true
                 }
+            } else if (!isCurrentPersonal && V2RayServiceManager.isRunning() && AndroidMultiTunnelManager.hasReadyStandbyCrossProcess()) {
+                val switchedViaIpc = requestMultiTunnelSwitchViaIpc(context)
+                if (switchedViaIpc) {
+                    val newGuid = MmkvManager.getSelectServer()
+                    val newRemarks = newGuid?.let { MmkvManager.decodeServerConfig(it)?.remarks }.orEmpty()
+                    GeekModeLogger.log("MultiTunnel", "Manual IPC instant switch succeeded -> $newRemarks")
+                    if (newRemarks.isNotBlank()) {
+                        sendStatus(context, context.getString(R.string.status_connecting_to, newRemarks))
+                    }
+                    NotificationManager.cancelFailoverNotification()
+                    return@withContext true
+                }
             }
 
             NotificationManager.showScanningNotification(context, switchingMsg)
@@ -857,6 +875,34 @@ object SmartConnectManager {
             AndroidEsapManager.flushSmartConnectReport(context, activeEsapCtx, activeEsapMode)
             isScanning.set(false)
             NotificationManager.cancelScanningNotification(context)
+        }
+    }
+
+    private suspend fun requestMultiTunnelSwitchViaIpc(context: Context): Boolean {
+        val appCtx = context.applicationContext
+        val deferred = CompletableDeferred<Boolean>()
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                when (intent?.getIntExtra("key", 0)) {
+                    AppConfig.MSG_STATE_START_SUCCESS -> deferred.complete(true)
+                    AppConfig.MSG_MULTI_TUNNEL_SWITCH_FAILED -> deferred.complete(false)
+                }
+            }
+        }
+        return try {
+            ContextCompat.registerReceiver(
+                appCtx,
+                receiver,
+                IntentFilter(AppConfig.BROADCAST_ACTION_ACTIVITY),
+                Utils.receiverFlags()
+            )
+            MessageUtil.sendMsg2Service(appCtx, AppConfig.MSG_MULTI_TUNNEL_SWITCH, "")
+            withTimeoutOrNull(2000L) { deferred.await() } ?: false
+        } catch (e: Exception) {
+            Log.w(AppConfig.TAG, "requestMultiTunnelSwitchViaIpc failed: ${e.message}")
+            false
+        } finally {
+            runCatching { appCtx.unregisterReceiver(receiver) }
         }
     }
 
