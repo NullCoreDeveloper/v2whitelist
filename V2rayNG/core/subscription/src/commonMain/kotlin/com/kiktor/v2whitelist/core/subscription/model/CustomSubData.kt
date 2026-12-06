@@ -20,13 +20,27 @@ data class CustomSubData(
     var uploadBytes: Long = 0L,
     var downloadBytes: Long = 0L,
     var totalBytes: Long = 0L,
-    var expireTimestampSec: Long = 0L
+    var expireTimestampSec: Long = 0L,
+    var userModified: Boolean = false
 ) {
     val usedBytes: Long
         get() = (uploadBytes.coerceAtLeast(0L)) + (downloadBytes.coerceAtLeast(0L))
 
     val hasQuotaInfo: Boolean
         get() = totalBytes > 0L || uploadBytes > 0L || downloadBytes > 0L || expireTimestampSec > 0L
+
+    /**
+     * Проверяет, изменил ли пользователь редактируемые параметры подписки
+     * (игнорируя состояние вкл/выкл и статистику обновлений/трафика).
+     */
+    fun hasEditableChangesComparedTo(updated: CustomSubData): Boolean {
+        return name.trim() != updated.name.trim() ||
+            url.trim() != updated.url.trim() ||
+            filter.trim() != updated.filter.trim() ||
+            groupRegex.trim() != updated.groupRegex.trim() ||
+            sharePercent != updated.sharePercent ||
+            normalizeScenarios(targetScenarios) != normalizeScenarios(updated.targetScenarios)
+    }
 
     companion object {
         const val SCENARIO_WHITELIST = "WHITELIST"
