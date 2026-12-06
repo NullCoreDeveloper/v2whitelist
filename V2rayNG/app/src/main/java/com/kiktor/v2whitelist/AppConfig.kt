@@ -122,8 +122,14 @@ object AppConfig {
     /** Location filter settings */
     const val PREF_LOCATION_FILTER_MODE = "pref_location_filter_mode" // "exclude" or "whitelist"
     const val PREF_LOCATION_FILTER_SET = "pref_location_filter_set"  // Set<String> of emoji flags
+    const val PREF_LOCATION_FILTER_SORT = "pref_location_filter_sort"
     const val LOCATION_FILTER_MODE_EXCLUDE = "exclude"
     const val LOCATION_FILTER_MODE_WHITELIST = "whitelist"
+    const val LOCATION_FILTER_SORT_COUNT = "COUNT"
+    const val LOCATION_FILTER_SORT_ALPHA = "ALPHA"
+
+    /** Persisted server list filters */
+    const val PREF_SERVER_LIST_FILTER_JSON = "pref_server_list_filter_json"
 
     /** Profile verification (beta) */
     const val PREF_PROFILE_CHECK_ENABLED = "pref_profile_check_enabled"

@@ -5,11 +5,14 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.kiktor.v2whitelist.AppConfig
 import com.kiktor.v2whitelist.R
+import com.kiktor.v2whitelist.core.domain.inspection.EndpointFilterMode
 import com.kiktor.v2whitelist.core.domain.inspection.ServerListEngine
 import com.kiktor.v2whitelist.core.domain.inspection.ServerListEntry
 import com.kiktor.v2whitelist.core.domain.inspection.ServerListFilter
 import com.kiktor.v2whitelist.core.domain.inspection.ServerListStats
 import com.kiktor.v2whitelist.core.domain.inspection.ServerListViewResult
+import com.kiktor.v2whitelist.core.domain.inspection.ServerSortOrder
+import com.kiktor.v2whitelist.core.domain.inspection.ServerStatusFilter
 import com.kiktor.v2whitelist.core.model.EConfigType
 import com.kiktor.v2whitelist.core.model.inspection.ScanSessionMeta
 import com.kiktor.v2whitelist.handler.FullScanManager
@@ -90,9 +93,12 @@ class ServerListViewModel(application: Application) : AndroidViewModel(applicati
         const val PAGE_INCREMENT = 80
     }
 
-    private val baseFilterFlow = MutableStateFlow(ServerListFilter())
+    private val initialSavedFilter = ServerListFilterCodec.decode(
+        MmkvManager.decodeSettingsString(AppConfig.PREF_SERVER_LIST_FILTER_JSON)
+    )
+    private val baseFilterFlow = MutableStateFlow(initialSavedFilter)
     private val searchQueryFlow = MutableStateFlow("")
-    private val effectiveFilterFlow = MutableStateFlow(ServerListFilter())
+    private val effectiveFilterFlow = MutableStateFlow(initialSavedFilter)
 
     private val expandedGuidsFlow = MutableStateFlow<Set<String>>(emptySet())
     private val speedTestStatesFlow = MutableStateFlow<Map<String, SpeedTestRowState>>(emptyMap())
@@ -419,13 +425,22 @@ class ServerListViewModel(application: Application) : AndroidViewModel(applicati
     fun updateFilter(newFilter: ServerListFilter) {
         visibleRegularLimitFlow.value = DEFAULT_PAGE_SIZE
         baseFilterFlow.value = newFilter
+        MmkvManager.encodeSettings(
+            AppConfig.PREF_SERVER_LIST_FILTER_JSON,
+            ServerListFilterCodec.encode(newFilter)
+        )
     }
 
     fun resetFilters() {
         visibleRegularLimitFlow.value = DEFAULT_PAGE_SIZE
         searchQueryFlow.value = ""
-        baseFilterFlow.value = ServerListFilter()
-        effectiveFilterFlow.value = ServerListFilter()
+        val defaultFilter = ServerListFilter()
+        baseFilterFlow.value = defaultFilter
+        effectiveFilterFlow.value = defaultFilter
+        MmkvManager.encodeSettings(
+            AppConfig.PREF_SERVER_LIST_FILTER_JSON,
+            ServerListFilterCodec.encode(defaultFilter)
+        )
     }
 
     fun setScanCheckServicesEnabled(enabled: Boolean) {
@@ -529,5 +544,56 @@ class ServerListViewModel(application: Application) : AndroidViewModel(applicati
                 coreController?.stopLoop()
             } catch (_: Exception) {}
         }
+    }
+}
+
+internal object ServerListFilterCodec {
+    private val gson = com.google.gson.Gson()
+
+    private data class Payload(
+        val statusFilter: String? = null,
+        val selectedCountryCodes: List<String>? = null,
+        val selectedSubscriptionIds: List<String>? = null,
+        val selectedProtocols: List<String>? = null,
+        val requiredServiceIds: List<String>? = null,
+        val endpointFilter: String? = null,
+        val sortOrder: String? = null
+    )
+
+    fun encode(filter: ServerListFilter): String {
+        val payload = Payload(
+            statusFilter = filter.statusFilter.name,
+            selectedCountryCodes = filter.selectedCountryCodes.toList(),
+            selectedSubscriptionIds = filter.selectedSubscriptionIds.toList(),
+            selectedProtocols = filter.selectedProtocols.map { it.name },
+            requiredServiceIds = filter.requiredServiceIds.toList(),
+            endpointFilter = filter.endpointFilter.name,
+            sortOrder = filter.sortOrder.name
+        )
+        return gson.toJson(payload)
+    }
+
+    fun decode(raw: String?): ServerListFilter {
+        if (raw.isNullOrBlank()) return ServerListFilter()
+        return runCatching {
+            val payload = gson.fromJson(raw, Payload::class.java) ?: return ServerListFilter()
+            ServerListFilter(
+                searchQuery = "",
+                statusFilter = enumOrDefault(payload.statusFilter, ServerStatusFilter.ALL),
+                selectedCountryCodes = payload.selectedCountryCodes.orEmpty().filter { it.isNotBlank() }.toSet(),
+                selectedSubscriptionIds = payload.selectedSubscriptionIds.orEmpty().filter { it.isNotBlank() }.toSet(),
+                selectedProtocols = payload.selectedProtocols.orEmpty()
+                    .mapNotNull { runCatching { EConfigType.valueOf(it) }.getOrNull() }
+                    .toSet(),
+                requiredServiceIds = payload.requiredServiceIds.orEmpty().filter { it.isNotBlank() }.toSet(),
+                endpointFilter = enumOrDefault(payload.endpointFilter, EndpointFilterMode.ANY),
+                sortOrder = enumOrDefault(payload.sortOrder, ServerSortOrder.SMART)
+            )
+        }.getOrDefault(ServerListFilter())
+    }
+
+    private inline fun <reified T : Enum<T>> enumOrDefault(name: String?, default: T): T {
+        if (name.isNullOrBlank()) return default
+        return runCatching { enumValueOf<T>(name) }.getOrDefault(default)
     }
 }

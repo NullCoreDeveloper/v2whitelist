@@ -64,13 +64,43 @@
     </com.google.android.material.card.MaterialCardView>
 
     <!-- Список локаций -->
-    <TextView
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
         android:paddingStart="16dp"
-        android:paddingEnd="16dp"
-        android:text="@string/location_filter_locations_title"
-        android:textAppearance="@style/TextAppearance.Material3.TitleSmall" />
+        android:paddingEnd="16dp">
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="@string/location_filter_locations_title"
+            android:textAppearance="@style/TextAppearance.Material3.TitleSmall" />
+
+        <com.google.android.material.chip.ChipGroup
+            android:id="@+id/cg_location_sort"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            app:selectionRequired="true"
+            app:singleSelection="true">
+
+            <com.google.android.material.chip.Chip
+                android:id="@+id/chip_sort_count"
+                style="@style/Widget.Material3.Chip.Filter"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/location_filter_sort_count" />
+
+            <com.google.android.material.chip.Chip
+                android:id="@+id/chip_sort_alpha"
+                style="@style/Widget.Material3.Chip.Filter"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/location_filter_sort_alpha" />
+        </com.google.android.material.chip.ChipGroup>
+    </LinearLayout>
 
     <TextView
         android:id="@+id/tv_empty"

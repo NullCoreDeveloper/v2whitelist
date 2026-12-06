@@ -34,12 +34,30 @@ fun LocationFilterDialog(state: DesktopAppState) {
     val availableLocations by state.availableLocations.collectAsState()
     val appLanguage by state.appLanguage.collectAsState()
     var searchText by remember { mutableStateOf("") }
-    val filteredLocations = remember(availableLocations, searchText, appLanguage) {
-        if (searchText.isBlank()) availableLocations
+    var sortMode by remember {
+        mutableStateOf(state.settingsRepo.getString("pref_location_filter_sort", "COUNT"))
+    }
+    var pinnedSelectedSet by remember(show, sortMode) {
+        mutableStateOf(activeSet)
+    }
+    val filteredLocations = remember(availableLocations, searchText, appLanguage, sortMode, pinnedSelectedSet) {
+        val base = if (searchText.isBlank()) availableLocations
         else availableLocations.filter { entry ->
             val display = CountryNames.getDisplayName(entry.key, appLanguage)
             display.contains(searchText, ignoreCase = true) || entry.key.contains(searchText, ignoreCase = true)
         }
+        val useAlpha = sortMode == "ALPHA"
+        val cmp = compareByDescending<Map.Entry<String, Int>> { pinnedSelectedSet.contains(it.key) }
+            .thenBy { it.key == "🌐 Неизвестные" || it.key.contains("Unknown") }
+            .let { baseCmp ->
+                if (useAlpha) {
+                    baseCmp.thenBy { CountryNames.getDisplayName(it.key, appLanguage).lowercase() }
+                } else {
+                    baseCmp.thenByDescending { it.value }
+                        .thenBy { CountryNames.getDisplayName(it.key, appLanguage).lowercase() }
+                }
+            }
+        base.sortedWith(cmp)
     }
     val listState = rememberLazyListState()
 
@@ -146,12 +164,33 @@ fun LocationFilterDialog(state: DesktopAppState) {
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold
                         )
-                        if (activeSet.isNotEmpty()) {
-                            TextButton(
-                                onClick = { state.clearAllLocations() },
-                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
-                            ) {
-                                Text(strings.locResetAll, fontSize = 11.sp)
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            FilterChip(
+                                selected = sortMode != "ALPHA",
+                                onClick = {
+                                    sortMode = "COUNT"
+                                    state.settingsRepo.setString("pref_location_filter_sort", "COUNT")
+                                },
+                                label = { Text("По серверам", fontSize = 11.sp) }
+                            )
+                            FilterChip(
+                                selected = sortMode == "ALPHA",
+                                onClick = {
+                                    sortMode = "ALPHA"
+                                    state.settingsRepo.setString("pref_location_filter_sort", "ALPHA")
+                                },
+                                label = { Text("А-Я", fontSize = 11.sp) }
+                            )
+                            if (activeSet.isNotEmpty()) {
+                                TextButton(
+                                    onClick = { state.clearAllLocations() },
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+                                ) {
+                                    Text(strings.locResetAll, fontSize = 11.sp)
+                                }
                             }
                         }
                     }

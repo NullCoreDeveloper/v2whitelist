@@ -7,6 +7,7 @@ import android.widget.RadioGroup
 import android.widget.TextView
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.chip.ChipGroup
 import com.kiktor.v2whitelist.AppConfig
 import com.kiktor.v2whitelist.R
 import com.kiktor.v2whitelist.handler.MmkvManager
@@ -18,6 +19,7 @@ import java.util.Locale
 class LocationFilterActivity : BaseActivity() {
 
     private lateinit var rgFilterMode: RadioGroup
+    private lateinit var cgLocationSort: ChipGroup
     private lateinit var tvModeHint: TextView
     private lateinit var tvEmpty: TextView
     private lateinit var rvLocations: RecyclerView
@@ -28,6 +30,7 @@ class LocationFilterActivity : BaseActivity() {
         setContentViewWithToolbar(R.layout.activity_location_filter, showHomeAsUp = true, title = getString(R.string.title_location_filter))
 
         rgFilterMode = findViewById(R.id.rg_filter_mode)
+        cgLocationSort = findViewById(R.id.cg_location_sort)
         tvModeHint = findViewById(R.id.tv_mode_hint)
         tvEmpty = findViewById(R.id.tv_empty)
         rvLocations = findViewById(R.id.rv_locations)
@@ -98,9 +101,21 @@ class LocationFilterActivity : BaseActivity() {
             MmkvManager.encodeSettings(AppConfig.PREF_LOCATION_FILTER_SET, savedSet.toMutableSet())
         }
 
-        val locations = emojiCountMap.entries
-            .sortedByDescending { it.value }
+        val rawItems = emojiCountMap.entries
             .map { LocationItem(it.key, it.value, savedSet.contains(it.key)) }
+        var currentSortMode = MmkvManager.decodeSettingsString(
+            AppConfig.PREF_LOCATION_FILTER_SORT,
+            AppConfig.LOCATION_FILTER_SORT_COUNT
+        ) ?: AppConfig.LOCATION_FILTER_SORT_COUNT
+        val displayNameOf: (LocationItem) -> String = { item ->
+            getCountryDisplayName(item.emoji, this)
+        }
+        val locations = sortLocations(rawItems, currentSortMode, displayNameOf)
+
+        cgLocationSort.check(
+            if (currentSortMode == AppConfig.LOCATION_FILTER_SORT_ALPHA) R.id.chip_sort_alpha
+            else R.id.chip_sort_count
+        )
 
         adapter = LocationFilterAdapter(locations) { emoji, isChecked ->
             val currentSet = MmkvManager.decodeSettingsStringSet(AppConfig.PREF_LOCATION_FILTER_SET)
@@ -112,6 +127,24 @@ class LocationFilterActivity : BaseActivity() {
             }
             MmkvManager.encodeSettings(AppConfig.PREF_LOCATION_FILTER_SET, currentSet)
             com.kiktor.v2whitelist.handler.SmartConnectManager.cleanVipCacheForFilter()
+        }
+
+        cgLocationSort.setOnCheckedStateChangeListener { _, checkedIds ->
+            val nextMode = if (checkedIds.contains(R.id.chip_sort_alpha)) {
+                AppConfig.LOCATION_FILTER_SORT_ALPHA
+            } else {
+                AppConfig.LOCATION_FILTER_SORT_COUNT
+            }
+            if (nextMode != currentSortMode) {
+                currentSortMode = nextMode
+                MmkvManager.encodeSettings(AppConfig.PREF_LOCATION_FILTER_SORT, nextMode)
+                val latestSet = MmkvManager.decodeSettingsStringSet(AppConfig.PREF_LOCATION_FILTER_SET)
+                    ?: savedSet
+                val refreshed = rawItems.map { item ->
+                    item.copy(isSelected = latestSet.contains(item.emoji))
+                }
+                adapter.updateItems(sortLocations(refreshed, currentSortMode, displayNameOf))
+            }
         }
 
         rvLocations.layoutManager = LinearLayoutManager(this)
@@ -213,6 +246,28 @@ class LocationFilterActivity : BaseActivity() {
                 }
             }
             return tag
+        }
+
+        internal fun isUnknownLocationTag(tag: String): Boolean {
+            return tag == TAG_UNKNOWN || tag.contains("Неизвестные") || tag.contains("Unknown")
+        }
+
+        internal fun sortLocations(
+            items: List<LocationItem>,
+            sortMode: String,
+            displayNameOf: (LocationItem) -> String
+        ): List<LocationItem> {
+            val useAlpha = sortMode == AppConfig.LOCATION_FILTER_SORT_ALPHA
+            val baseComparator = compareByDescending<LocationItem> { it.isSelected }
+                .thenBy { isUnknownLocationTag(it.emoji) }
+            val comparator = if (useAlpha) {
+                baseComparator.thenBy { displayNameOf(it).lowercase(Locale.getDefault()) }
+            } else {
+                baseComparator
+                    .thenByDescending { it.serverCount }
+                    .thenBy { displayNameOf(it).lowercase(Locale.getDefault()) }
+            }
+            return items.sortedWith(comparator)
         }
     }
 

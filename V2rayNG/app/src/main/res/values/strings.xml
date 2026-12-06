@@ -567,6 +567,8 @@
     <string name="location_filter_mode_exclude_hint">Selected locations will NOT be used</string>
     <string name="location_filter_mode_whitelist_hint">Only selected locations will be used</string>
     <string name="location_filter_locations_title">Locations</string>
+    <string name="location_filter_sort_count">By servers</string>
+    <string name="location_filter_sort_alpha">A–Z</string>
     <string name="location_filter_empty">No available locations. Update subscription.</string>
     <string name="location_filter_server_count">Servers: %d</string>
     <string name="location_filter_unknown">Unknown</string>

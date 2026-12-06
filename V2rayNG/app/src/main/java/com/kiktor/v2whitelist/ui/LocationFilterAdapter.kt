@@ -9,9 +9,17 @@ import com.google.android.material.materialswitch.MaterialSwitch
 import com.kiktor.v2whitelist.R
 
 class LocationFilterAdapter(
-    private val locations: List<LocationFilterActivity.LocationItem>,
+    locations: List<LocationFilterActivity.LocationItem>,
     private val onToggle: (emoji: String, isChecked: Boolean) -> Unit
 ) : RecyclerView.Adapter<LocationFilterAdapter.ViewHolder>() {
+
+    private val locations = locations.toMutableList()
+
+    fun updateItems(newItems: List<LocationFilterActivity.LocationItem>) {
+        locations.clear()
+        locations.addAll(newItems)
+        notifyDataSetChanged()
+    }
 
     class ViewHolder(view: View) : RecyclerView.ViewHolder(view) {
         val tvEmoji: TextView = view.findViewById(R.id.tv_emoji)

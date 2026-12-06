@@ -518,7 +518,12 @@ class ServerListActivity : BaseActivity() {
         } else {
             tvCountriesEmpty.visibility = View.GONE
             cgCountries.visibility = View.VISIBLE
-            for ((code, count) in countryCounts) {
+            val sortedCountries = countryCounts.entries.sortedWith(
+                compareByDescending<Map.Entry<String, Int>> { it.key in current.selectedCountryCodes }
+                    .thenByDescending { it.value }
+                    .thenBy { it.key }
+            )
+            for ((code, count) in sortedCountries) {
                 val flag = countryCodeToFlagEmoji(code)
                 val name = ServerListAdapter.getLocalizedCountryName(code)
                 val label = "$flag $name ($count)".trim()
@@ -530,7 +535,13 @@ class ServerListActivity : BaseActivity() {
 
         // Subscriptions
         for (sub in state.availableSubscriptions) {
-            val chip = createFilterChip("${sub.name} (${sub.count})", sub.id in current.selectedSubscriptionIds)
+            val chip = createFilterChip(
+                formatSubscriptionChipLabel(sub.name, sub.count),
+                sub.id in current.selectedSubscriptionIds
+            ).apply {
+                ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
+                maxLines = 1
+            }
             chip.tag = sub.id
             cgSubscriptions.addView(chip)
         }
@@ -615,5 +626,21 @@ class ServerListActivity : BaseActivity() {
             }
         }
         return result
+    }
+
+    companion object {
+        internal fun formatSubscriptionChipLabel(
+            name: String,
+            count: Int,
+            maxNameLength: Int = 26
+        ): String {
+            val clean = name.trim().ifEmpty { "Sub" }
+            val shortName = if (clean.length > maxNameLength && maxNameLength > 2) {
+                clean.take(maxNameLength - 1).trimEnd() + "…"
+            } else {
+                clean
+            }
+            return "$shortName ($count)"
+        }
     }
 }

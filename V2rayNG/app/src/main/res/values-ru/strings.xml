@@ -549,6 +549,8 @@
     <string name="location_filter_mode_exclude_hint">Выбранные локации НЕ будут использоваться</string>
     <string name="location_filter_mode_whitelist_hint">Только выбранные локации будут использоваться</string>
     <string name="location_filter_locations_title">Локации</string>
+    <string name="location_filter_sort_count">По серверам</string>
+    <string name="location_filter_sort_alpha">По алфавиту</string>
     <string name="location_filter_empty">Нет доступных локаций. Обновите подписку.</string>
     <string name="location_filter_server_count">Серверов: %d</string>
     <string name="location_filter_unknown">Неизвестные</string>
