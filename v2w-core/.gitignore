@@ -32,6 +32,7 @@ xray
 xray_softfloat
 v2w-scan
 v2w-scan.exe
+!cmd/v2w-scan/
 mockgen
 vprotogen
 !infra/vprotogen/

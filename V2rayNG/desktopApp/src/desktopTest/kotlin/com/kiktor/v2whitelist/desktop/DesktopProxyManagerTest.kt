@@ -70,8 +70,12 @@ class DesktopProxyManagerTest {
             scope = testScope
         )
 
-        assertFalse(state.autoEnableSystemProxy.value)
+        assertTrue(state.autoEnableSystemProxy.value)
         assertFalse(state.allowLan.value)
+
+        state.setAutoEnableSystemProxy(false)
+        assertFalse(state.autoEnableSystemProxy.value)
+        assertFalse(settingsRepo.getBoolean("auto_enable_system_proxy", true))
 
         state.setAutoEnableSystemProxy(true)
         assertTrue(state.autoEnableSystemProxy.value)
@@ -95,5 +99,12 @@ class DesktopProxyManagerTest {
         assertEquals(1080, state.socksPort.value)
         assertFalse(state.autoEnableSystemProxy.value)
         assertFalse(state.allowLan.value)
+    }
+
+    @Test
+    fun testDnsInputSanitizationStripsNewlines() {
+        assertEquals("1.1.1.1,8.8.8.8", DesktopAppState.sanitizeSingleLineInput("  1.1.1.1,\r\n8.8.8.8 \n "))
+        assertEquals("https://1.1.1.1/dns-query", DesktopAppState.sanitizeSingleLineInput("https://1.1.1.1/dns-query\r\n"))
+        assertEquals("127.0.0.1 a.test\n127.0.0.2 b.test", DesktopAppState.sanitizeMultilineInput("  127.0.0.1 a.test\r\n127.0.0.2 b.test  \r\n"))
     }
 }

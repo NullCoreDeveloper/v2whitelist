@@ -58,6 +58,7 @@ V2rayNG/app/google-services.json
 *.pyo
 v2w-scan
 v2w-scan.exe
+!v2w-core/cmd/v2w-scan/
 
 # Ignore files from other IDEs
 .vscode/

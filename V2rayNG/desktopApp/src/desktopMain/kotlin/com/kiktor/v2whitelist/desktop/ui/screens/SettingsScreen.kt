@@ -193,6 +193,7 @@ fun SettingsScreen(
     var sniffing by remember { mutableStateOf(state.sniffingEnabled.value) }
     var routeOnly by remember { mutableStateOf(state.routeOnly.value) }
     var allowLan by remember { mutableStateOf(state.allowLan.value) }
+    var autoSystemProxy by remember { mutableStateOf(state.autoEnableSystemProxy.value) }
     var allowInsecure by remember { mutableStateOf(state.allowInsecure.value) }
     var localPort by remember { mutableStateOf(state.localProxyPort.value.toString()) }
     var localLogin by remember { mutableStateOf(state.localProxyLogin.value) }
@@ -230,7 +231,7 @@ fun SettingsScreen(
             v2wPath = v2wPathInput,
             httpP = parsedHttpPort,
             socksP = parsedLocalPort,
-            autoSystemProxy = state.autoEnableSystemProxy.value,
+            autoSystemProxy = autoSystemProxy,
             lan = allowLan,
             directDomains = customDirect,
             proxyDomains = customProxy,
@@ -388,6 +389,7 @@ fun SettingsScreen(
         sniffing = state.sniffingEnabled.value
         routeOnly = state.routeOnly.value
         allowLan = state.allowLan.value
+        autoSystemProxy = state.autoEnableSystemProxy.value
         allowInsecure = state.allowInsecure.value
         localPort = state.localProxyPort.value.toString()
         localLogin = state.localProxyLogin.value
@@ -483,6 +485,7 @@ fun SettingsScreen(
         sniffing != state.sniffingEnabled.value ||
         routeOnly != state.routeOnly.value ||
         allowLan != state.allowLan.value ||
+        autoSystemProxy != state.autoEnableSystemProxy.value ||
         allowInsecure != state.allowInsecure.value ||
         localPort != state.localProxyPort.value.toString() ||
         localLogin != state.localProxyLogin.value ||
@@ -2016,7 +2019,7 @@ fun SettingsScreen(
                         Spacer(Modifier.height(10.dp))
                         OutlinedTextField(
                             value = tunSelfTestUrl,
-                            onValueChange = { tunSelfTestUrl = it },
+                            onValueChange = { tunSelfTestUrl = it.replace("\r", "").replace("\n", "") },
                             label = { Text(strings.tunSelfTestUrlLabel) },
                             placeholder = { Text("https://ya.ru") },
                             supportingText = { Text(strings.tunSelfTestUrlDesc, fontSize = 11.sp) },
@@ -2077,12 +2080,12 @@ fun SettingsScreen(
                     SettingSwitchRow(title = strings.localDns, desc = strings.localDnsDesc, checked = localDns, onCheckedChange = { localDns = it })
                     SettingSwitchRow(title = strings.fakeDns, desc = strings.fakeDnsDesc, checked = fakeDns, onCheckedChange = { fakeDns = it })
                     SettingSwitchRow(title = strings.additionalHttpProxy, desc = strings.additionalHttpProxyDesc, checked = addHttpProxy, onCheckedChange = { addHttpProxy = it })
-                    OutlinedTextField(value = vpnDns, onValueChange = { vpnDns = it }, label = { Text(strings.vpnDnsLabel) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = vpnDns, onValueChange = { vpnDns = it.replace("\r", "").replace("\n", "") }, label = { Text(strings.vpnDnsLabel) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     Spacer(Modifier.height(8.dp))
                     SettingSwitchRow(title = strings.vpnBypassLan, desc = strings.vpnBypassLanDesc, checked = bypassLan, onCheckedChange = { bypassLan = it })
-                    OutlinedTextField(value = vpnAddress, onValueChange = { vpnAddress = it }, label = { Text(strings.vpnAddressLabel) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = vpnAddress, onValueChange = { vpnAddress = it.replace("\r", "").replace("\n", "") }, label = { Text(strings.vpnAddressLabel) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(value = vpnMtu, onValueChange = { vpnMtu = it }, label = { Text(strings.vpnMtuLabel) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = vpnMtu, onValueChange = { vpnMtu = it.replace("\r", "").replace("\n", "") }, label = { Text(strings.vpnMtuLabel) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 }
 
                 Spacer(Modifier.height(14.dp))
@@ -2096,10 +2099,11 @@ fun SettingsScreen(
                     SettingSwitchRow(title = strings.sniffingEnable, desc = strings.sniffingEnableDesc, checked = sniffing, onCheckedChange = { sniffing = it })
                     SettingSwitchRow(title = strings.routeOnlyEnable, desc = strings.routeOnlyEnableDesc, checked = routeOnly, onCheckedChange = { routeOnly = it })
                     SettingSwitchRow(title = strings.allowLanEnable, desc = strings.allowLanEnableDesc, checked = allowLan, onCheckedChange = { allowLan = it })
+                    SettingSwitchRow(title = strings.autoSystemProxyTitle, desc = strings.autoSystemProxyDesc, checked = autoSystemProxy, onCheckedChange = { autoSystemProxy = it })
                     SettingSwitchRow(title = strings.allowInsecureEnable, desc = strings.allowInsecureEnableDesc, checked = allowInsecure, onCheckedChange = { allowInsecure = it })
                     OutlinedTextField(
                         value = localPort,
-                        onValueChange = { localPort = it },
+                        onValueChange = { localPort = it.replace("\r", "").replace("\n", "") },
                         label = { Text(strings.localProxyPortLabel) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
@@ -2111,15 +2115,15 @@ fun SettingsScreen(
                         color = MaterialTheme.colorScheme.primary
                     )
                     Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(value = localLogin, onValueChange = { localLogin = it }, label = { Text(strings.localProxyLoginLabel) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = localLogin, onValueChange = { localLogin = it.replace("\r", "").replace("\n", "") }, label = { Text(strings.localProxyLoginLabel) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(value = localPass, onValueChange = { localPass = it }, label = { Text(strings.localProxyPasswordLabel) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = localPass, onValueChange = { localPass = it.replace("\r", "").replace("\n", "") }, label = { Text(strings.localProxyPasswordLabel) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(value = remoteDns, onValueChange = { remoteDns = it }, label = { Text(strings.remoteDnsLabel) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = remoteDns, onValueChange = { remoteDns = it.replace("\r", "").replace("\n", "") }, label = { Text(strings.remoteDnsLabel) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(value = internalDns, onValueChange = { internalDns = it }, label = { Text(strings.internalDnsLabel) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = internalDns, onValueChange = { internalDns = it.replace("\r", "").replace("\n", "") }, label = { Text(strings.internalDnsLabel) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(value = dnsHosts, onValueChange = { dnsHosts = it }, label = { Text(strings.dnsHostsLabel) }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = dnsHosts, onValueChange = { dnsHosts = it.replace("\r\n", "\n").replace("\r", "\n") }, label = { Text(strings.dnsHostsLabel) }, modifier = Modifier.fillMaxWidth())
                 }
 
                 Spacer(Modifier.height(14.dp))
@@ -2233,7 +2237,7 @@ fun SettingsScreen(
                     icon = Icons.Default.MoreHoriz,
                     description = strings.cardSystemTrayDesc
                 ) {
-                    OutlinedTextField(value = connCheckUrl, onValueChange = { connCheckUrl = it }, label = { Text(strings.connCheckUrlLabel) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = connCheckUrl, onValueChange = { connCheckUrl = it.replace("\r", "").replace("\n", "") }, label = { Text(strings.connCheckUrlLabel) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     Spacer(Modifier.height(10.dp))
                     SettingSwitchRow(title = strings.minimizeToTrayEnable, desc = strings.minimizeToTrayEnableDesc, checked = minimizeToTray, onCheckedChange = { minimizeToTray = it })
                 }

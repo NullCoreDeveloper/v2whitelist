@@ -118,6 +118,8 @@ interface AppStrings {
     val turnOnVpn: String
     val turnOffVpn: String
     val systemProxyOs: String
+    val autoSystemProxyTitle: String
+    val autoSystemProxyDesc: String
     val quickSwitch: String
     val routingModeCardTitle: String
     val serversNotFound: String
@@ -685,6 +687,8 @@ object StringsRu : AppStrings {
     override val turnOnVpn: String = "▶ Подключить VPN"
     override val turnOffVpn: String = "⏹ Отключить VPN"
     override val systemProxyOs: String = "Системный прокси ОС"
+    override val autoSystemProxyTitle: String = "Автоматически включать системный прокси"
+    override val autoSystemProxyDesc: String = "При подключении в режиме Прокси автоматически применять настройки прокси в ОС"
     override val quickSwitch: String = "Быстрое переключение"
     override val routingModeCardTitle: String = "Режим работы (Прокси / TUN)"
     override val serversNotFound: String = "Серверы не найдены"
@@ -1238,6 +1242,8 @@ object StringsEn : AppStrings {
     override val turnOnVpn: String = "▶ Connect VPN"
     override val turnOffVpn: String = "⏹ Disconnect VPN"
     override val systemProxyOs: String = "System OS Proxy"
+    override val autoSystemProxyTitle: String = "Auto-enable OS system proxy"
+    override val autoSystemProxyDesc: String = "Automatically configure OS system proxy when connecting in Proxy mode"
     override val quickSwitch: String = "Quick Switch"
     override val routingModeCardTitle: String = "Routing Mode (Proxy / TUN)"
     override val serversNotFound: String = "No servers found"
@@ -1791,6 +1797,8 @@ object StringsZh : AppStrings {
     override val turnOnVpn: String = "▶ 开启 VPN"
     override val turnOffVpn: String = "⏹ 停止 VPN"
     override val systemProxyOs: String = "系统代理"
+    override val autoSystemProxyTitle: String = "自动启用系统代理"
+    override val autoSystemProxyDesc: String = "在代理模式下连接时自动配置操作系统代理"
     override val quickSwitch: String = "快捷切换"
     override val routingModeCardTitle: String = "工作模式 (代理 / TUN)"
     override val serversNotFound: String = "未找到服务器"
@@ -2289,6 +2297,8 @@ object StringsFa : AppStrings {
     override val turnOnVpn: String = "▶ اتصال VPN"
     override val turnOffVpn: String = "⏹ قطع اتصال VPN"
     override val systemProxyOs: String = "پروکسی سیستم‌عامل"
+    override val autoSystemProxyTitle: String = "فعال‌سازی خودکار پروکسی سیستم‌عامل"
+    override val autoSystemProxyDesc: String = "تنظیم خودکار پروکسی سیستم هنگام اتصال در حالت پروکسی"
     override val quickSwitch: String = "تغییر سریع"
     override val routingModeCardTitle: String = "حالت اتصال (پروکسی / TUN)"
     override val serversNotFound: String = "سروری یافت نشد"

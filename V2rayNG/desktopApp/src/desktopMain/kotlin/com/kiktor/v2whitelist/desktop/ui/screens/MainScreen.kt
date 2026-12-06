@@ -56,6 +56,9 @@ fun MainScreen(
     val fullScanState by state.fullScanState.collectAsState()
     val smartConnectStatus by state.smartConnectStatus.collectAsState()
     val routingMode by state.routingMode.collectAsState()
+    val isSystemProxyActive by state.isSystemProxyActive.collectAsState()
+    val socksPort by state.socksPort.collectAsState()
+    val httpPort by state.httpPort.collectAsState()
     val subStatus by state.subscriptionStatus.collectAsState()
     val showElapsedTime by state.subShowElapsedTime.collectAsState()
     val subscriptions by state.subscriptions.collectAsState()
@@ -615,35 +618,85 @@ fun MainScreen(
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column {
-                            Text(
-                                text = "${strings.routingModeTitle}${if (routingMode == "TUN") strings.routingModeTun else strings.routingModeProxy}",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = if (routingMode == "TUN") strings.routingModeTunDesc else strings.routingModeProxyDesc,
-                                fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                                Text(
+                                    text = "${strings.routingModeTitle}${if (routingMode == "TUN") strings.routingModeTun else strings.routingModeProxy}",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = if (routingMode == "TUN") {
+                                        strings.routingModeTunDesc
+                                    } else {
+                                        strings.routingModeProxyDesc
+                                            .replace("10808", socksPort.toString())
+                                            .replace("10809", httpPort.toString())
+                                    },
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+
+                            Button(
+                                onClick = { state.toggleRoutingMode() },
+                                shape = RoundedCornerShape(8.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = if (routingMode == "TUN") AccentMint else MaterialTheme.colorScheme.primary,
+                                    contentColor = Color.Black
+                                ),
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                            ) {
+                                Text(if (routingMode == "TUN") strings.tunEnabled else strings.proxyEnabled, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
                         }
 
-                        Button(
-                            onClick = { state.toggleRoutingMode() },
-                            shape = RoundedCornerShape(8.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = if (routingMode == "TUN") AccentMint else MaterialTheme.colorScheme.primary,
-                                contentColor = Color.Black
-                            ),
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
-                        ) {
-                            Text(if (routingMode == "TUN") strings.tunEnabled else strings.proxyEnabled, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        if (routingMode == "PROXY") {
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { state.toggleSystemProxy() }
+                                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                if (isSystemProxyActive) AccentMint
+                                                else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                                            )
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        text = if (isSystemProxyActive) strings.proxySystemProxyOn else strings.proxySystemProxyOff,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (isSystemProxyActive) AccentMint else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Switch(
+                                    checked = isSystemProxyActive,
+                                    onCheckedChange = { state.toggleSystemProxy() }
+                                )
+                            }
                         }
                     }
                 }

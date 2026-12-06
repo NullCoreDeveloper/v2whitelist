@@ -234,7 +234,7 @@ class DesktopAppState(
     val socksPort = MutableStateFlow(settingsRepo.getSocksPort())
 
     val isSystemProxyActive = MutableStateFlow(DesktopProxyManager.isSystemProxyEnabled())
-    val autoEnableSystemProxy = MutableStateFlow(settingsRepo.getBoolean("auto_enable_system_proxy", false))
+    val autoEnableSystemProxy = MutableStateFlow(settingsRepo.getBoolean("auto_enable_system_proxy", true))
     val allowLan = MutableStateFlow(settingsRepo.getBoolean("allow_lan", false))
     val clipboardNotice = MutableStateFlow<String?>(null)
 
@@ -1068,6 +1068,9 @@ class DesktopAppState(
                 DesktopTunManager.stop(sessionSudoPassword)
             }
             connectCurrent()
+        } else if (mode == "TUN" && isSystemProxyActive.value) {
+            DesktopProxyManager.disableSystemProxy()
+            isSystemProxyActive.value = false
         }
     }
 
@@ -2343,9 +2346,16 @@ class DesktopAppState(
         if (target) {
             val success = DesktopProxyManager.enableSystemProxy(socksPort.value, httpPort.value)
             isSystemProxyActive.value = success
+            if (success) {
+                GeekModeLogger.log("Proxy", "Системный прокси ОС включён (SOCKS=${socksPort.value}, HTTP=${httpPort.value})")
+            } else {
+                GeekModeLogger.log("Proxy", "Не удалось включить системный прокси ОС")
+                clipboardNotice.value = "Не удалось включить системный прокси ОС"
+            }
         } else {
             DesktopProxyManager.disableSystemProxy()
             isSystemProxyActive.value = false
+            GeekModeLogger.log("Proxy", "Системный прокси ОС отключён")
         }
     }
 
@@ -3212,6 +3222,16 @@ class DesktopAppState(
         subscriptionUserAgent.value = subUserAgent
         subscriptionThreads.value = subThreads
         subscriptionAutoUpdate.value = subAutoUpdate
+        val cleanCheckUrl = sanitizeSingleLineInput(checkUrl)
+        val cleanTunSelfTestUrl = sanitizeSingleLineInput(tunSelfTestUrlVal)
+        val cleanVpnDns = sanitizeSingleLineInput(vpnDnsVal)
+        val cleanVpnAddress = sanitizeSingleLineInput(vpnAddressVal)
+        val cleanLocalLogin = sanitizeSingleLineInput(localLoginVal)
+        val cleanLocalPass = sanitizeSingleLineInput(localPassVal)
+        val cleanRemoteDns = sanitizeSingleLineInput(remoteDnsVal)
+        val cleanInternalDns = sanitizeSingleLineInput(internalDnsVal)
+        val cleanDnsHosts = sanitizeMultilineInput(dnsHostsVal)
+
         subscriptionUpdateIntervalMinutes.value = subIntervalMins
         subscriptionUpdateOnStartup.value = subUpdateOnStart
         subscriptionUpdateOnlyViaProxy.value = subOnlyViaProxy
@@ -3221,8 +3241,8 @@ class DesktopAppState(
         endpointE2eCheckEnabled.value = endpointE2eCheck
         fullScanManager.notifyConfigChanged()
         bypassRussianServices.value = bypassRu
-        connectionCheckServiceUrl.value = checkUrl
-        tunSelfTestUrl.value = tunSelfTestUrlVal
+        connectionCheckServiceUrl.value = cleanCheckUrl
+        tunSelfTestUrl.value = cleanTunSelfTestUrl
 
         smartConnectBatchSize.value = smartBatch
         smartDistributionPreset.value = smartPreset
@@ -3253,9 +3273,9 @@ class DesktopAppState(
         useLocalDns.value = localDnsVal
         useFakeDns.value = fakeDnsVal
         additionalHttpProxy.value = addHttpProxyVal
-        vpnDns.value = vpnDnsVal
+        vpnDns.value = cleanVpnDns
         vpnBypassLan.value = vpnBypassLanVal
-        vpnInterfaceAddress.value = vpnAddressVal
+        vpnInterfaceAddress.value = cleanVpnAddress
         vpnMtu.value = vpnMtuVal
         sniffingEnabled.value = sniffingVal
         routeOnly.value = routeOnlyVal
@@ -3279,11 +3299,11 @@ class DesktopAppState(
         socksPort.value = effectiveSocks
         httpPort.value = effectiveHttp
 
-        localProxyLogin.value = localLoginVal
-        localProxyPassword.value = localPassVal
-        remoteDns.value = remoteDnsVal
-        internalDns.value = internalDnsVal
-        dnsHosts.value = dnsHostsVal
+        localProxyLogin.value = cleanLocalLogin
+        localProxyPassword.value = cleanLocalPass
+        remoteDns.value = cleanRemoteDns
+        internalDns.value = cleanInternalDns
+        dnsHosts.value = cleanDnsHosts
         muxEnabled.value = muxVal
         muxTcpConcurrency.value = muxTcpVal
         muxXudpConcurrency.value = muxXudpVal
@@ -3326,8 +3346,8 @@ class DesktopAppState(
             settingsRepo.setString("pref_custom_endpoint_sub_url", customEndpointSub)
             settingsRepo.setBoolean("pref_endpoint_e2e_check_enabled", endpointE2eCheck)
             settingsRepo.setBoolean("pref_bypass_russian_services", bypassRu)
-            settingsRepo.setString("pref_conn_check_url", checkUrl)
-            settingsRepo.setString("pref_tun_self_test_url", tunSelfTestUrlVal)
+            settingsRepo.setString("pref_conn_check_url", cleanCheckUrl)
+            settingsRepo.setString("pref_tun_self_test_url", cleanTunSelfTestUrl)
 
             settingsRepo.setInt("pref_smart_batch_size", smartBatch)
             settingsRepo.setString("pref_smart_distribution", smartPreset)
@@ -3357,18 +3377,18 @@ class DesktopAppState(
             settingsRepo.setBoolean("pref_use_local_dns", localDnsVal)
             settingsRepo.setBoolean("pref_use_fakedns", fakeDnsVal)
             settingsRepo.setBoolean("pref_add_http_proxy", addHttpProxyVal)
-            settingsRepo.setString("pref_vpn_dns", vpnDnsVal)
+            settingsRepo.setString("pref_vpn_dns", cleanVpnDns)
             settingsRepo.setBoolean("pref_vpn_bypass_lan", vpnBypassLanVal)
-            settingsRepo.setString("pref_vpn_address", vpnAddressVal)
+            settingsRepo.setString("pref_vpn_address", cleanVpnAddress)
             settingsRepo.setInt("pref_vpn_mtu", vpnMtuVal)
             settingsRepo.setBoolean("pref_sniffing_enabled", sniffingVal)
             settingsRepo.setBoolean("pref_route_only", routeOnlyVal)
             settingsRepo.setBoolean("pref_allow_insecure", allowInsecureVal)
-            settingsRepo.setString("pref_local_proxy_login", localLoginVal)
-            settingsRepo.setString("pref_local_proxy_pass", localPassVal)
-            settingsRepo.setString("pref_remote_dns", remoteDnsVal)
-            settingsRepo.setString("pref_internal_dns", internalDnsVal)
-            settingsRepo.setString("pref_dns_hosts", dnsHostsVal)
+            settingsRepo.setString("pref_local_proxy_login", cleanLocalLogin)
+            settingsRepo.setString("pref_local_proxy_pass", cleanLocalPass)
+            settingsRepo.setString("pref_remote_dns", cleanRemoteDns)
+            settingsRepo.setString("pref_internal_dns", cleanInternalDns)
+            settingsRepo.setString("pref_dns_hosts", cleanDnsHosts)
             settingsRepo.setBoolean("pref_mux_enabled", muxVal)
             settingsRepo.setInt("pref_mux_tcp", muxTcpVal)
             settingsRepo.setInt("pref_mux_xudp", muxXudpVal)
@@ -3430,7 +3450,7 @@ class DesktopAppState(
         socksPort.value = 10808
         httpPort.value = 10809
         localProxyPort.value = 10808
-        autoEnableSystemProxy.value = false
+        autoEnableSystemProxy.value = true
         allowLan.value = false
         routingMode.value = "TUN"
 
@@ -3963,7 +3983,7 @@ class DesktopAppState(
         subscriptionUrl.value = settingsRepo.getString("subscription_url")
         xrayBinaryPath.value = settingsRepo.getString("xray_path")
         v2wScanPath.value = settingsRepo.getString("v2w_scan_path")
-        autoEnableSystemProxy.value = settingsRepo.getBoolean("auto_enable_system_proxy", false)
+        autoEnableSystemProxy.value = settingsRepo.getBoolean("auto_enable_system_proxy", true)
         allowLan.value = settingsRepo.getBoolean("allow_lan", false)
         routingMode.value = settingsRepo.getString("pref_routing_mode", "TUN").let { if (it == "TUN" || it == "PROXY") it else "TUN" }
         uiTheme.value = settingsRepo.getString("ui_theme", "CYAN")
@@ -4099,5 +4119,11 @@ class DesktopAppState(
         val APP_VERSION: String get() = com.kiktor.v2whitelist.desktop.DesktopBuildConfig.VERSION_NAME
         const val GITHUB_REPO_API = "https://api.github.com/repos/NullCoreDeveloper/v2whitelist/releases"
         const val GITHUB_RELEASES_WEB = "https://github.com/NullCoreDeveloper/v2whitelist/releases"
+
+        internal fun sanitizeSingleLineInput(raw: String): String =
+            raw.replace("\r", "").replace("\n", "").trim()
+
+        internal fun sanitizeMultilineInput(raw: String): String =
+            raw.replace("\r\n", "\n").replace("\r", "\n").trim()
     }
 }
