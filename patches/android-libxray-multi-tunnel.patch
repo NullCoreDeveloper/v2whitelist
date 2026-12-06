@@ -1,6 +1,6 @@
 --- /dev/null
 +++ b/libv2ray_multitunnel.go
-@@ -0,0 +1,152 @@
+@@ -0,0 +1,159 @@
 +package libv2ray
 +
 +import (
@@ -14,11 +14,11 @@
 +	"time"
 +
 +	corenet "github.com/xtls/xray-core/common/net"
++	"github.com/xtls/xray-core/common/session"
 +	core "github.com/xtls/xray-core/core"
 +	"github.com/xtls/xray-core/features/outbound"
 +	"github.com/xtls/xray-core/features/routing"
 +	coreserial "github.com/xtls/xray-core/infra/conf/serial"
-+	"github.com/xtls/xray-core/transport/internet/tagged"
 +)
 +
 +// AddOutboundsJson parses a JSON config fragment containing "outbounds"
@@ -43,10 +43,19 @@
 +		return errors.New("core is not running")
 +	}
 +
++	var addedTags []string
 +	for _, obCfg := range config.Outbound {
 +		if err := core.AddOutboundHandler(x.coreInstance, obCfg); err != nil {
++			if len(addedTags) > 0 {
++				if om, ok := x.coreInstance.GetFeature(outbound.ManagerType()).(outbound.Manager); ok && om != nil {
++					for _, tag := range addedTags {
++						_ = om.RemoveHandler(context.Background(), tag)
++					}
++				}
++			}
 +			return fmt.Errorf("add outbound %s failed: %w", obCfg.Tag, err)
 +		}
++		addedTags = append(addedTags, obCfg.Tag)
 +	}
 +	return nil
 +}
@@ -107,12 +116,7 @@
 +		return -1, errors.New("core is not running")
 +	}
 +	inst := x.coreInstance
-+	dispatcher, ok := inst.GetFeature(routing.DispatcherType()).(routing.Dispatcher)
 +	x.coreMutex.Unlock()
-+
-+	if !ok || dispatcher == nil {
-+		return -1, errors.New("dispatcher unavailable")
-+	}
 +
 +	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
 +	defer cancel()
@@ -125,7 +129,10 @@
 +			if err != nil {
 +				return nil, err
 +			}
-+			return tagged.Dialer(dialCtx, dispatcher, dest, tag)
++			content := &session.Content{SkipDNSResolve: true}
++			dialCtx = session.ContextWithContent(dialCtx, content)
++			dialCtx = session.SetForcedOutboundTagToContext(dialCtx, tag)
++			return core.Dial(dialCtx, inst, dest)
 +		},
 +	}
 +	defer tr.CloseIdleConnections()

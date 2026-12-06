@@ -16,6 +16,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 LIB_SRC="$ROOT/AndroidLibXrayLite"
 BUILD="$ROOT/build-core"
 PATCH="$ROOT/patches/xray-wg-junk.patch"
+MULTI_TUNNEL_PATCH="$ROOT/patches/android-libxray-multi-tunnel.patch"
 OUT="$ROOT/V2rayNG/app/libs/libv2ray.aar"
 
 export PATH="$PATH:$HOME/go/bin"
@@ -42,6 +43,10 @@ echo "[*] Копирую AndroidLibXrayLite"
 mkdir -p "$BUILD/libv2ray"
 (cd "$LIB_SRC" && tar --exclude=.git --exclude='*.aar' --exclude='*.jar' -cf - .) | (cd "$BUILD/libv2ray" && tar -xf -)
 cd "$BUILD/libv2ray"
+if [[ -f "$MULTI_TUNNEL_PATCH" ]]; then
+    echo "[*] Патчу AndroidLibXrayLite (multi-tunnel)"
+    patch -p1 < "$MULTI_TUNNEL_PATCH"
+fi
 echo "replace github.com/xtls/xray-core => ../xray-core" >> go.mod
 
 # Патчим anet для совместимости с Go 1.26
@@ -59,7 +64,7 @@ fi
 # Добавляем привязки v2wscanner для V2WScannerEngine в Android-приложении
 V2W_ABS="$(readlink -f "$ROOT/v2w-core")"
 sed -i '/mobasset "golang.org\/x\/mobile\/asset"/a \ \t"github.com/kiktor/v2w-core/v2wscanner"' libv2ray_main.go
-printf '\ntype V2WScanCallback interface {\n\tOnServerSuccess(configUrl string, delay int64)\n\tOnScanComplete(totalSuccess int64, totalFailed int64)\n}\n\nfunc RunV2WScanner(configs string, maxConcurrency int64, callback V2WScanCallback) {\n\tv2wscanner.RunV2WScanner(configs, maxConcurrency, callback)\n}\n\nfunc StopV2WScanner() {\n\tv2wscanner.StopV2WScanner()\n}\n' >> libv2ray_main.go
+printf '\ntype V2WScanCallback interface {\n\tOnServerSuccess(configUrl string, delay int64)\n\tOnScanComplete(totalSuccess int64, totalFailed int64)\n}\n\nfunc RunV2WScanner(configs string, maxConcurrency int64, callback V2WScanCallback) {\n\tv2wscanner.RunV2WScanner(configs, maxConcurrency, callback)\n}\n\nfunc StopV2WScanner() {\n\tv2wscanner.StopV2WScanner()\n}\n\ntype V2WFullScanCallback interface {\n\tOnServerResult(resultJson string)\n\tOnScanComplete(totalSuccess int64, totalFailed int64)\n}\n\nfunc RunV2WFullScan(configs string, maxConcurrency int64, callback V2WFullScanCallback) {\n\tv2wscanner.RunV2WFullScan(configs, maxConcurrency, callback)\n}\n\nfunc StopV2WFullScan() {\n\tv2wscanner.StopV2WFullScan()\n}\n' >> libv2ray_main.go
 
 go mod edit -require github.com/kiktor/v2w-core@v0.0.0
 go mod edit -replace "github.com/kiktor/v2w-core=$V2W_ABS"
