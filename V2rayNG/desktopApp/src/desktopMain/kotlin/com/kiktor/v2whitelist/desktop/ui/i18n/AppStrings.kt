@@ -5,6 +5,26 @@ interface AppStrings {
     val appTitle: String
     val menu: String
     val subscriptions: String
+    val esapTab: String
+    val esapTitle: String
+    val esapSubtitle: String
+    val esapHelpTitle: String
+    val esapHelpBody: String
+    val esapClearBtn: String
+    val esapClearConfirmTitle: String
+    val esapClearConfirmDesc: String
+    val esapContextWl: String
+    val esapContextBl: String
+    val esapModeStandard: String
+    val esapModeServices: String
+    val esapModeExitNode: String
+    val esapSectionSubscriptions: String
+    val esapSectionLocations: String
+    val esapSectionSni: String
+    val esapSectionReports: String
+    val esapEmptyState: String
+    val esapEmptySection: String
+    val esapCheckedCountLabel: String
     val geekMode: String
     val appearance: String
     val settings: String
@@ -583,6 +603,26 @@ object StringsRu : AppStrings {
     override val menu: String = "Меню"
     override val subscriptions: String = "Подписки"
     override val geekMode: String = "Geek Mode"
+    override val esapTab: String = "ЭСАП"
+    override val esapTitle: String = "ЭСАП — Эвристическо-статистический анализатор подписок"
+    override val esapSubtitle: String = "Накопительный анализ качества подписок, локаций/тегов, SNI и стабильности (раздельно для БС и ЧС)"
+    override val esapHelpTitle: String = "Как работает ЭСАП"
+    override val esapHelpBody: String = "ЭСАП учитывает долю рабочих узлов (со сглаживанием), прохождение сервисов или Конечного узла, реально замеренную скорость, время жизни до отказа (ручное отключение не штрафует) и минимальный вес пинга.\n\nСтатистика БС и ЧС хранится строго отдельно и градиентно перемешивает топ-подписки, лучшие локации и SNI вверх списка заранее, без лагов при подключении."
+    override val esapClearBtn: String = "Сбросить статистику"
+    override val esapClearConfirmTitle: String = "Очистить историю ЭСАП?"
+    override val esapClearConfirmDesc: String = "Все накопленные веса, графики и отчёты будут удалены."
+    override val esapContextWl: String = "БС (Белые списки)"
+    override val esapContextBl: String = "ЧС (Обычный интернет)"
+    override val esapModeStandard: String = "Обычный"
+    override val esapModeServices: String = "Сервисы"
+    override val esapModeExitNode: String = "Конечный узел"
+    override val esapSectionSubscriptions: String = "Рейтинг подписок"
+    override val esapSectionLocations: String = "Локации / regex-теги"
+    override val esapSectionSni: String = "Эффективность SNI"
+    override val esapSectionReports: String = "История отчётов"
+    override val esapEmptyState: String = "Данных для этого среза пока нет. Выполните полное сканирование или обычное подключение — ЭСАП соберёт статистику автоматически."
+    override val esapEmptySection: String = "Пока недостаточно данных"
+    override val esapCheckedCountLabel: String = "Замеров"
     override val appearance: String = "Оформление"
     override val settings: String = "Настройки"
     override val exit: String = "Выход"
@@ -1146,6 +1186,26 @@ object StringsEn : AppStrings {
     override val menu: String = "Menu"
     override val subscriptions: String = "Subscriptions"
     override val geekMode: String = "Geek Mode"
+    override val esapTab: String = "ASAP"
+    override val esapTitle: String = "ASAP — Adaptive Subscription Analytics & Prioritizer"
+    override val esapSubtitle: String = "Cumulative heuristic & statistical analysis of subscriptions, regex tags, SNI, and stability (split by WL/BL)"
+    override val esapHelpTitle: String = "How ASAP works"
+    override val esapHelpBody: String = "ASAP scores alive ratio (with Bayesian smoothing), service or Exit Node success rate, measured throughput, session uptime until failure (manual disconnects never penalize), and minimal latency weight.\n\nWhitelist (WL) and Blacklist (BL) metrics are strictly isolated. Weights are precomputed in background so top subscriptions, locations, and SNIs bubble up smoothly without connection lag."
+    override val esapClearBtn: String = "Reset stats"
+    override val esapClearConfirmTitle: String = "Clear ASAP history?"
+    override val esapClearConfirmDesc: String = "All accumulated scores, charts, and reports will be deleted."
+    override val esapContextWl: String = "WL (Whitelist)"
+    override val esapContextBl: String = "BL (Regular Internet)"
+    override val esapModeStandard: String = "Standard"
+    override val esapModeServices: String = "Services"
+    override val esapModeExitNode: String = "Exit Node"
+    override val esapSectionSubscriptions: String = "Subscription Ranking"
+    override val esapSectionLocations: String = "Locations / Regex Tags"
+    override val esapSectionSni: String = "SNI Performance"
+    override val esapSectionReports: String = "Report History"
+    override val esapEmptyState: String = "No data for this slice yet. Run a full scan or Smart Connect — ASAP collects metrics automatically."
+    override val esapEmptySection: String = "Not enough data yet"
+    override val esapCheckedCountLabel: String = "Samples"
     override val appearance: String = "Appearance"
     override val settings: String = "Settings"
     override val exit: String = "Exit"
@@ -1709,6 +1769,26 @@ object StringsZh : AppStrings {
     override val menu: String = "菜单"
     override val subscriptions: String = "订阅设置"
     override val geekMode: String = "极客模式"
+    override val esapTab: String = "ASAP"
+    override val esapTitle: String = "ASAP — 订阅启发式统计分析器"
+    override val esapSubtitle: String = "按白名单/黑名单隔离统计订阅质量、地区标签、SNI 与连接稳定性"
+    override val esapHelpTitle: String = "ASAP 工作原理"
+    override val esapHelpBody: String = "ASAP 综合评估节点可用率（贝叶斯平滑）、服务或出口节点通过率、实测速率、无故障在线时长（手动断开不扣分）以及低权重延迟。\n\n白名单与黑名单数据严格隔离，权重在后台预先计算，确保优质订阅、地区与 SNI 无卡顿优先排序。"
+    override val esapClearBtn: String = "重置统计"
+    override val esapClearConfirmTitle: String = "清空 ASAP 历史记录？"
+    override val esapClearConfirmDesc: String = "所有累计权重、图表和报告将被删除。"
+    override val esapContextWl: String = "白名单 (WL)"
+    override val esapContextBl: String = "黑名单 (BL)"
+    override val esapModeStandard: String = "标准"
+    override val esapModeServices: String = "服务"
+    override val esapModeExitNode: String = "出口节点"
+    override val esapSectionSubscriptions: String = "订阅评分"
+    override val esapSectionLocations: String = "地区 / 正则标签"
+    override val esapSectionSni: String = "SNI 表现"
+    override val esapSectionReports: String = "历史报告"
+    override val esapEmptyState: String = "当前切片暂无数据。运行完整扫描或智能连接后，ASAP 将自动记录统计。"
+    override val esapEmptySection: String = "暂无足够数据"
+    override val esapCheckedCountLabel: String = "样本数"
     override val appearance: String = "外观设置"
     override val settings: String = "设置"
     override val exit: String = "退出"
@@ -2215,6 +2295,26 @@ object StringsFa : AppStrings {
     override val menu: String = "منو"
     override val subscriptions: String = "اشتراک‌ها"
     override val geekMode: String = "حالت حرفه‌ای (Geek)"
+    override val esapTab: String = "ASAP"
+    override val esapTitle: String = "ASAP — تحلیلگر آماری و ابتکاری اشتراک‌ها"
+    override val esapSubtitle: String = "تحلیل تجمعی کیفیت اشتراک‌ها، برچسب‌ها/مکان‌ها، SNI و پایداری (مجزا برای WL و BL)"
+    override val esapHelpTitle: String = "نحوه کار ASAP"
+    override val esapHelpBody: String = "ASAP نرخ سرورهای سالم، موفقیت سرویس‌ها یا گره خروجی، سرعت واقعی اندازه‌گیری‌شده، زمان پایداری پیش از خطا (قطع دستی جریمه ندارد) و وزن کم پینگ را محاسبه می‌کند.\n\nداده‌های WL و BL کاملاً مجزا هستند و وزن‌ها در پس‌زمینه پیش‌محاسبه می‌شوند تا بهترین اشتراک‌ها، مکان‌ها و SNIها بدون لگ در بالای فهرست قرار گیرند."
+    override val esapClearBtn: String = "بازنشانی آمار"
+    override val esapClearConfirmTitle: String = "پاک کردن تاریخچه ASAP؟"
+    override val esapClearConfirmDesc: String = "تمامی وزن‌ها، نمودارها و گزارش‌های ذخیره‌شده حذف خواهند شد."
+    override val esapContextWl: String = "WL (لیست سفید)"
+    override val esapContextBl: String = "BL (اینترنت عادی)"
+    override val esapModeStandard: String = "عادی"
+    override val esapModeServices: String = "سرویس‌ها"
+    override val esapModeExitNode: String = "گره خروجی"
+    override val esapSectionSubscriptions: String = "رتبه‌بندی اشتراک‌ها"
+    override val esapSectionLocations: String = "مکان‌ها / برچسب‌های Regex"
+    override val esapSectionSni: String = "عملکرد SNI"
+    override val esapSectionReports: String = "تاریخچه گزارش‌ها"
+    override val esapEmptyState: String = "هنوز داده‌ای برای این برش وجود ندارد. یک اسکن کامل یا اتصال هوشمند اجرا کنید."
+    override val esapEmptySection: String = "داده کافی نیست"
+    override val esapCheckedCountLabel: String = "نمونه"
     override val appearance: String = "ظاهر برنامه"
     override val settings: String = "تنظیمات"
     override val exit: String = "خروج"

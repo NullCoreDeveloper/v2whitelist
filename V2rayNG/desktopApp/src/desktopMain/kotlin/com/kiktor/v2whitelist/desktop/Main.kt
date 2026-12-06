@@ -34,6 +34,7 @@ import com.kiktor.v2whitelist.desktop.state.DesktopTab
 import com.kiktor.v2whitelist.desktop.ui.components.DesktopStorageUnlockWindow
 import com.kiktor.v2whitelist.desktop.ui.components.Sidebar
 import com.kiktor.v2whitelist.desktop.ui.screens.AppearanceScreen
+import com.kiktor.v2whitelist.desktop.ui.screens.EsapScreen
 import com.kiktor.v2whitelist.desktop.ui.screens.GeekModeScreen
 import com.kiktor.v2whitelist.desktop.ui.screens.MainScreen
 import com.kiktor.v2whitelist.desktop.ui.screens.ServerListScreen
@@ -139,6 +140,7 @@ fun App(state: DesktopAppState) {
                             DesktopTab.MAIN -> MainScreen(state = state)
                             DesktopTab.SERVERS -> ServerListScreen(state = state)
                             DesktopTab.SUBSCRIPTIONS -> SubscriptionsScreen(state = state)
+                            DesktopTab.ESAP -> EsapScreen(state = state)
                             DesktopTab.GEEK_MODE -> GeekModeScreen(state = state)
                             DesktopTab.APPEARANCE -> AppearanceScreen(state = state)
                             DesktopTab.SETTINGS -> SettingsScreen(state = state)

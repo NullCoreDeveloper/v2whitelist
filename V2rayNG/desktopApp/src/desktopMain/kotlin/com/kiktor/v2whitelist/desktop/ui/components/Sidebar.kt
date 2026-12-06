@@ -9,6 +9,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Terminal
@@ -125,7 +126,17 @@ fun Sidebar(
 
             Spacer(Modifier.height(8.dp))
 
-            // 3. Geek Mode
+            // 4. ЭСАП / ASAP
+            NavItem(
+                icon = Icons.Default.Insights,
+                label = strings.esapTab,
+                selected = currentTab == DesktopTab.ESAP,
+                onClick = { onTabSelected(DesktopTab.ESAP) }
+            )
+
+            Spacer(Modifier.height(8.dp))
+
+            // 5. Geek Mode
             NavItem(
                 icon = Icons.Default.Terminal,
                 label = strings.geekMode,
