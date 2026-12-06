@@ -126,7 +126,8 @@ object SmartConnectManager {
     fun filterServerPairs(
         candidates: List<Pair<String, ProfileItem>>, 
         excludeGuid: String? = null,
-        filterByScenario: Boolean = true
+        filterByScenario: Boolean = true,
+        overrideInternetStatus: Int? = null
     ): List<Pair<String, ProfileItem>> {
         val disabledSubIds = loadCustomSubs().filter { !it.enabled }.map { "custom_sub_${it.id}" }.toSet()
         
@@ -144,7 +145,7 @@ object SmartConnectManager {
 
         val scenario = SubscriptionHelper.getCurrentScenario()
 
-        val internetStatus = NetworkManager.checkInternetStatus()
+        val internetStatus = overrideInternetStatus ?: NetworkManager.checkInternetStatus()
         val subScenariosMap = SubscriptionHelper.getSubScenariosMap()
 
         val config = com.kiktor.v2whitelist.core.domain.selector.SmartServerFilterConfig(
@@ -163,14 +164,19 @@ object SmartConnectManager {
         return com.kiktor.v2whitelist.core.domain.selector.SmartServerSelector.filterServerPairs(candidates, config)
     }
 
-    fun filterServers(allServers: List<String>, excludeGuid: String? = null, filterByScenario: Boolean = true): List<Pair<String, ProfileItem>> {
+    fun filterServers(
+        allServers: List<String>,
+        excludeGuid: String? = null,
+        filterByScenario: Boolean = true,
+        overrideInternetStatus: Int? = null
+    ): List<Pair<String, ProfileItem>> {
         val candidates = allServers.mapNotNull { guid ->
             val profile = MmkvManager.decodeServerConfig(guid)
             if (profile != null && !com.kiktor.v2whitelist.core.model.PersonalServersConfig.isPersonalServer(profile.subscriptionId)) {
                 guid to profile
             } else null
         }
-        return filterServerPairs(candidates, excludeGuid, filterByScenario)
+        return filterServerPairs(candidates, excludeGuid, filterByScenario, overrideInternetStatus)
     }
 
     /**
@@ -222,11 +228,19 @@ object SmartConnectManager {
     /**
      * Быстрый путь (Fast Path): проверяем серверы из Топ-кэша.
      */
-    private suspend fun checkVipCacheAndConnect(context: Context, isStartup: Boolean = false, excludeGuid: String? = null): Boolean {
+    private suspend fun checkVipCacheAndConnect(
+        context: Context,
+        isStartup: Boolean = false,
+        excludeGuid: String? = null,
+        networkContext: com.kiktor.v2whitelist.core.domain.esap.EsapNetworkContext? = null,
+        internetStatus: Int? = null
+    ): Boolean {
         val vipGuids = MmkvManager.getVipCache()
         if (vipGuids.isEmpty()) return false
 
-        GeekModeLogger.log("SmartConnect", "Top Cache: checking ${vipGuids.size} servers")
+        val resolvedCtx = networkContext ?: AndroidEsapManager.resolveNetworkContext(internetStatus)
+        val resolvedNetStatus = internetStatus ?: if (resolvedCtx == com.kiktor.v2whitelist.core.domain.esap.EsapNetworkContext.WHITELIST) 1 else 0
+        GeekModeLogger.log("SmartConnect", "Top Cache: checking ${vipGuids.size} servers (esap=$resolvedCtx)")
         
         val vipCandidates = mutableListOf<Pair<String, ProfileItem>>()
         val invalidGuids = mutableListOf<String>()
@@ -241,7 +255,11 @@ object SmartConnectManager {
         
         invalidGuids.forEach { MmkvManager.removeVipServer(it) }
         
-        val filteredVipCandidates = filterServerPairs(vipCandidates, excludeGuid = excludeGuid)
+        val filteredVipCandidates = filterServerPairs(
+            vipCandidates,
+            excludeGuid = excludeGuid,
+            overrideInternetStatus = resolvedNetStatus
+        )
         if (filteredVipCandidates.isEmpty()) {
             GeekModeLogger.log("SmartConnect", "Top Cache: no Top servers match current filters")
             return false
@@ -255,9 +273,11 @@ object SmartConnectManager {
                 context = context,
                 servers = filteredVipCandidates,
                 isStartup = isStartup,
-                internetStatus = 0,
+                internetStatus = resolvedNetStatus,
                 sendStatus = { status -> sendStatus(context, status) },
-                connectToBest = { best, startup -> connectToBest(context, best, startup, isFromVipCache = true) },
+                connectToBest = { best, startup ->
+                    connectToBest(context, best, startup, isFromVipCache = true, networkContext = resolvedCtx)
+                },
                 showInitStatus = false,
                 showNoServersStatus = false,
                 cacheLeftovers = false,
@@ -293,7 +313,7 @@ object SmartConnectManager {
             for (candidate in validResults) {
                 if (NodeTesterManager.verifyProfile(context, candidate.first)) {
                     vipFailCounters[candidate.first] = 0
-                    connectToBest(context, candidate, isStartup, isFromVipCache = true)
+                    connectToBest(context, candidate, isStartup, isFromVipCache = true, networkContext = resolvedCtx)
                     val leftovers = validResults.filter { it.first != candidate.first }
                     if (leftovers.isNotEmpty()) {
                         NodeTesterManager.verifyAndCacheLeftovers(context.applicationContext, leftovers)
@@ -307,7 +327,7 @@ object SmartConnectManager {
             val candidate = validResults.firstOrNull()
             if (candidate != null) {
                 vipFailCounters[candidate.first] = 0
-                connectToBest(context, candidate, isStartup, isFromVipCache = true)
+                connectToBest(context, candidate, isStartup, isFromVipCache = true, networkContext = resolvedCtx)
                 val leftovers = validResults.filter { it.first != candidate.first }
                 if (leftovers.isNotEmpty()) {
                     NodeTesterManager.verifyAndCacheLeftovers(context.applicationContext, leftovers)
@@ -492,17 +512,20 @@ object SmartConnectManager {
                 }
             }
 
+            // Проверяем состояние интернета до VIP-кэша, чтобы и Fast Path знал актуальный БС/ЧС контекст
+            val internetStatus = NetworkManager.checkInternetStatus()
+            val esapCtx = AndroidEsapManager.resolveNetworkContext(internetStatus)
+            val esapMode = AndroidEsapManager.resolveCurrentMode()
+            activeEsapCtx = esapCtx
+            activeEsapMode = esapMode
+
             // ── Быстрый путь: кэш проверенных VIP-серверов ──────────────────────────────
-            if (checkVipCacheAndConnect(context, isStartup = true)) {
+            if (checkVipCacheAndConnect(context, isStartup = true, networkContext = esapCtx, internetStatus = internetStatus)) {
                 NotificationManager.cancelFailoverNotification()
                 return@withContext true
             }
 
             // ── Полный SmartConnect ────────────────────────────────────────────────
-
-
-            // Проверяем состояние интернета и запоминаем — чтобы не перезаписать в цикле
-            val internetStatus = NetworkManager.checkInternetStatus()
             when (internetStatus) {
                 0 -> {
                     GeekModeLogger.log("SmartConnect", "SmartConnect: internet is available")
@@ -520,14 +543,10 @@ object SmartConnectManager {
 
             SubscriptionHelper.checkAndSetupSubscription(context)
             val allServers = MmkvManager.decodeServerList()
-            val esapCtx = AndroidEsapManager.resolveNetworkContext(internetStatus)
-            val esapMode = AndroidEsapManager.resolveCurrentMode()
-            activeEsapCtx = esapCtx
-            activeEsapMode = esapMode
             AndroidEsapManager.startSmartConnectBatch()
             val filteredServers = AndroidEsapManager.rankCandidates(
                 context = context,
-                candidates = filterServers(allServers),
+                candidates = filterServers(allServers, overrideInternetStatus = internetStatus),
                 networkContext = esapCtx,
                 mode = esapMode
             )
@@ -639,7 +658,10 @@ object SmartConnectManager {
     /**
      * Switches to the next best server.
      */
-    suspend fun switchServer(context: Context): Boolean = withContext(Dispatchers.IO) {
+    suspend fun switchServer(
+        context: Context,
+        networkContext: com.kiktor.v2whitelist.core.domain.esap.EsapNetworkContext? = null
+    ): Boolean = withContext(Dispatchers.IO) {
         if (!isScanning.compareAndSet(false, true)) {
             GeekModeLogger.log("SmartConnect", "switchServer: already scanning, ignoring duplicate call")
             return@withContext false
@@ -764,15 +786,28 @@ object SmartConnectManager {
             }
 
             val allServers = MmkvManager.decodeServerList()
-            val switchInternetStatus = if (!V2RayServiceManager.isRunning()) NetworkManager.checkInternetStatus() else null
-            val esapCtx = AndroidEsapManager.resolveNetworkContext(switchInternetStatus)
+            val esapCtx = when {
+                networkContext != null -> {
+                    AndroidEsapManager.setNetworkContext(networkContext)
+                    networkContext
+                }
+                V2RayServiceManager.isRunning() -> {
+                    val physicalState = SmartFailoverManager.arbitratePhysicalNetwork(context)
+                    AndroidEsapManager.resolveFromPhysicalState(physicalState)
+                }
+                else -> {
+                    val switchInternetStatus = NetworkManager.checkInternetStatus()
+                    AndroidEsapManager.resolveNetworkContext(switchInternetStatus)
+                }
+            }
+            val switchInternetStatus = if (esapCtx == com.kiktor.v2whitelist.core.domain.esap.EsapNetworkContext.WHITELIST) 1 else 0
             val esapMode = AndroidEsapManager.resolveCurrentMode()
             activeEsapCtx = esapCtx
             activeEsapMode = esapMode
             AndroidEsapManager.startSmartConnectBatch()
             val filteredServers = AndroidEsapManager.rankCandidates(
                 context = context,
-                candidates = filterServers(allServers, excludeGuid = currentGuid),
+                candidates = filterServers(allServers, excludeGuid = currentGuid, overrideInternetStatus = switchInternetStatus),
                 networkContext = esapCtx,
                 mode = esapMode
             )
@@ -782,7 +817,14 @@ object SmartConnectManager {
             }
 
             // ── Быстрый путь: Топ-кэш (Auto Failover) ──────────────────────────────
-            if (checkVipCacheAndConnect(context, isStartup = false, excludeGuid = currentGuid)) {
+            if (checkVipCacheAndConnect(
+                    context = context,
+                    isStartup = false,
+                    excludeGuid = currentGuid,
+                    networkContext = esapCtx,
+                    internetStatus = switchInternetStatus
+                )
+            ) {
                 NotificationManager.cancelFailoverNotification()
                 return@withContext true
             }
@@ -792,6 +834,7 @@ object SmartConnectManager {
                     context,
                     filteredServers,
                     isStartup = false,
+                    internetStatus = switchInternetStatus,
                     sendStatus = { status -> sendStatus(context, status) },
                     connectToBest = { candidate, startup -> connectToBest(context, candidate, startup, networkContext = esapCtx) }
                 )

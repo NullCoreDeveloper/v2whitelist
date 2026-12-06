@@ -590,14 +590,17 @@ object V2RayServiceManager {
         }.getOrDefault(-1L)
     }
 
-    fun updateActiveServerForMultiTunnel(guid: String) {
+    fun updateActiveServerForMultiTunnel(
+        guid: String,
+        networkContext: com.kiktor.v2whitelist.core.domain.esap.EsapNetworkContext = AndroidEsapManager.resolveNetworkContext()
+    ) {
         val profile = MmkvManager.decodeServerConfig(guid) ?: return
         currentConfig = profile
         MmkvManager.setSelectServer(guid)
         MmkvManager.encodeRunningServerConfig(profile)
         NotificationManager.showNotification(profile)
         getService()?.let { svc ->
-            AndroidEsapManager.onSessionStarted(svc.applicationContext, guid, profile)
+            AndroidEsapManager.onSessionStarted(svc.applicationContext, guid, profile, networkContext = networkContext)
             MessageUtil.sendMsg2UI(svc, AppConfig.MSG_STATE_START_SUCCESS, "")
         }
     }

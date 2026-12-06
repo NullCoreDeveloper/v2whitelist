@@ -282,8 +282,9 @@ object SmartFailoverManager {
                 return
             }
             updatePhysicalOfflineState(false)
-            GeekModeLogger.log("Failover", "Killswitch recovery: physical network available ($state), searching for server...")
-            SmartConnectManager.switchServer(service.applicationContext)
+            val recoveryEsapCtx = AndroidEsapManager.resolveFromPhysicalState(state)
+            GeekModeLogger.log("Failover", "Killswitch recovery: physical network available ($state, esap=$recoveryEsapCtx), searching for server...")
+            SmartConnectManager.switchServer(service.applicationContext, networkContext = recoveryEsapCtx)
         } finally {
             isSwitching.set(false)
         }
@@ -434,23 +435,27 @@ object SmartFailoverManager {
             }
 
             AndroidEsapManager.onSessionEnded(service.applicationContext, endedByFailure = true)
+            val failoverEsapCtx = AndroidEsapManager.resolveFromPhysicalState(physicalState)
 
             if (AndroidMultiTunnelManager.isActive()) {
                 val instantSlot = AndroidMultiTunnelManager.tryInstantFailover(reason)
                 if (instantSlot != null) {
-                    V2RayServiceManager.updateActiveServerForMultiTunnel(instantSlot.serverGuid)
+                    V2RayServiceManager.updateActiveServerForMultiTunnel(
+                        instantSlot.serverGuid,
+                        networkContext = failoverEsapCtx
+                    )
                     stallDetector?.reset()
                     GeekModeLogger.log(
                         "MultiTunnel",
-                        "Instant failover succeeded -> ${instantSlot.chainTag} (${instantSlot.serverRemarks}) without Xray/TUN restart"
+                        "Instant failover succeeded -> ${instantSlot.chainTag} (${instantSlot.serverRemarks}) without Xray/TUN restart [esap=$failoverEsapCtx]"
                     )
                     return
                 }
             }
 
-            GeekModeLogger.log("Failover", "Triggering SmartConnectManager.switchServer due to: $reason")
+            GeekModeLogger.log("Failover", "Triggering SmartConnectManager.switchServer due to: $reason [esap=$failoverEsapCtx]")
             NotificationManager.showFailoverNotification()
-            val switched = SmartConnectManager.switchServer(service.applicationContext)
+            val switched = SmartConnectManager.switchServer(service.applicationContext, networkContext = failoverEsapCtx)
             if (!switched) {
                 val killswitchOn = SettingsManager.isVpnMode() &&
                     MmkvManager.decodeSettingsBool(AppConfig.PREF_VPN_KILLSWITCH, false)

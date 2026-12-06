@@ -38,8 +38,9 @@ class EsapDashboardActivity : BaseActivity() {
 
     private val binding by lazy { ActivityEsapDashboardBinding.inflate(layoutInflater) }
 
-    private var selectedContext = EsapNetworkContext.WHITELIST
+    private var selectedContext = AndroidEsapManager.resolveNetworkContext()
     private var selectedMode = EsapMode.STANDARD
+    private var userChangedContext = false
     private val expandedReportIds = HashSet<String>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -52,17 +53,44 @@ class EsapDashboardActivity : BaseActivity() {
 
         AndroidEsapManager.ensureLoaded(this)
 
-        binding.toggleEsapContext.check(R.id.btn_esap_wl)
+        binding.toggleEsapContext.check(
+            if (selectedContext == EsapNetworkContext.WHITELIST) R.id.btn_esap_wl else R.id.btn_esap_bl
+        )
         binding.toggleEsapMode.check(R.id.btn_esap_mode_std)
+
+        lifecycleScope.launch {
+            val resolved = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    if (com.kiktor.v2whitelist.handler.V2RayServiceManager.isRunning()) {
+                        val phys = com.kiktor.v2whitelist.handler.SmartFailoverManager.arbitratePhysicalNetwork(this@EsapDashboardActivity)
+                        AndroidEsapManager.resolveFromPhysicalState(phys)
+                    } else {
+                        val status = com.kiktor.v2whitelist.handler.NetworkManager.checkInternetStatus()
+                        AndroidEsapManager.resolveNetworkContext(status)
+                    }
+                }.getOrElse { AndroidEsapManager.resolveNetworkContext() }
+            }
+            if (!userChangedContext && selectedContext != resolved) {
+                selectedContext = resolved
+                binding.toggleEsapContext.check(
+                    if (resolved == EsapNetworkContext.WHITELIST) R.id.btn_esap_wl else R.id.btn_esap_bl
+                )
+                render(AndroidEsapManager.state.value)
+            }
+        }
 
         binding.toggleEsapContext.addOnButtonCheckedListener { _, checkedId, isChecked ->
             if (!isChecked) return@addOnButtonCheckedListener
-            selectedContext = if (checkedId == R.id.btn_esap_bl) {
+            val next = if (checkedId == R.id.btn_esap_bl) {
                 EsapNetworkContext.BLACKLIST
             } else {
                 EsapNetworkContext.WHITELIST
             }
-            render(AndroidEsapManager.state.value)
+            if (next != selectedContext) {
+                userChangedContext = true
+                selectedContext = next
+                render(AndroidEsapManager.state.value)
+            }
         }
 
         binding.toggleEsapMode.addOnButtonCheckedListener { _, checkedId, isChecked ->
@@ -101,6 +129,11 @@ class EsapDashboardActivity : BaseActivity() {
                 }
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        AndroidEsapManager.refreshFromDiskIfNeeded(this)
     }
 
     private fun currentEsapLocale(): EsapLocale {
