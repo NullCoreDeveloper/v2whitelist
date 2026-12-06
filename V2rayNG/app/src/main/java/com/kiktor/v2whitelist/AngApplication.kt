@@ -147,8 +147,9 @@ class AngApplication : Application(), Configuration.Provider {
                 .setGravity(android.view.Gravity.BOTTOM, 0, 200)
                 .apply()
 
-            CoroutineScope(Dispatchers.Main).launch {
+            CoroutineScope(Dispatchers.IO).launch {
                 SubscriptionHelper.checkAndSetupSubscription(this@AngApplication)
+                SubscriptionHelper.syncRemoteDefaultsIfDue(this@AngApplication)
             }
 
             // Регистрируем фоновое обновление подписки раз в час

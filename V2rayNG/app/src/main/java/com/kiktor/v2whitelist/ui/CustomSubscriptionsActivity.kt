@@ -142,6 +142,15 @@ class CustomSubscriptionsActivity : BaseActivity() {
                 }
 
                 if (existingItem != null) {
+                    val newScenariosNorm = com.kiktor.v2whitelist.core.subscription.model.CustomSubData.normalizeScenarios(selectedScenarios)
+                    val oldScenariosNorm = com.kiktor.v2whitelist.core.subscription.model.CustomSubData.normalizeScenarios(existingItem.targetScenarios)
+                    val editedFieldsChanged = existingItem.name.trim() != name ||
+                        existingItem.url.trim() != url ||
+                        existingItem.filter.trim() != filter ||
+                        existingItem.groupRegex.trim() != groupRegex ||
+                        existingItem.sharePercent != sharePercent ||
+                        oldScenariosNorm != newScenariosNorm
+
                     existingItem.name = name
                     existingItem.url = url
                     existingItem.filter = filter
@@ -149,6 +158,9 @@ class CustomSubscriptionsActivity : BaseActivity() {
                     existingItem.sharePercent = sharePercent
                     existingItem.targetScenarios = selectedScenarios
                     existingItem.lastUpdateFailed = false
+                    if (editedFieldsChanged && existingItem.id.startsWith("def_")) {
+                        existingItem.userModified = true
+                    }
                     val allSubs = MmkvManager.decodeSubscriptions()
                     allSubs.find { it.guid == "custom_sub_${existingItem.id}" }?.let {
                         it.subscription.remarks = name
@@ -422,6 +434,7 @@ class CustomSubscriptionsActivity : BaseActivity() {
         var lastUpdated: Long = 0L,
         var sharePercent: Int? = null,
         var lastUpdateFailed: Boolean = false,
-        var targetScenarios: List<String> = emptyList()
+        var targetScenarios: List<String> = emptyList(),
+        var userModified: Boolean = false
     )
 }

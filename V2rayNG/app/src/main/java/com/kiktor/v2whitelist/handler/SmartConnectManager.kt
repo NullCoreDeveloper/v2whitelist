@@ -423,6 +423,7 @@ object SmartConnectManager {
                                     "SmartConnect",
                                     "VPN активен: запуск отложенного фонового обновления подписок через SubscriptionUpdaterWorker"
                                 )
+                                SubscriptionHelper.syncRemoteDefaultsIfDue(context.applicationContext)
                                 com.kiktor.v2whitelist.service.SubscriptionUpdaterWorker.runOnce(context.applicationContext)
                             } catch (e: Exception) {
                                 GeekModeLogger.log("SmartConnect", "smartConnect: deferred worker trigger failed: $e")
