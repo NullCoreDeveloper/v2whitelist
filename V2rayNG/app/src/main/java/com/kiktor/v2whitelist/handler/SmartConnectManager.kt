@@ -318,6 +318,21 @@ object SmartConnectManager {
 
     private suspend fun connectToBest(context: Context, best: Triple<String, ProfileItem, Long>, isStartup: Boolean = false, isFromVipCache: Boolean = false) {
         val subId = best.second.subscriptionId
+        val esapCtx = AndroidEsapManager.resolveNetworkContext()
+        val esapMode = AndroidEsapManager.resolveCurrentMode()
+        val svcCount = if (esapMode == com.kiktor.v2whitelist.core.domain.esap.EsapMode.SERVICES) {
+            ServiceCheckManager.loadServices().count { it.enabled }
+        } else 0
+        AndroidEsapManager.recordSmartConnectCandidate(
+            guid = best.first,
+            profile = best.second,
+            alive = true,
+            latencyMs = best.third,
+            isExitNode = esapMode == com.kiktor.v2whitelist.core.domain.esap.EsapMode.EXIT_NODE,
+            serviceCount = svcCount
+        )
+        AndroidEsapManager.flushSmartConnectReport(context, esapCtx, esapMode)
+
         val subName = if (subId.isNotEmpty()) MmkvManager.decodeSubscription(subId)?.remarks?.takeIf { it.isNotBlank() } else null
         val subSuffix = if (subName != null) " [$subName]" else ""
         val displayName = "${best.second.remarks}$subSuffix"
@@ -491,7 +506,15 @@ object SmartConnectManager {
 
             SubscriptionHelper.checkAndSetupSubscription(context)
             val allServers = MmkvManager.decodeServerList()
-            val filteredServers = filterServers(allServers).shuffled()
+            val esapCtx = AndroidEsapManager.resolveNetworkContext(internetStatus)
+            val esapMode = AndroidEsapManager.resolveCurrentMode()
+            AndroidEsapManager.startSmartConnectBatch()
+            val filteredServers = AndroidEsapManager.rankCandidates(
+                context = context,
+                candidates = filterServers(allServers),
+                networkContext = esapCtx,
+                mode = esapMode
+            )
 
             if (filteredServers.isEmpty()) {
                 GeekModeLogger.log("SmartConnect", "No servers found in hardcoded subscription")
@@ -540,6 +563,13 @@ object SmartConnectManager {
                             best = candidate
                             break
                         } else {
+                            AndroidEsapManager.recordSmartConnectCandidate(
+                                guid = candidate.first,
+                                profile = candidate.second,
+                                alive = false,
+                                latencyMs = null,
+                                isExitNode = esapMode == com.kiktor.v2whitelist.core.domain.esap.EsapMode.EXIT_NODE
+                            )
                             if (internetStatus == 0) {
                                 sendStatus(context, context.getString(R.string.status_profile_check_failed))
                             }
@@ -689,7 +719,15 @@ object SmartConnectManager {
             }
 
             val allServers = MmkvManager.decodeServerList()
-            val filteredServers = filterServers(allServers, excludeGuid = currentGuid).shuffled()
+            val esapCtx = AndroidEsapManager.resolveNetworkContext()
+            val esapMode = AndroidEsapManager.resolveCurrentMode()
+            AndroidEsapManager.startSmartConnectBatch()
+            val filteredServers = AndroidEsapManager.rankCandidates(
+                context = context,
+                candidates = filterServers(allServers, excludeGuid = currentGuid),
+                networkContext = esapCtx,
+                mode = esapMode
+            )
 
             if (filteredServers.isEmpty()) {
                 return@withContext false
@@ -737,6 +775,14 @@ object SmartConnectManager {
                         if (NodeTesterManager.verifyProfile(context, candidate.first)) {
                             nextBest = candidate
                             break
+                        } else {
+                            AndroidEsapManager.recordSmartConnectCandidate(
+                                guid = candidate.first,
+                                profile = candidate.second,
+                                alive = false,
+                                latencyMs = null,
+                                isExitNode = esapMode == com.kiktor.v2whitelist.core.domain.esap.EsapMode.EXIT_NODE
+                            )
                         }
                     }
                 } else {

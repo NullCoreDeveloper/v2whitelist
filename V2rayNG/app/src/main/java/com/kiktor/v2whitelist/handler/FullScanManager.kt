@@ -3,6 +3,9 @@ package com.kiktor.v2whitelist.handler
 import android.content.Context
 import android.net.Uri
 import com.kiktor.v2whitelist.AppConfig
+import com.kiktor.v2whitelist.core.domain.esap.EsapMode
+import com.kiktor.v2whitelist.core.domain.esap.EsapNetworkContext
+import com.kiktor.v2whitelist.core.domain.esap.EsapServerSample
 import com.kiktor.v2whitelist.core.model.EConfigType
 import com.kiktor.v2whitelist.core.model.PersonalServersConfig
 import com.kiktor.v2whitelist.core.model.ProfileItem
@@ -79,6 +82,14 @@ object FullScanManager {
     private val pendingFragUpdates = ConcurrentHashMap<String, String>()
     private val activeEndpointJobs = CopyOnWriteArrayList<Job>()
     private val endpointSemaphore = Semaphore(4)
+    private val activeEsapSamples = ConcurrentHashMap<String, EsapServerSample>()
+
+    @Volatile
+    private var activeEsapContext: EsapNetworkContext = EsapNetworkContext.BLACKLIST
+    @Volatile
+    private var activeEsapMode: EsapMode = EsapMode.STANDARD
+    @Volatile
+    private var lastAppContext: Context? = null
 
     @Volatile
     private var flushLoopJob: Job? = null
@@ -594,13 +605,14 @@ object FullScanManager {
         }
 
         val appContext = context.applicationContext
+        lastAppContext = appContext
         scope.launch {
             if (sessionSeq.get() != sessionId) return@launch
 
             val networkCheckEnabled = MmkvManager.decodeSettingsBool(AppConfig.PREF_NETWORK_CHECK_ENABLED, true)
-            val networkCondition = if (networkCheckEnabled) {
-                val status = NetworkManager.checkInternetStatus()
-                ScanNetworkCondition.fromInternetStatus(status, networkCheckEnabled = true)
+            val rawNetStatus = if (networkCheckEnabled) NetworkManager.checkInternetStatus() else null
+            val networkCondition = if (rawNetStatus != null) {
+                ScanNetworkCondition.fromInternetStatus(rawNetStatus, networkCheckEnabled = true)
             } else {
                 ScanNetworkCondition.UNKNOWN
             }
@@ -610,6 +622,15 @@ object FullScanManager {
             PersonalServersManager.sanitizeExitNode()
             val endpointEffective = isEndpointCheckActive()
             val checkServices = isServiceCheckEnabledForScan(endpointEffective)
+            val esapContext = AndroidEsapManager.resolveNetworkContext(rawNetStatus)
+            val esapMode = AndroidEsapManager.resolveCurrentMode(
+                isEndpointActive = endpointEffective,
+                isServiceCheckEnabled = checkServices
+            )
+            val esapRegexMap = AndroidEsapManager.buildGroupRegexMap()
+            activeEsapSamples.clear()
+            activeEsapContext = esapContext
+            activeEsapMode = esapMode
 
             ServerListStore.ensureLoaded(appContext)
             ServerListStore.reloadBaseIfNeeded(appContext)
@@ -625,10 +646,18 @@ object FullScanManager {
                     MmkvManager.clearAllTestDelayResults(rawGuids)
                     val vipSet = MmkvManager.getVipCache().toSet()
                     val vipGuids = rawGuids.filter { it in vipSet }
-                    // Перемешиваем обычные сервера, чтобы пачки зависающих нод одной подписки
-                    // не забивали одновременно все verify-воркеры.
-                    val regularShuffled = rawGuids.filterNot { it in vipSet }.shuffled()
-                    vipGuids + regularShuffled
+                    val regularPairs = rawGuids.filterNot { it in vipSet }
+                        .mapNotNull { g ->
+                            (ServerListStore.getCachedProfile(g) ?: MmkvManager.decodeServerConfig(g))?.let { g to it }
+                        }
+                    val regularRanked = AndroidEsapManager.rankCandidates(
+                        context = appContext,
+                        candidates = regularPairs,
+                        networkContext = esapContext,
+                        mode = esapMode,
+                        regexMap = esapRegexMap
+                    ).map { it.first }
+                    vipGuids + regularRanked
                 }
                 FullScanMode.VIP_PING,
                 FullScanMode.ALIVE_PING -> {
@@ -746,6 +775,12 @@ object FullScanManager {
 
                     ServerListStore.putInspectionInMemory(guid, baseInfo)
                     pendingMmkvWrites[guid] = baseInfo
+                    if (mode == FullScanMode.FULL) {
+                        val p = ServerListStore.getCachedProfile(guid) ?: MmkvManager.decodeServerConfig(guid)
+                        if (p != null && !PersonalServersConfig.isPersonalServer(p.subscriptionId)) {
+                            activeEsapSamples[guid] = AndroidEsapManager.buildSampleFromInspection(p, baseInfo, esapRegexMap)
+                        }
+                    }
                     if (baseInfo.alive && (baseInfo.fragMode == "tcp" || baseInfo.fragMode == "record")) {
                         pendingFragUpdates[guid] = baseInfo.fragMode
                     }
@@ -765,6 +800,12 @@ object FullScanManager {
                                     )
                                     ServerListStore.putInspectionInMemory(guid, updated)
                                     pendingMmkvWrites[guid] = updated
+                                    if (mode == FullScanMode.FULL) {
+                                        val p = ServerListStore.getCachedProfile(guid) ?: MmkvManager.decodeServerConfig(guid)
+                                        if (p != null && !PersonalServersConfig.isPersonalServer(p.subscriptionId)) {
+                                            activeEsapSamples[guid] = AndroidEsapManager.buildSampleFromInspection(p, updated, esapRegexMap)
+                                        }
+                                    }
                                     if (mode == FullScanMode.VIP_FIND && passed) {
                                         MmkvManager.addVipServer(guid)
                                         ServerListStore.refreshVipFromMmkv()
@@ -840,6 +881,17 @@ object FullScanManager {
                                     failedCount = finalFailed
                                 )
                             )
+                            val batch = activeEsapSamples.values.toList()
+                            activeEsapSamples.clear()
+                            if (batch.isNotEmpty()) {
+                                AndroidEsapManager.recordFullScanReport(
+                                    context = appContext,
+                                    samples = batch,
+                                    networkContext = esapContext,
+                                    mode = esapMode,
+                                    interrupted = false
+                                )
+                            }
                         }
                         GeekModeLogger.log(
                             "FullScan",
@@ -908,6 +960,18 @@ object FullScanManager {
                     failedCount = cur.failedCount
                 )
             )
+            val batch = activeEsapSamples.values.toList()
+            activeEsapSamples.clear()
+            val ctx = lastAppContext
+            if (ctx != null && batch.isNotEmpty()) {
+                AndroidEsapManager.recordFullScanReport(
+                    context = ctx,
+                    samples = batch,
+                    networkContext = activeEsapContext,
+                    mode = activeEsapMode,
+                    interrupted = true
+                )
+            }
         }
         GeekModeLogger.log("FullScan", "Scan (${cur.mode}) stopped by user (${cur.completedCount}/${cur.totalCount})")
         ServerListStore.bumpRevision()

@@ -355,6 +355,9 @@ object NodeTesterManager {
                     }
 
                     val mbps = SpeedtestManager.measureSpeedThroughProxy(testPortForSpeed, bytes, timeout)
+                    if (mbps != null) {
+                        AndroidEsapManager.recordMeasuredSpeed(guid, mbps)
+                    }
                     
                     if (!currentCoroutineContext().isActive) return false
                     

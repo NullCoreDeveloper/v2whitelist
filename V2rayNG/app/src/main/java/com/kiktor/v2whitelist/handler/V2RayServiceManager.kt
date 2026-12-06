@@ -445,6 +445,7 @@ object V2RayServiceManager {
             NotificationManager.startSpeedNotification(currentConfig)
             startFailoverMonitor()
             AndroidMultiTunnelManager.onConnected(service.applicationContext, guid, config.remarks)
+            AndroidEsapManager.onSessionStarted(service.applicationContext, guid, config)
             notifyLanSharingIfEnabled(service)
         } catch (e: Exception) {
             Log.e(AppConfig.TAG, "startCoreLoop: Failed to send startup notifications", e)
@@ -483,6 +484,9 @@ object V2RayServiceManager {
         
         SmartFailoverManager.stopFailoverMonitor()
         AndroidMultiTunnelManager.onDisconnected()
+        getService()?.applicationContext?.let { ctx ->
+            AndroidEsapManager.onSessionEnded(ctx, endedByFailure = false)
+        }
 
         if (coreController.isRunning) {
             Log.i(AppConfig.TAG, "stopCoreLoop: stopping V2Ray core loop synchronously...")
@@ -593,6 +597,7 @@ object V2RayServiceManager {
         MmkvManager.encodeRunningServerConfig(profile)
         NotificationManager.showNotification(profile)
         getService()?.let { svc ->
+            AndroidEsapManager.onSessionStarted(svc.applicationContext, guid, profile)
             MessageUtil.sendMsg2UI(svc, AppConfig.MSG_STATE_START_SUCCESS, "")
         }
     }
@@ -857,6 +862,9 @@ object V2RayServiceManager {
                     Log.i(AppConfig.TAG, "MSG_STATE_SWITCH_SERVER: target guid=$guid")
                     SmartFailoverManager.stopFailoverMonitor()
         AndroidMultiTunnelManager.onDisconnected()
+        getService()?.applicationContext?.let { ctx ->
+            AndroidEsapManager.onSessionEnded(ctx, endedByFailure = false)
+        }
                     if (coreController.isRunning) {
                         stopCoreLoopForHotSwap()
                         Log.i(AppConfig.TAG, "MSG_STATE_SWITCH_SERVER: old core stopped")

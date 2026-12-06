@@ -844,6 +844,7 @@ object SubscriptionHelper {
             }
 
             MessageUtil.sendMsg2UI(context, AppConfig.MSG_STATE_RELOAD_SERVER_LIST, "")
+            AndroidEsapManager.precomputeAllAsync(context)
         } finally {
             updateMutex.unlock()
         }

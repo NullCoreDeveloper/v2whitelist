@@ -433,6 +433,8 @@ object SmartFailoverManager {
                 }
             }
 
+            AndroidEsapManager.onSessionEnded(service.applicationContext, endedByFailure = true)
+
             if (AndroidMultiTunnelManager.isActive()) {
                 val instantSlot = AndroidMultiTunnelManager.tryInstantFailover(reason)
                 if (instantSlot != null) {
