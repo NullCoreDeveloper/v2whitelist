@@ -519,7 +519,12 @@ class DesktopAppState(
         networkStatusProvider = { networkStatus.value },
         bindInterfaceProvider = { if (DesktopTunManager.isTunActive) activeTunBindInterface else null },
         scope = scope,
-        esapManager = esapManager
+        esapManager = esapManager,
+        onNetworkStatusDetected = { status ->
+            if (status != NetworkStatusChecker.STATUS_NO_INTERNET) {
+                networkStatus.value = status
+            }
+        }
     )
 
     private val multiTunnelBridge = DesktopMultiTunnelBridge(
@@ -1913,22 +1918,56 @@ class DesktopAppState(
         }
     }
 
+    private suspend fun detectAndUpdatePhysicalNetworkStatus(
+        timeoutMs: Long = 1800L,
+        allowNoInternet: Boolean = false
+    ) {
+        if (!networkCheckEnabled.value) {
+            networkStatus.value = NetworkStatusChecker.STATUS_FULL_INTERNET
+            return
+        }
+        if (DesktopTunManager.isTunActive) return
+        val client = NetworkStatusChecker.createCheckClient(timeoutMs = timeoutMs)
+        try {
+            val status = withContext(Dispatchers.IO) {
+                val ya = async {
+                    NetworkStatusChecker.checkHttpAccess(
+                        client,
+                        "https://${networkCheckFallbackDomain.value.trim().ifBlank { "ya.ru" }}"
+                    )
+                }
+                val google = async {
+                    NetworkStatusChecker.checkHttpAccess(
+                        client,
+                        "https://${networkCheckPrimaryDomain.value.trim().ifBlank { "google.com" }}"
+                    )
+                }
+                val yaOk = ya.await()
+                val googleOk = google.await()
+                when {
+                    yaOk && googleOk -> NetworkStatusChecker.STATUS_FULL_INTERNET
+                    yaOk && !googleOk -> NetworkStatusChecker.STATUS_WHITELIST_ONLY
+                    else -> NetworkStatusChecker.STATUS_NO_INTERNET
+                }
+            }
+            if (allowNoInternet || status != NetworkStatusChecker.STATUS_NO_INTERNET) {
+                networkStatus.value = status
+            }
+        } finally {
+            client.close()
+        }
+    }
+
     fun checkNetworkStatus() {
         if (isCheckingNetwork.value) return
         scope.launch {
             isCheckingNetwork.value = true
             try {
-                val client = NetworkStatusChecker.createCheckClient(timeoutMs = 3000L)
-                val ya = NetworkStatusChecker.checkHttpAccess(client, "https://${networkCheckFallbackDomain.value.trim().ifBlank { "ya.ru" }}")
-                val google = NetworkStatusChecker.checkHttpAccess(client, "https://${networkCheckPrimaryDomain.value.trim().ifBlank { "google.com" }}")
-                client.close()
-
-                networkStatus.value = when {
-                    ya && google -> NetworkStatusChecker.STATUS_FULL_INTERNET
-                    ya && !google -> NetworkStatusChecker.STATUS_WHITELIST_ONLY
-                    else -> NetworkStatusChecker.STATUS_NO_INTERNET
+                // Не перезаписываем статус сети (БС/ЧС) проверкой сквозь активный VPN/TUN:
+                // через рабочий туннель google.com всегда доступен, что ломает контекст ЭСАП.
+                if (!DesktopTunManager.isTunActive && coreState.value != DesktopCoreState.RUNNING) {
+                    detectAndUpdatePhysicalNetworkStatus(timeoutMs = 3000L, allowNoInternet = true)
                 }
-
                 fetchExitIp()
             } catch (e: Exception) {
                 GeekModeLogger.log("NetworkStatus", "Ошибка проверки сети: ${e.message}")
@@ -2642,6 +2681,8 @@ class DesktopAppState(
                     DesktopTunManager.ensureStopped(sessionSudoPassword)
                 }
             }
+            // Определяем реальный контекст физической сети (БС/ЧС), пока TUN снят
+            detectAndUpdatePhysicalNetworkStatus(timeoutMs = 1500L, allowNoInternet = false)
             // В TUN-режиме на Windows привязываем исходящие сокеты Xray к физическому адаптеру,
             // иначе трафик ядра (прямой/до сервера) заворачивается обратно в TUN и ломает интернет.
             val tunBindInterface = if (isTunMode && DesktopTunManager.isWindows)
@@ -2799,7 +2840,6 @@ class DesktopAppState(
                         }
                     }
                 }
-                checkNetworkStatus()
                 fetchExitIp()
                 _smartConnectStatus.value = null
                 onEsapSessionStarted(guid, profile)
