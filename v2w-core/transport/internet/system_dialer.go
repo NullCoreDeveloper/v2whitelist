@@ -221,9 +221,33 @@ type FakePacketConn struct {
 	net.Conn
 }
 
+// SafeUDPAddr converts a stream connection address (including synthetic pipe addresses) to *net.UDPAddr without panicking.
+func SafeUDPAddr(addr net.Addr) *net.UDPAddr {
+	switch a := addr.(type) {
+	case *net.UDPAddr:
+		if a != nil {
+			return a
+		}
+	case *net.TCPAddr:
+		if a != nil {
+			return &net.UDPAddr{IP: a.IP, Port: a.Port, Zone: a.Zone}
+		}
+	}
+	return &net.UDPAddr{IP: []byte{0, 0, 0, 0}}
+}
+
+// AsPacketConn wraps a dialed net.Conn into net.PacketConn and resolves a safe remote UDP address.
+// The boolean result reports whether the underlying connection is a real PacketConnWrapper (UDP socket).
+func AsPacketConn(raw net.Conn) (net.PacketConn, *net.UDPAddr, bool) {
+	if wrapper, ok := raw.(*PacketConnWrapper); ok && wrapper != nil {
+		return wrapper.PacketConn, SafeUDPAddr(raw.RemoteAddr()), true
+	}
+	return &FakePacketConn{Conn: raw}, SafeUDPAddr(raw.RemoteAddr()), false
+}
+
 func (c *FakePacketConn) ReadFrom(p []byte) (n int, addr net.Addr, err error) {
 	n, err = c.Read(p)
-	return n, &net.UDPAddr{IP: c.Conn.RemoteAddr().(*net.TCPAddr).IP, Port: c.Conn.RemoteAddr().(*net.TCPAddr).Port}, err
+	return n, SafeUDPAddr(c.Conn.RemoteAddr()), err
 }
 
 func (c *FakePacketConn) WriteTo(p []byte, _ net.Addr) (n int, err error) {
@@ -231,5 +255,5 @@ func (c *FakePacketConn) WriteTo(p []byte, _ net.Addr) (n int, err error) {
 }
 
 func (c *FakePacketConn) LocalAddr() net.Addr {
-	return &net.UDPAddr{IP: c.Conn.LocalAddr().(*net.TCPAddr).IP, Port: c.Conn.LocalAddr().(*net.TCPAddr).Port}
+	return SafeUDPAddr(c.Conn.LocalAddr())
 }

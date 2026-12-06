@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -383,6 +384,59 @@ func TestBuildProxyHandlerVMessAndSS2022(t *testing.T) {
 		shandler, herr := BuildProxyHandler(scfg, sstream)
 		if herr != nil || shandler == nil {
 			t.Fatalf("BuildProxyHandler failed for %s: %v", link, herr)
+		}
+	}
+}
+
+func TestHysteria2ExitNodeChainNoPanic(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	go func() {
+		for {
+			conn, acceptErr := ln.Accept()
+			if acceptErr != nil {
+				return
+			}
+			_ = conn.Close()
+		}
+	}()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+
+	opts := ScanOptions{
+		EndpointURL:       "hysteria2://secret@127.0.0.1:19999?security=tls&sni=example.com#ExitHy2",
+		EndpointE2E:       true,
+		DestURL:           "http://cp.cloudflare.com/generate_204",
+		TimeoutSec:        1,
+		TCPConcurrency:    2,
+		VerifyConcurrency: 2,
+	}
+	links := []string{
+		"vless://11111111-1111-1111-1111-111111111111@" + ln.Addr().String() + "?security=none#Transit",
+	}
+
+	var completed atomic.Bool
+	RunScanPipeline(ctx, links, opts, ScanEventCallbacks{
+		OnComplete: func(_, _, _ int64) {
+			completed.Store(true)
+		},
+	})
+	if !completed.Load() {
+		t.Fatal("expected scan pipeline to complete without panicking")
+	}
+}
+
+func TestParseNodeURLMissingUserinfoReturnsError(t *testing.T) {
+	for _, raw := range []string{
+		"hysteria2://example.com:443?sni=example.com#NoAuth",
+		"vless://example.com:443?security=none#NoUUID",
+	} {
+		if _, _, _, err := ParseNodeURL(raw); err == nil {
+			t.Fatalf("expected error for malformed URL without userinfo: %s", raw)
 		}
 	}
 }

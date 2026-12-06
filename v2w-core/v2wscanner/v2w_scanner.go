@@ -834,7 +834,13 @@ func ParseNodeURL(rawURL string) (any, *internet.MemoryStreamConfig, net.Destina
 		if err != nil {
 			return nil, nil, net.Destination{}, err
 		}
-		password := u.User.Username()
+		password := ""
+		if u.User != nil {
+			password = u.User.Username()
+		}
+		if password == "" {
+			return nil, nil, net.Destination{}, fmt.Errorf("missing hysteria2 auth userinfo")
+		}
 		host := u.Hostname()
 		portStr := u.Port()
 		port, _ := strconv.Atoi(portStr)
@@ -887,7 +893,13 @@ func ParseNodeURL(rawURL string) (any, *internet.MemoryStreamConfig, net.Destina
 		return nil, nil, net.Destination{}, fmt.Errorf("unsupported protocol: %s", u.Scheme)
 	}
 
-	uuid := u.User.Username()
+	uuid := ""
+	if u.User != nil {
+		uuid = u.User.Username()
+	}
+	if uuid == "" {
+		return nil, nil, net.Destination{}, fmt.Errorf("missing vless user uuid")
+	}
 	serverIP := u.Hostname()
 	portStr := u.Port()
 	port, err := strconv.Atoi(portStr)

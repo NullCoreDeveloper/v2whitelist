@@ -6,7 +6,6 @@ import (
 	"math/rand"
 	"net/http"
 	"net/url"
-	"reflect"
 	"runtime"
 	"strconv"
 	"sync"
@@ -17,7 +16,6 @@ import (
 	"github.com/kiktor/v2w-core/common"
 	"github.com/kiktor/v2w-core/common/errors"
 	"github.com/kiktor/v2w-core/common/net"
-	"github.com/kiktor/v2w-core/common/net/cnc"
 	"github.com/kiktor/v2w-core/transport/internet"
 	"github.com/kiktor/v2w-core/transport/internet/hysteria/congestion"
 	"github.com/kiktor/v2w-core/transport/internet/hysteria/congestion/bbr"
@@ -54,9 +52,15 @@ func (c *client) status() status {
 }
 
 func (c *client) close() {
-	c.conn.CloseWithError(closeErrCodeOK, "")
-	c.tr.Close()
-	c.pktConn.Close()
+	if c.conn != nil {
+		_ = c.conn.CloseWithError(closeErrCodeOK, "")
+	}
+	if c.tr != nil {
+		_ = c.tr.Close()
+	}
+	if c.pktConn != nil {
+		_ = c.pktConn.Close()
+	}
 	c.conn = nil
 	c.tr = nil
 	c.pktConn = nil
@@ -120,18 +124,8 @@ func (c *client) dial(ctx context.Context) error {
 			return nil, errors.New("")
 		}
 
-		var pktConn net.PacketConn
-
-		switch c := conn.(type) {
-		case *internet.PacketConnWrapper:
-			pktConn = c.PacketConn
-		case *cnc.Connection:
-			pktConn = &internet.FakePacketConn{Conn: c}
-		default:
-			panic(reflect.TypeOf(c))
-		}
-
-		return pktConn, nil
+		hopConn, _, _ := internet.AsPacketConn(conn)
+		return hopConn, nil
 	}
 
 	var pktConn net.PacketConn
@@ -147,18 +141,9 @@ func (c *client) dial(ctx context.Context) error {
 	if err != nil {
 		return errors.New("failed to dial to dest").Base(err)
 	}
-	switch c := raw.(type) {
-	case *internet.PacketConnWrapper:
-		pktConn = c.PacketConn
-		udpAddr = raw.RemoteAddr().(*net.UDPAddr)
-	case *cnc.Connection:
-		pktConn = &internet.FakePacketConn{Conn: c}
-		udpAddr = &net.UDPAddr{IP: c.RemoteAddr().(*net.TCPAddr).IP, Port: c.RemoteAddr().(*net.TCPAddr).Port}
-	default:
-		panic(reflect.TypeOf(c))
-	}
+	pktConn, udpAddr, isRealPacketConn := internet.AsPacketConn(raw)
 
-	if len(quicParams.UdpHop.Ports) > 0 {
+	if isRealPacketConn && len(quicParams.UdpHop.Ports) > 0 {
 		pktConn = udphop.NewUDPHopPacketConn(udphop.ToAddrs(udpAddr.IP, quicParams.UdpHop.Ports), time.Duration(quicParams.UdpHop.IntervalMin)*time.Second, time.Duration(quicParams.UdpHop.IntervalMax)*time.Second, udpHopDialer, pktConn, index)
 	}
 
@@ -195,7 +180,7 @@ func (c *client) dial(ctx context.Context) error {
 			CommonHeaderPadding: []string{AuthRequestPadding.String()},
 		},
 	}
-	resp, err := rt.RoundTrip(req)
+	resp, err := rt.RoundTrip(req.WithContext(ctx))
 	if err != nil {
 		if conn != nil {
 			_ = conn.CloseWithError(closeErrCodeProtocolError, "")
@@ -205,7 +190,10 @@ func (c *client) dial(ctx context.Context) error {
 		return err
 	}
 	if resp.StatusCode != StatusAuthOK {
-		_ = conn.CloseWithError(closeErrCodeProtocolError, "")
+		_ = resp.Body.Close()
+		if conn != nil {
+			_ = conn.CloseWithError(closeErrCodeProtocolError, "")
+		}
 		_ = tr.Close()
 		_ = pktConn.Close()
 		return errors.New("auth failed code ", resp.StatusCode)
@@ -229,7 +217,12 @@ func (c *client) dial(ctx context.Context) error {
 	case "force-brutal":
 		congestion.UseBrutal(conn, quicParams.BrutalUp, quicParams.BrutalDisableLossCompensation)
 	default:
-		panic(quicParams.Congestion)
+		if conn != nil {
+			_ = conn.CloseWithError(closeErrCodeProtocolError, "")
+		}
+		_ = tr.Close()
+		_ = pktConn.Close()
+		return errors.New("unsupported congestion algorithm: ", quicParams.Congestion)
 	}
 
 	c.pktConn = pktConn
