@@ -11,8 +11,10 @@ object GeekModeLogger {
         get() = com.kiktor.v2whitelist.core.model.logger.GeekModeLogger.logs
 
     init {
-        com.kiktor.v2whitelist.core.model.logger.GeekModeLogger.platformLogHandler = { tag, message ->
-            android.util.Log.d(tag, message)
+        if (com.kiktor.v2whitelist.core.model.logger.GeekModeLogger.platformLogHandler == null) {
+            com.kiktor.v2whitelist.core.model.logger.GeekModeLogger.platformLogHandler = { tag, message ->
+                android.util.Log.d(tag, message)
+            }
         }
     }
 

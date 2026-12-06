@@ -98,7 +98,32 @@ class AngApplication : Application(), Configuration.Provider {
             if (!daemonAlive) {
                 com.kiktor.v2whitelist.handler.MmkvManager.encodeSettings(AppConfig.PREF_IS_SERVICE_RUNNING, false)
                 com.kiktor.v2whitelist.handler.MmkvManager.encodeSettings(AppConfig.PREF_IS_SCANNING, false)
+                com.kiktor.v2whitelist.handler.MmkvManager.encodeSettings(AppConfig.PREF_MULTI_TUNNEL_RUNTIME_ACTIVE, false)
+                com.kiktor.v2whitelist.handler.MmkvManager.encodeSettings(AppConfig.PREF_MULTI_TUNNEL_RUNTIME_SLOTS, "")
+                com.kiktor.v2whitelist.handler.MmkvManager.encodeSettings(AppConfig.PREF_MULTI_TUNNEL_RUNTIME_HAS_STANDBY, false)
             }
+
+            com.kiktor.v2whitelist.core.model.logger.GeekModeLogger.platformLogHandler = { tag, message ->
+                Log.i(tag, message)
+            }
+            androidx.core.content.ContextCompat.registerReceiver(
+                this,
+                object : android.content.BroadcastReceiver() {
+                    override fun onReceive(ctx: Context?, intent: android.content.Intent?) {
+                        if (intent?.getIntExtra("key", 0) == AppConfig.MSG_GEEK_LOG) {
+                            val raw = intent.getStringExtra("content") ?: return
+                            val sep = raw.indexOf('\u0000')
+                            if (sep > 0) {
+                                val tag = raw.substring(0, sep)
+                                val msg = raw.substring(sep + 1)
+                                com.kiktor.v2whitelist.core.model.logger.GeekModeLogger.log(tag, msg)
+                            }
+                        }
+                    }
+                },
+                android.content.IntentFilter(AppConfig.BROADCAST_ACTION_ACTIVITY),
+                com.kiktor.v2whitelist.util.Utils.receiverFlags()
+            )
 
             SettingsManager.setNightMode()
 
@@ -132,6 +157,14 @@ class AngApplication : Application(), Configuration.Provider {
             // Плановое фоновое обновление geoip.dat / geosite.dat по расписанию
             com.kiktor.v2whitelist.handler.GeoAssetsAutoUpdater.updateIfDueAsync(this)
         } else {
+            com.kiktor.v2whitelist.core.model.logger.GeekModeLogger.platformLogHandler = { tag, message ->
+                Log.i(tag, message)
+                com.kiktor.v2whitelist.util.MessageUtil.sendMsg2UI(
+                    this@AngApplication,
+                    AppConfig.MSG_GEEK_LOG,
+                    "$tag\u0000$message"
+                )
+            }
             Log.i(AppConfig.TAG, "AngApplication.onCreate: service process, skipping UI/SmartConnect init")
         }
     }

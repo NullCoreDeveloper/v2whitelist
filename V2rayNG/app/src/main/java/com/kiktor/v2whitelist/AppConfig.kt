@@ -330,6 +330,7 @@ object AppConfig {
     const val MSG_MEASURE_CONFIG_NOTIFY = 73
     const val MSG_MEASURE_CONFIG_FINISH = 74
     const val MSG_UI_STATUS_UPDATE = 80
+    const val MSG_GEEK_LOG = 81
     /** Пауза VPN (сохранить guid, остановить сервис) */
     const val MSG_STATE_PAUSE = 91
     /** Возобновить VPN (восстановить сохранённый guid и поднять туннель) */
