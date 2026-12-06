@@ -695,6 +695,10 @@
     <string name="custom_sub_empty">Нет добавленных подписок</string>
     <string name="custom_sub_added">Подписка добавлена</string>
     <string name="custom_sub_removed">Подписка удалена</string>
+    <string name="custom_sub_duplicate_title">Подписка уже существует</string>
+    <string name="custom_sub_duplicate_msg">Подписка «%1$s» с таким же URL или зеркалом уже добавлена.\n\nОбъединить новые зеркала и параметры с существующей подпиской или отменить создание?</string>
+    <string name="custom_sub_duplicate_merge">Объединить</string>
+    <string name="custom_sub_merged">Объединено с существующей подпиской</string>
 
     <!-- Update Dialog & OTA Notifications -->
     <string name="update_dialog_title">Доступна новая версия</string>

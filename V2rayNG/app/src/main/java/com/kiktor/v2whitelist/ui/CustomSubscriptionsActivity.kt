@@ -11,9 +11,12 @@ import androidx.appcompat.app.AlertDialog
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.kiktor.v2whitelist.helper.LegacySubBackupRecovery
 import com.kiktor.v2whitelist.helper.SimpleItemTouchHelperCallback
 import com.kiktor.v2whitelist.AppConfig
 import com.kiktor.v2whitelist.R
+import com.kiktor.v2whitelist.core.subscription.defaults.SubscriptionDeduplicator
+import com.kiktor.v2whitelist.core.subscription.model.CustomSubData
 import com.kiktor.v2whitelist.extension.toast
 import com.kiktor.v2whitelist.handler.MmkvManager
 import com.kiktor.v2whitelist.handler.SmartConnectManager
@@ -172,6 +175,19 @@ class CustomSubscriptionsActivity : BaseActivity() {
                     }
                     adapter.notifyDataSetChanged()
                 } else {
+                    val duplicate = customSubs.firstOrNull { SubscriptionDeduplicator.urlsOverlap(it.url, url) }
+                    if (duplicate != null) {
+                        showDuplicateSubDialog(
+                            duplicate = duplicate,
+                            name = name,
+                            url = url,
+                            filter = filter,
+                            groupRegex = groupRegex,
+                            sharePercent = sharePercent,
+                            selectedScenarios = selectedScenarios
+                        )
+                        return@setPositiveButton
+                    }
                     val sub = CustomSubItem(
                         id = System.currentTimeMillis().toString(),
                         name = name,
@@ -186,7 +202,7 @@ class CustomSubscriptionsActivity : BaseActivity() {
                     adapter.notifyItemInserted(customSubs.size - 1)
                     toast(R.string.custom_sub_added)
                 }
-                
+
                 saveCustomSubs()
                 updateEmptyState()
             }
@@ -194,48 +210,138 @@ class CustomSubscriptionsActivity : BaseActivity() {
             .show()
     }
 
+    private fun showDuplicateSubDialog(
+        duplicate: CustomSubItem,
+        name: String,
+        url: String,
+        filter: String,
+        groupRegex: String,
+        sharePercent: Int?,
+        selectedScenarios: List<String>
+    ) {
+        AlertDialog.Builder(this)
+            .setTitle(R.string.custom_sub_duplicate_title)
+            .setMessage(getString(R.string.custom_sub_duplicate_msg, duplicate.name))
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.custom_sub_duplicate_merge) { _, _ ->
+                val merged = SubscriptionDeduplicator.mergeIntoExisting(
+                    existing = CustomSubData(
+                        id = duplicate.id,
+                        name = duplicate.name,
+                        url = duplicate.url,
+                        filter = duplicate.filter,
+                        groupRegex = duplicate.groupRegex,
+                        enabled = duplicate.enabled,
+                        lastUpdated = duplicate.lastUpdated,
+                        sharePercent = duplicate.sharePercent,
+                        lastUpdateFailed = duplicate.lastUpdateFailed,
+                        targetScenarios = duplicate.targetScenarios,
+                        userModified = duplicate.userModified
+                    ),
+                    incomingName = name,
+                    incomingUrl = url,
+                    incomingFilter = filter,
+                    incomingGroupRegex = groupRegex,
+                    incomingSharePercent = sharePercent,
+                    incomingScenarios = selectedScenarios
+                )
+                duplicate.name = merged.name
+                duplicate.url = merged.url
+                duplicate.filter = merged.filter
+                duplicate.groupRegex = merged.groupRegex
+                duplicate.sharePercent = merged.sharePercent
+                duplicate.enabled = merged.enabled
+                duplicate.lastUpdateFailed = merged.lastUpdateFailed
+                duplicate.targetScenarios = merged.targetScenarios
+                duplicate.userModified = merged.userModified
+
+                val allSubs = MmkvManager.decodeSubscriptions()
+                allSubs.find { it.guid == "custom_sub_${duplicate.id}" || it.guid == duplicate.id }?.let { cache ->
+                    cache.subscription.remarks = duplicate.name
+                    cache.subscription.url = duplicate.url
+                    cache.subscription.filter = duplicate.filter
+                    cache.subscription.sharePercent = duplicate.sharePercent
+                    cache.subscription.enabled = true
+                    cache.subscription.lastUpdateFailed = false
+                    MmkvManager.encodeSubscription(cache.guid, cache.subscription)
+                }
+
+                val idx = customSubs.indexOf(duplicate)
+                if (idx >= 0) adapter.notifyItemChanged(idx) else adapter.notifyDataSetChanged()
+                saveCustomSubs()
+                updateEmptyState()
+                toast(R.string.custom_sub_merged)
+            }
+            .show()
+    }
+
     private fun loadCustomSubs() {
         val json = MmkvManager.decodeSettingsString(AppConfig.PREF_CUSTOM_SUB_URLS)
         if (!json.isNullOrEmpty()) {
             try {
-                val items = JsonUtil.fromJson(json, Array<CustomSubItem>::class.java)
-                if (items != null) {
-                    customSubs = items.toMutableList()
-                    
-                    // Обогащаем данными о последнем обновлении и сценариях
-                    val allSubs = MmkvManager.decodeSubscriptions()
-                    customSubs.forEach { sub ->
-                        val realSub = allSubs.find { it.guid == "custom_sub_${sub.id}" || it.guid == sub.id }
-                        if (!sub.enabled) {
+                val parsed = LegacySubBackupRecovery.parseCustomSubArray(json)
+                customSubs = parsed.items.map { data ->
+                    CustomSubItem(
+                        id = data.id,
+                        name = data.name,
+                        url = data.url,
+                        filter = data.filter,
+                        groupRegex = data.groupRegex,
+                        enabled = data.enabled,
+                        lastUpdated = data.lastUpdated,
+                        sharePercent = data.sharePercent,
+                        lastUpdateFailed = data.lastUpdateFailed,
+                        targetScenarios = data.targetScenarios,
+                        userModified = data.userModified
+                    )
+                }.toMutableList()
+                var needsSave = parsed.modifiedOrSanitized
+
+                // Обогащаем данными о последнем обновлении и сценариях
+                val allSubs = MmkvManager.decodeSubscriptions()
+                customSubs.forEach { sub ->
+                    val realSub = allSubs.find { it.guid == "custom_sub_${sub.id}" || it.guid == sub.id }
+                    if (!sub.enabled) {
+                        if (sub.lastUpdated != 0L || sub.lastUpdateFailed) {
                             sub.lastUpdated = 0L
                             sub.lastUpdateFailed = false
-                            if (realSub != null && (realSub.subscription.lastUpdated != 0L || realSub.subscription.enabled)) {
-                                realSub.subscription.lastUpdated = 0L
-                                realSub.subscription.enabled = false
-                                realSub.subscription.lastUpdateFailed = false
-                                MmkvManager.encodeSubscription(realSub.guid, realSub.subscription)
-                            }
-                        } else {
-                            sub.lastUpdated = realSub?.subscription?.lastUpdated ?: 0L
-                            sub.lastUpdateFailed = (realSub?.subscription?.lastUpdateFailed ?: false) && sub.enabled
+                            needsSave = true
                         }
-
-                        if (sub.targetScenarios.isEmpty()) {
-                            val defaultMatch = com.kiktor.v2whitelist.handler.DefaultSubscriptions.PREPOPULATED_SUBS.find { it.id == sub.id }
-                            if (defaultMatch != null && defaultMatch.targetScenarios.isNotEmpty()) {
-                                sub.targetScenarios = defaultMatch.targetScenarios
-                            }
+                        if (realSub != null && (realSub.subscription.lastUpdated != 0L || realSub.subscription.enabled)) {
+                            realSub.subscription.lastUpdated = 0L
+                            realSub.subscription.enabled = false
+                            realSub.subscription.lastUpdateFailed = false
+                            MmkvManager.encodeSubscription(realSub.guid, realSub.subscription)
                         }
+                    } else {
+                        sub.lastUpdated = realSub?.subscription?.lastUpdated ?: sub.lastUpdated
+                        sub.lastUpdateFailed = (realSub?.subscription?.lastUpdateFailed ?: sub.lastUpdateFailed) && sub.enabled
                     }
 
-                    // Авто-очистка призрачных подписок (удаленных до фикса бага)
-                    allSubs.forEach { sub ->
-                        if (sub.guid.startsWith("custom_sub_")) {
-                            val id = sub.guid.removePrefix("custom_sub_")
-                            if (customSubs.none { it.id == id }) {
-                                MmkvManager.removeSubscription(sub.guid)
-                            }
+                    if (sub.targetScenarios.isEmpty()) {
+                        val defaultMatch = com.kiktor.v2whitelist.handler.DefaultSubscriptions.PREPOPULATED_SUBS.find { it.id == sub.id }
+                        if (defaultMatch != null && defaultMatch.targetScenarios.isNotEmpty()) {
+                            sub.targetScenarios = defaultMatch.targetScenarios
+                            needsSave = true
                         }
+                    }
+                }
+
+                // Авто-очистка призрачных подписок (удаленных до фикса бага или битых без URL)
+                allSubs.forEach { sub ->
+                    if (sub.guid.startsWith("custom_sub_")) {
+                        val id = sub.guid.removePrefix("custom_sub_")
+                        if (customSubs.none { it.id == id } || sub.subscription.url.isBlank()) {
+                            MmkvManager.removeSubscription(sub.guid)
+                        }
+                    }
+                }
+
+                if (needsSave) {
+                    if (customSubs.isNotEmpty()) {
+                        saveCustomSubs()
+                    } else {
+                        MmkvManager.removeSettings(AppConfig.PREF_CUSTOM_SUB_URLS)
                     }
                 }
             } catch (e: Exception) {

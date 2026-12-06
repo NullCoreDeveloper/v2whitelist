@@ -688,6 +688,10 @@
     <string name="custom_sub_empty">No custom subscriptions</string>
     <string name="custom_sub_added">Subscription added</string>
     <string name="custom_sub_removed">Subscription removed</string>
+    <string name="custom_sub_duplicate_title">Subscription already exists</string>
+    <string name="custom_sub_duplicate_msg">A subscription \"%1$s\" with the same URL or mirror already exists.\n\nMerge new mirrors and parameters into the existing subscription, or cancel creation?</string>
+    <string name="custom_sub_duplicate_merge">Merge</string>
+    <string name="custom_sub_merged">Merged with existing subscription</string>
     <string name="title_last_update">Last updated: %s</string>
     <string name="title_last_update_never">Never</string>
     <string name="title_pref_check_update_now">Check for updates now</string>

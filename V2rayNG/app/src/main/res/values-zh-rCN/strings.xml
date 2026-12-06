@@ -520,6 +520,10 @@
     <string name="custom_sub_empty">暂无自定义订阅</string>
     <string name="custom_sub_added">已添加订阅</string>
     <string name="custom_sub_removed">已删除订阅</string>
+    <string name="custom_sub_duplicate_title">订阅已存在</string>
+    <string name="custom_sub_duplicate_msg">具有相同链接或镜像的订阅“%1$s”已存在。\n\n是否将其新镜像和参数合并到现有订阅，或取消创建？</string>
+    <string name="custom_sub_duplicate_merge">合并</string>
+    <string name="custom_sub_merged">已与现有订阅合并</string>
     <string name="title_last_update">上次更新: %s</string>
     <string name="title_last_update_never">从不</string>
     <string name="title_pref_check_update_now">立即检查更新</string>
