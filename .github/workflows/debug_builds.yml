@@ -64,7 +64,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: V2rayNG/app/libs/libv2ray.aar
-          key: ${{ runner.os }}-libv2ray-debug-v4-${{ hashFiles('AndroidLibXrayLite/**/*.go', 'v2w-core/**/*.go', 'AndroidLibXrayLite/go.sum', 'v2w-core/go.sum', 'patches/android-libxray-privacy-log.patch') }}
+          key: ${{ runner.os }}-libv2ray-debug-v5-${{ hashFiles('AndroidLibXrayLite/**/*.go', 'v2w-core/**/*.go', 'AndroidLibXrayLite/go.sum', 'v2w-core/go.sum', 'patches/android-libxray-privacy-log.patch', 'patches/android-libxray-multi-tunnel.patch') }}
 
       - name: Set up Go
         if: steps.cache-v2ray.outputs.cache-hit != 'true'
@@ -99,6 +99,9 @@ jobs:
           
           if ! grep -q "sanitizeCoreLogLine" AndroidLibXrayLite/libv2ray_main.go; then
             git -C AndroidLibXrayLite apply ../patches/android-libxray-privacy-log.patch
+          fi
+          if [ ! -f AndroidLibXrayLite/libv2ray_multitunnel.go ]; then
+            git -C AndroidLibXrayLite apply ../patches/android-libxray-multi-tunnel.patch
           fi
           if ! grep -q "RunV2WScanner" AndroidLibXrayLite/libv2ray_main.go; then
             sed -i '/mobasset "golang.org\/x\/mobile\/asset"/a \ \t"github.com/kiktor/v2w-core/v2wscanner"' AndroidLibXrayLite/libv2ray_main.go

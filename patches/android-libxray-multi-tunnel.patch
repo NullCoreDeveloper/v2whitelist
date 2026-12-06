@@ -1,0 +1,155 @@
+--- /dev/null
++++ b/libv2ray_multitunnel.go
+@@ -0,0 +1,152 @@
++package libv2ray
++
++import (
++	"context"
++	"errors"
++	"fmt"
++	"io"
++	"net"
++	"net/http"
++	"strings"
++	"time"
++
++	corenet "github.com/xtls/xray-core/common/net"
++	core "github.com/xtls/xray-core/core"
++	"github.com/xtls/xray-core/features/outbound"
++	"github.com/xtls/xray-core/features/routing"
++	coreserial "github.com/xtls/xray-core/infra/conf/serial"
++	"github.com/xtls/xray-core/transport/internet/tagged"
++)
++
++// AddOutboundsJson parses a JSON config fragment containing "outbounds"
++// and dynamically adds each outbound handler into the running Xray instance.
++func (x *CoreController) AddOutboundsJson(configJson string) error {
++	if strings.TrimSpace(configJson) == "" {
++		return errors.New("empty outbounds config")
++	}
++
++	config, err := coreserial.LoadJSONConfig(strings.NewReader(configJson))
++	if err != nil {
++		return fmt.Errorf("config parse error: %w", err)
++	}
++	if len(config.Outbound) == 0 {
++		return errors.New("no outbounds in config")
++	}
++
++	x.coreMutex.Lock()
++	defer x.coreMutex.Unlock()
++
++	if !x.IsRunning || x.coreInstance == nil {
++		return errors.New("core is not running")
++	}
++
++	for _, obCfg := range config.Outbound {
++		if err := core.AddOutboundHandler(x.coreInstance, obCfg); err != nil {
++			return fmt.Errorf("add outbound %s failed: %w", obCfg.Tag, err)
++		}
++	}
++	return nil
++}
++
++// RemoveOutbound removes an outbound handler by tag from the running Xray instance.
++func (x *CoreController) RemoveOutbound(tag string) error {
++	if strings.TrimSpace(tag) == "" {
++		return errors.New("empty outbound tag")
++	}
++
++	x.coreMutex.Lock()
++	defer x.coreMutex.Unlock()
++
++	if !x.IsRunning || x.coreInstance == nil {
++		return errors.New("core is not running")
++	}
++
++	om, ok := x.coreInstance.GetFeature(outbound.ManagerType()).(outbound.Manager)
++	if !ok || om == nil {
++		return errors.New("outbound manager unavailable")
++	}
++	return om.RemoveHandler(context.Background(), tag)
++}
++
++// OverrideBalancerTarget atomically pins a routing balancer to the given outbound tag.
++func (x *CoreController) OverrideBalancerTarget(balancerTag string, targetTag string) error {
++	if strings.TrimSpace(balancerTag) == "" || strings.TrimSpace(targetTag) == "" {
++		return errors.New("balancerTag and targetTag must not be empty")
++	}
++
++	x.coreMutex.Lock()
++	defer x.coreMutex.Unlock()
++
++	if !x.IsRunning || x.coreInstance == nil {
++		return errors.New("core is not running")
++	}
++
++	router := x.coreInstance.GetFeature(routing.RouterType())
++	bo, ok := router.(routing.BalancerOverrider)
++	if !ok || bo == nil {
++		return errors.New("router does not support BalancerOverrider")
++	}
++	return bo.SetOverrideTarget(balancerTag, targetTag)
++}
++
++// MeasureOutboundDelay measures HTTP round-trip latency through a specific outbound tag.
++func (x *CoreController) MeasureOutboundDelay(tag string, url string) (int64, error) {
++	if strings.TrimSpace(tag) == "" {
++		return -1, errors.New("empty outbound tag")
++	}
++	if url == "" {
++		url = "https://www.google.com/generate_204"
++	}
++
++	x.coreMutex.Lock()
++	if !x.IsRunning || x.coreInstance == nil {
++		x.coreMutex.Unlock()
++		return -1, errors.New("core is not running")
++	}
++	inst := x.coreInstance
++	dispatcher, ok := inst.GetFeature(routing.DispatcherType()).(routing.Dispatcher)
++	x.coreMutex.Unlock()
++
++	if !ok || dispatcher == nil {
++		return -1, errors.New("dispatcher unavailable")
++	}
++
++	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
++	defer cancel()
++
++	tr := &http.Transport{
++		TLSHandshakeTimeout: 4 * time.Second,
++		DisableKeepAlives:   true,
++		DialContext: func(dialCtx context.Context, network, addr string) (net.Conn, error) {
++			dest, err := corenet.ParseDestination(fmt.Sprintf("%s:%s", network, addr))
++			if err != nil {
++				return nil, err
++			}
++			return tagged.Dialer(dialCtx, dispatcher, dest, tag)
++		},
++	}
++	defer tr.CloseIdleConnections()
++
++	client := &http.Client{
++		Transport: tr,
++		Timeout:   6 * time.Second,
++	}
++
++	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
++	if err != nil {
++		return -1, err
++	}
++
++	start := time.Now()
++	resp, err := client.Do(req)
++	if err != nil {
++		return -1, err
++	}
++	_, _ = io.Copy(io.Discard, resp.Body)
++	resp.Body.Close()
++
++	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusNoContent {
++		return -1, fmt.Errorf("unexpected status: %s", resp.Status)
++	}
++	return time.Since(start).Milliseconds(), nil
++}
