@@ -373,32 +373,117 @@ tasks.matching {
             }
 
             // Если это задача упаковки DMG — пересобираем .dmg уже из переподписанного .app
+            // Используем двухшаговую схему (UDRW HFS+ -> attach -> ditto -> detach -> convert UDZO) с ретраями,
+            // т.к. `hdiutil create -srcfolder` на macOS 14/15 CI-раннерах нестабилен (APFS / Spotlight Resource busy).
             val dmgDir = layout.buildDirectory.dir("compose/binaries/main/dmg").get().asFile
             if (dmgDir.exists()) {
+                fun runCmd(vararg args: String): Pair<Int, String> {
+                    val proc = ProcessBuilder(*args).redirectErrorStream(true).start()
+                    val out = proc.inputStream.bufferedReader().readText()
+                    val code = proc.waitFor()
+                    return code to out
+                }
+
+                fun dirSizeMb(dir: File): Long {
+                    var bytes = 0L
+                    dir.walkTopDown().forEach { f ->
+                        if (f.isFile) bytes += f.length()
+                    }
+                    return ((bytes / (1024L * 1024L)) + 160L).coerceAtLeast(256L)
+                }
+
                 val dmgFiles = dmgDir.listFiles { f -> f.isFile && f.extension.equals("dmg", ignoreCase = true) } ?: emptyArray()
+                val sizeMb = dirSizeMb(macAppDir)
                 dmgFiles.forEach { dmgFile ->
-                    val stageDir = File(layout.buildDirectory.asFile.get(), "tmp/dmg-stage-${dmgFile.nameWithoutExtension}")
-                    stageDir.deleteRecursively()
-                    stageDir.mkdirs()
-                    // Копируем .app с сохранением прав/симлинков через ditto
-                    val dittoExit = ProcessBuilder("ditto", macAppDir.absolutePath, File(stageDir, macAppDir.name).absolutePath)
-                        .inheritIO().start().waitFor()
-                    if (dittoExit == 0) {
-                        ProcessBuilder("ln", "-s", "/Applications", File(stageDir, "Applications").absolutePath)
-                            .start().waitFor()
-                        dmgFile.delete()
-                        val hdiExit = ProcessBuilder(
-                            "hdiutil", "create",
-                            "-volname", "v2whitelist",
-                            "-srcfolder", stageDir.absolutePath,
-                            "-ov", "-format", "UDZO",
-                            dmgFile.absolutePath
-                        ).inheritIO().start().waitFor()
-                        if (hdiExit != 0) {
-                            throw GradleException("hdiutil create failed with exit code $hdiExit for ${dmgFile.absolutePath}")
+                    val tmpRoot = File(layout.buildDirectory.asFile.get(), "tmp/dmg-build-${dmgFile.nameWithoutExtension}")
+                    var lastError = ""
+                    var built = false
+                    for (attempt in 1..3) {
+                        tmpRoot.deleteRecursively()
+                        tmpRoot.mkdirs()
+                        val rwDmg = File(tmpRoot, "rw.dmg")
+                        val mountDir = File(tmpRoot, "mnt").apply { mkdirs() }
+                        try {
+                            val (cCode, cOut) = runCmd(
+                                "hdiutil", "create",
+                                "-size", "${sizeMb}m",
+                                "-fs", "HFS+",
+                                "-volname", "v2whitelist",
+                                "-type", "UDIF",
+                                "-ov",
+                                rwDmg.absolutePath
+                            )
+                            if (cCode != 0) {
+                                lastError = "hdiutil create (UDRW) exit=$cCode: $cOut"
+                                Thread.sleep(2500L)
+                                continue
+                            }
+
+                            val (aCode, aOut) = runCmd(
+                                "hdiutil", "attach",
+                                rwDmg.absolutePath,
+                                "-nobrowse", "-noautoopen", "-readwrite",
+                                "-mountpoint", mountDir.absolutePath
+                            )
+                            if (aCode != 0) {
+                                lastError = "hdiutil attach exit=$aCode: $aOut"
+                                Thread.sleep(2500L)
+                                continue
+                            }
+
+                            var detached = false
+                            try {
+                                val (dCode, dOut) = runCmd(
+                                    "ditto", macAppDir.absolutePath, File(mountDir, macAppDir.name).absolutePath
+                                )
+                                if (dCode != 0) {
+                                    lastError = "ditto exit=$dCode: $dOut"
+                                    Thread.sleep(2500L)
+                                    continue
+                                }
+                                val (lCode, lOut) = runCmd(
+                                    "ln", "-s", "/Applications", File(mountDir, "Applications").absolutePath
+                                )
+                                if (lCode != 0) {
+                                    lastError = "ln exit=$lCode: $lOut"
+                                    Thread.sleep(2500L)
+                                    continue
+                                }
+                                runCmd("sync")
+                                Thread.sleep(1000L)
+                            } finally {
+                                val (detCode, _) = runCmd("hdiutil", "detach", mountDir.absolutePath)
+                                detached = detCode == 0 || runCmd("hdiutil", "detach", "-force", mountDir.absolutePath).first == 0
+                            }
+                            if (!detached) {
+                                lastError = "hdiutil detach failed for ${mountDir.absolutePath}"
+                                Thread.sleep(2500L)
+                                continue
+                            }
+
+                            dmgFile.delete()
+                            val (convCode, convOut) = runCmd(
+                                "hdiutil", "convert",
+                                rwDmg.absolutePath,
+                                "-format", "UDZO",
+                                "-imagekey", "zlib-level=9",
+                                "-ov",
+                                "-o", dmgFile.absolutePath
+                            )
+                            if (convCode == 0 && dmgFile.exists()) {
+                                built = true
+                                break
+                            }
+                            lastError = "hdiutil convert exit=$convCode: $convOut"
+                            Thread.sleep(2500L)
+                        } finally {
+                            runCmd("hdiutil", "detach", "-force", mountDir.absolutePath)
+                            tmpRoot.deleteRecursively()
                         }
                     }
-                    stageDir.deleteRecursively()
+                    if (!built) {
+                        throw GradleException("DMG build failed after 3 attempts for ${dmgFile.absolutePath}: $lastError")
+                    }
                 }
             }
         }
