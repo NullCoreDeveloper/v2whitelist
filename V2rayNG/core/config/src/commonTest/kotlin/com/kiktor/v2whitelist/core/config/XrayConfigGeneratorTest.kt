@@ -260,4 +260,64 @@ class XrayConfigGeneratorTest {
         assertTrue(jsonStr.contains("\"portal.test\": \"198.51.100.5\""))
         assertFalse(jsonStr.contains("\"localhost\""), "localhost DNS fallback must be omitted when interceptDnsPort53=true")
     }
+
+    @Test
+    fun testMultiTunnelWithCustomEndpointAndApiPort() {
+        val baseNodeUri = "vless://a1b2c3d4-e5f6-7890-abcd-ef1234567890@198.51.100.1:443?security=reality&sni=dl.google.com&fp=chrome&pbk=AbCdEfGhIjKlMnOpQrStUvWxYz0123456789&sid=1234abcd&flow=xtls-rprx-vision&type=tcp#BaseNode"
+        val customEndpointUri = "trojan://mypassword@mycustomendpoint.com:443?security=tls&sni=mycustomendpoint.com#CustomEndpoint"
+
+        val profile = UniversalConfigParser.parse(baseNodeUri)!!
+        val options = XrayGeneratorOptions(
+            socksPort = 10808,
+            customEndpointUrl = customEndpointUri,
+            multiTunnelEnabled = true,
+            apiPort = 18085
+        )
+
+        val jsonStr = XrayConfigGenerator.generateJson(profile, options)
+
+        assertTrue(jsonStr.contains("\"tag\": \"chain-0\""))
+        assertTrue(jsonStr.contains("\"tag\": \"transit-0\""))
+        assertTrue(jsonStr.contains("\"dialerProxy\": \"transit-0\""))
+        assertTrue(jsonStr.contains("\"balancerTag\": \"multi-tunnel\""))
+        assertTrue(jsonStr.contains("\"chain-\""))
+        assertTrue(jsonStr.contains("\"tag\": \"api\""))
+        assertTrue(jsonStr.contains("\"port\": 18085"))
+        assertTrue(jsonStr.contains("\"dokodemo-door\""))
+        assertFalse(jsonStr.contains("\"xtls-rprx-vision\""), "Transit outbound must strip xtls-rprx-vision flow")
+    }
+
+    @Test
+    fun testMultiTunnelIgnoredWithoutCustomEndpoint() {
+        val baseNodeUri = "vless://a1b2c3d4-e5f6-7890-abcd-ef1234567890@198.51.100.1:443?security=reality&sni=dl.google.com&fp=chrome&pbk=AbCdEfGhIjKlMnOpQrStUvWxYz0123456789&sid=1234abcd&type=tcp#BaseNode"
+        val profile = UniversalConfigParser.parse(baseNodeUri)!!
+        val options = XrayGeneratorOptions(
+            customEndpointUrl = null,
+            multiTunnelEnabled = true,
+            apiPort = 18085
+        )
+
+        val jsonStr = XrayConfigGenerator.generateJson(profile, options)
+        assertTrue(jsonStr.contains("\"tag\": \"proxy\""))
+        assertFalse(jsonStr.contains("\"balancerTag\": \"multi-tunnel\""))
+        assertFalse(jsonStr.contains("\"chain-0\""))
+        assertFalse(jsonStr.contains("\"dokodemo-door\""))
+    }
+
+    @Test
+    fun testGenerateMultiTunnelSlotOutboundsJson() {
+        val transitUri = "vless://a1b2c3d4-e5f6-7890-abcd-ef1234567890@198.51.100.2:443?security=reality&sni=dl.google.com&fp=chrome&pbk=AbCdEfGhIjKlMnOpQrStUvWxYz0123456789&sid=1234abcd&flow=xtls-rprx-vision&type=tcp#StandbyTransit"
+        val endpointUri = "trojan://mypassword@mycustomendpoint.com:443?security=tls&sni=mycustomendpoint.com#CustomEndpoint"
+
+        val transitProfile = UniversalConfigParser.parse(transitUri)!!
+        val options = XrayGeneratorOptions(customEndpointUrl = endpointUri)
+
+        val slotJson = XrayConfigGenerator.generateMultiTunnelSlotOutboundsJson(transitProfile, 1, options)
+        assertNotNull(slotJson)
+        assertTrue(slotJson.contains("\"outbounds\""))
+        assertTrue(slotJson.contains("\"tag\": \"transit-1\""))
+        assertTrue(slotJson.contains("\"tag\": \"chain-1\""))
+        assertTrue(slotJson.contains("\"dialerProxy\": \"transit-1\""))
+        assertFalse(slotJson.contains("\"xtls-rprx-vision\""))
+    }
 }

@@ -46,7 +46,9 @@ data class XrayGeneratorOptions(
     // чтобы трафик ядра не заворачивался обратно в TUN (петля маршрутизации).
     val bindInterface: String? = null,
     val useFakeDns: Boolean = false,
-    val interceptDnsPort53: Boolean = false
+    val interceptDnsPort53: Boolean = false,
+    val multiTunnelEnabled: Boolean = false,
+    val apiPort: Int? = null
 )
 
 object XrayConfigGenerator {
@@ -146,6 +148,7 @@ object XrayConfigGenerator {
             UniversalConfigParser.parse(options.customEndpointUrl)
         } else null
 
+        val isMultiTunnel = options.multiTunnelEnabled && endpointProfile != null
         val outbounds = mutableListOf<XrayOutbound>()
 
         val isTlsOrReality = profile.security?.lowercase().let { it == "tls" || it == "reality" }
@@ -156,44 +159,20 @@ object XrayConfigGenerator {
         val upstreamTag = "upstream-proxy"
 
         if (endpointProfile != null) {
-            // Цепочка: Local -> Smart Connect (proxy1) -> Custom Endpoint (proxy) -> Internet
             val nextHopTag = when {
                 useFragment -> fragmentTag
                 hasUpstream -> upstreamTag
                 else -> null
             }
-            val baseSmartOutbound = if (nextHopTag != null) {
-                val sStream = rawProxyOutbound.streamSettings ?: XrayStreamSettings()
-                rawProxyOutbound.copy(
-                    tag = "proxy1",
-                    streamSettings = sStream.copy(
-                        sockopt = (sStream.sockopt ?: SockoptSettings()).copy(dialerProxy = nextHopTag)
-                    )
-                )
-            } else {
-                rawProxyOutbound.copy(tag = "proxy1")
-            }
-
-            // В цепочке proxy1 выступает промежуточным транспортом (dialerProxy).
-            // xtls-rprx-vision внутри dialerProxy перехватывает вложенный TLS конечного узла и сбрасывает соединение (Connection reset).
-            // Очищаем flow для промежуточного узла.
-            val sanitizedSmartOutbound = if (baseSmartOutbound.protocol == "vless") {
-                val cleanVnext = baseSmartOutbound.settings?.vnext?.map { v ->
-                    v.copy(users = v.users.map { u -> u.copy(flow = "") })
-                }
-                baseSmartOutbound.copy(settings = baseSmartOutbound.settings?.copy(vnext = cleanVnext))
-            } else {
-                baseSmartOutbound
-            }
-
-            val baseEndpointOutbound = buildProxyOutbound(endpointProfile, options)
-            val currentStream = baseEndpointOutbound.streamSettings ?: XrayStreamSettings()
-            val chainedStream = currentStream.copy(
-                sockopt = (currentStream.sockopt ?: SockoptSettings()).copy(dialerProxy = "proxy1")
-            )
-            val endpointOutbound = baseEndpointOutbound.copy(
-                tag = "proxy",
-                streamSettings = chainedStream
+            val transitTag = if (isMultiTunnel) "transit-0" else "proxy1"
+            val chainTag = if (isMultiTunnel) "chain-0" else "proxy"
+            val (endpointOutbound, sanitizedSmartOutbound) = buildChainedPair(
+                rawTransitOutbound = rawProxyOutbound,
+                endpointProfile = endpointProfile,
+                transitTag = transitTag,
+                chainTag = chainTag,
+                nextHopTag = nextHopTag,
+                options = options
             )
             outbounds.add(endpointOutbound)
             outbounds.add(sanitizedSmartOutbound)
@@ -309,8 +288,33 @@ object XrayConfigGenerator {
             }
         }
 
+        val apiPort = options.apiPort?.takeIf { isMultiTunnel && it > 0 }
+        val apiConfig = if (apiPort != null) {
+            inbounds.add(
+                XrayInbound(
+                    tag = "api",
+                    port = apiPort,
+                    protocol = "dokodemo-door",
+                    listen = "127.0.0.1",
+                    settings = InboundSettings(address = "127.0.0.1")
+                )
+            )
+            XrayApiConfig(
+                tag = "api",
+                services = listOf("HandlerService", "RoutingService")
+            )
+        } else null
+
         // Routing rules
         val rules = mutableListOf<XrayRule>()
+        if (apiConfig != null) {
+            rules.add(
+                XrayRule(
+                    inboundTag = listOf("api"),
+                    outboundTag = "api"
+                )
+            )
+        }
 
         val internalDnsRaw = options.internalDns?.trim()?.takeIf { it.isNotEmpty() }
         val remoteDnsRaw = options.remoteDns?.trim()?.takeIf { it.isNotEmpty() }
@@ -368,24 +372,35 @@ object XrayConfigGenerator {
             }
         }
 
+        fun proxyRule(
+            domain: List<String>? = null,
+            ip: List<String>? = null,
+            network: String? = null
+        ): XrayRule = if (isMultiTunnel) {
+            XrayRule(
+                outboundTag = null,
+                balancerTag = "multi-tunnel",
+                domain = domain,
+                ip = ip,
+                network = network
+            )
+        } else {
+            XrayRule(
+                outboundTag = "proxy",
+                domain = domain,
+                ip = ip,
+                network = network
+            )
+        }
+
         // Custom proxy domains / IPs (наивысший пользовательский приоритет — выше bypassRussianServices и whitelist)
         if (options.customProxyDomains.isNotEmpty()) {
             val (ipEntries, domainEntries) = options.customProxyDomains.partition(::isIpOrCidrRule)
             if (domainEntries.isNotEmpty()) {
-                rules.add(
-                    XrayRule(
-                        outboundTag = "proxy",
-                        domain = domainEntries.map(::formatDomainRule)
-                    )
-                )
+                rules.add(proxyRule(domain = domainEntries.map(::formatDomainRule)))
             }
             if (ipEntries.isNotEmpty()) {
-                rules.add(
-                    XrayRule(
-                        outboundTag = "proxy",
-                        ip = ipEntries
-                    )
-                )
+                rules.add(proxyRule(ip = ipEntries))
             }
         }
 
@@ -446,18 +461,24 @@ object XrayConfigGenerator {
         }
 
         if (!options.domainWhitelistMode) {
-            // По умолчанию весь интернет направляется через proxy
-            rules.add(
-                XrayRule(
-                    outboundTag = "proxy",
-                    network = "tcp,udp"
+            // По умолчанию весь интернет направляется через proxy (или балансер multi-tunnel)
+            rules.add(proxyRule(network = "tcp,udp"))
+        }
+
+        val balancers = if (isMultiTunnel) {
+            listOf(
+                XrayBalancer(
+                    tag = "multi-tunnel",
+                    selector = listOf("chain-"),
+                    strategy = XrayBalancerStrategy(type = "random")
                 )
             )
-        }
+        } else null
 
         val routing = XrayRouting(
             domainStrategy = "IPIfNonMatch",
-            rules = rules
+            rules = rules,
+            balancers = balancers
         )
 
         val dnsServerElements = mutableListOf<JsonElement>()
@@ -508,6 +529,7 @@ object XrayConfigGenerator {
 
         return XrayConfig(
             log = XrayLog(loglevel = options.logLevel),
+            api = apiConfig,
             inbounds = inbounds,
             outbounds = outbounds,
             routing = routing,
@@ -517,6 +539,94 @@ object XrayConfigGenerator {
             ),
             fakedns = fakeDnsEntries
         )
+    }
+
+    /**
+     * Генерирует JSON вида `{"outbounds": [chain-N, transit-N]}` для динамического добавления слота в работающий Xray.
+     */
+    fun generateMultiTunnelSlotOutboundsJson(
+        transitProfile: ProfileItem,
+        slotIndex: Int,
+        options: XrayGeneratorOptions = XrayGeneratorOptions()
+    ): String? {
+        val endpointUrl = options.customEndpointUrl?.takeIf { it.isNotBlank() } ?: return null
+        val endpointProfile = UniversalConfigParser.parse(endpointUrl) ?: return null
+
+        val rawTransitOutbound = buildProxyOutbound(transitProfile, options)
+        val isTlsOrReality = transitProfile.security?.lowercase().let { it == "tls" || it == "reality" }
+        val perProfileFrag = transitProfile.fragmentEnabled == true
+        val useFragment = (options.fragmentEnabled || perProfileFrag) && isTlsOrReality
+        val hasUpstream = !options.upstreamProxyHost.isNullOrBlank() && (options.upstreamProxyPort ?: 0) > 0
+        val nextHopTag = when {
+            useFragment -> "fragment"
+            hasUpstream -> "upstream-proxy"
+            else -> null
+        }
+
+        val (endpointOutbound, sanitizedTransitOutbound) = buildChainedPair(
+            rawTransitOutbound = rawTransitOutbound,
+            endpointProfile = endpointProfile,
+            transitTag = "transit-$slotIndex",
+            chainTag = "chain-$slotIndex",
+            nextHopTag = nextHopTag,
+            options = options
+        )
+
+        val pair = listOf(sanitizedTransitOutbound, endpointOutbound).map { ob ->
+            if (!options.bindInterface.isNullOrBlank()) {
+                val ss = ob.streamSettings ?: XrayStreamSettings()
+                val sk = (ss.sockopt ?: SockoptSettings()).copy(bindInterface = options.bindInterface)
+                ob.copy(streamSettings = ss.copy(sockopt = sk))
+            } else {
+                ob
+            }
+        }
+        return json.encodeToString(
+            MultiTunnelOutboundsPayload.serializer(),
+            MultiTunnelOutboundsPayload(outbounds = pair)
+        )
+    }
+
+    private fun buildChainedPair(
+        rawTransitOutbound: XrayOutbound,
+        endpointProfile: ProfileItem,
+        transitTag: String,
+        chainTag: String,
+        nextHopTag: String?,
+        options: XrayGeneratorOptions
+    ): Pair<XrayOutbound, XrayOutbound> {
+        val baseSmartOutbound = if (nextHopTag != null) {
+            val sStream = rawTransitOutbound.streamSettings ?: XrayStreamSettings()
+            rawTransitOutbound.copy(
+                tag = transitTag,
+                streamSettings = sStream.copy(
+                    sockopt = (sStream.sockopt ?: SockoptSettings()).copy(dialerProxy = nextHopTag)
+                )
+            )
+        } else {
+            rawTransitOutbound.copy(tag = transitTag)
+        }
+
+        // xtls-rprx-vision внутри dialerProxy перехватывает вложенный TLS конечного узла и сбрасывает соединение.
+        val sanitizedSmartOutbound = if (baseSmartOutbound.protocol == "vless") {
+            val cleanVnext = baseSmartOutbound.settings?.vnext?.map { v ->
+                v.copy(users = v.users.map { u -> u.copy(flow = "") })
+            }
+            baseSmartOutbound.copy(settings = baseSmartOutbound.settings?.copy(vnext = cleanVnext))
+        } else {
+            baseSmartOutbound
+        }
+
+        val baseEndpointOutbound = buildProxyOutbound(endpointProfile, options)
+        val currentStream = baseEndpointOutbound.streamSettings ?: XrayStreamSettings()
+        val chainedStream = currentStream.copy(
+            sockopt = (currentStream.sockopt ?: SockoptSettings()).copy(dialerProxy = transitTag)
+        )
+        val endpointOutbound = baseEndpointOutbound.copy(
+            tag = chainTag,
+            streamSettings = chainedStream
+        )
+        return endpointOutbound to sanitizedSmartOutbound
     }
 
     /**
