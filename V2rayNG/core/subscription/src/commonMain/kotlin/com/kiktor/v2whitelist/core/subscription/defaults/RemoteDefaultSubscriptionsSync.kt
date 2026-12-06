@@ -197,6 +197,13 @@ object RemoteDefaultSubscriptionsSync {
             }
         }
 
+        // 1.5. Защита от дублей на уровне подписок (по ID и пересечению зеркал URL)
+        val dedupResult = SubscriptionDeduplicator.deduplicateList(updatedExisting, defaults)
+        if (dedupResult.second) {
+            updatedExisting.clear()
+            updatedExisting.addAll(dedupResult.first)
+        }
+
         // 2. Вставляем новые дефолтные подписки в их порядке из манифеста (после ближайшего соседа из defaults)
         val presentIds = updatedExisting.map { it.id }.toHashSet()
         val firstPersonalIdx = updatedExisting.indexOfFirst { PersonalServersConfig.isPersonalServer(it.id) }
@@ -205,6 +212,8 @@ object RemoteDefaultSubscriptionsSync {
         for (defIdx in defaults.indices) {
             val defSub = defaults[defIdx]
             if (defSub.id in removedSubIds || defSub.id in presentIds) continue
+            // Если подписка с таким URL/зеркалом уже есть (например, добавлена вручную или мигрирована), не дублируем её
+            if (SubscriptionDeduplicator.findDuplicate(defSub.id, defSub.url, updatedExisting) != null) continue
 
             // Ищем ближайший предшествующий дефолт из манифеста, уже присутствующий в списке
             var insertAt = -1
