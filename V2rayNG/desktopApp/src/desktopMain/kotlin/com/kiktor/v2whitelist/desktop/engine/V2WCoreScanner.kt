@@ -117,7 +117,8 @@ object V2WCoreScanner {
         serviceCheck: Boolean,
         services: List<ServiceCheckItem>,
         destUrl: String? = null,
-        fragTimeoutSec: Int? = null
+        fragTimeoutSec: Int? = null,
+        bindInterface: String? = null
     ): String {
         val svcJson = services.joinToString(",") { svc ->
             """{"id":"${escapeJsonString(svc.id)}","name":"${escapeJsonString(svc.name)}","url":"${escapeJsonString(svc.url)}","enabled":${svc.enabled},"isCustom":${svc.isCustom}}"""
@@ -129,7 +130,10 @@ object V2WCoreScanner {
         val fragField = fragTimeoutSec?.takeIf { it > 0 }?.let {
             ""","frag_timeout_sec":$it"""
         }.orEmpty()
-        return """#v2w-opts:{"tcp_concurrency":$tcpConcurrency,"verify_concurrency":$verifyConcurrency,"timeout_sec":$timeoutSec$fragField$destField,"endpoint_url":"${escapeJsonString(ep)}","endpoint_e2e":$endpointE2e,"service_check":$serviceCheck,"services":[$svcJson]}"""
+        val bindField = bindInterface?.trim()?.takeIf { it.isNotEmpty() }?.let {
+            ""","bind_interface":"${escapeJsonString(it)}""""
+        }.orEmpty()
+        return """#v2w-opts:{"tcp_concurrency":$tcpConcurrency,"verify_concurrency":$verifyConcurrency,"timeout_sec":$timeoutSec$fragField$destField$bindField,"endpoint_url":"${escapeJsonString(ep)}","endpoint_e2e":$endpointE2e,"service_check":$serviceCheck,"services":[$svcJson]}"""
     }
 
     /**
@@ -154,6 +158,7 @@ object V2WCoreScanner {
         endpointE2e: Boolean = false,
         serviceCheck: Boolean = false,
         services: List<ServiceCheckItem> = emptyList(),
+        bindInterface: String? = null,
         onNodeHit: (suspend (guid: String, profile: ProfileItem, delayMs: Long, checkedByV2W: Boolean) -> Boolean)? = null,
         onNodeSuccess: suspend (guid: String, profile: ProfileItem, delayMs: Long) -> Boolean = { _, _, _ -> false }
     ): V2WScanSummary = withContext(Dispatchers.IO) {
@@ -212,6 +217,10 @@ object V2WCoreScanner {
         if (firstOnly) {
             cmd.add("-first")
         }
+        bindInterface?.trim()?.takeIf { it.isNotEmpty() }?.let { iface ->
+            cmd.add("-bind-interface")
+            cmd.add(iface)
+        }
 
         stop() // Гарантированно глушим предыдущий процесс сканера перед новым запуском
         var stoppedEarly = false
@@ -248,7 +257,8 @@ object V2WCoreScanner {
                 endpointE2e = endpointE2e,
                 serviceCheck = serviceCheck,
                 services = services,
-                destUrl = destUrl
+                destUrl = destUrl,
+                bindInterface = bindInterface
             )
         } else {
             null
@@ -419,6 +429,7 @@ object V2WCoreScanner {
         destUrl: String? = null,
         serviceCheck: Boolean = false,
         services: List<ServiceCheckItem> = emptyList(),
+        bindInterface: String? = null,
         onResult: suspend (guid: String, profile: ProfileItem, dto: FullScanNodeResultDto) -> Boolean
     ): V2WScanSummary = withContext(Dispatchers.IO) {
         val validCustom = customBinaryPath?.takeIf { File(it).exists() }
@@ -450,7 +461,7 @@ object V2WCoreScanner {
             return@withContext V2WScanSummary(0, 0, stoppedEarly = false)
         }
 
-        val cmd = listOf(
+        val cmd = mutableListOf(
             binary.absolutePath,
             "-stdin",
             "-full-scan",
@@ -459,6 +470,10 @@ object V2WCoreScanner {
             "-timeout", timeoutSec.coerceAtLeast(1).toString(),
             "-frag-timeout", fragTimeoutSec.coerceAtLeast(1).toString()
         )
+        bindInterface?.trim()?.takeIf { it.isNotEmpty() }?.let { iface ->
+            cmd.add("-bind-interface")
+            cmd.add(iface)
+        }
 
         stopFullScan()
         var stoppedEarly = false
@@ -492,7 +507,8 @@ object V2WCoreScanner {
             serviceCheck = serviceCheck,
             services = if (serviceCheck) services else emptyList(),
             destUrl = destUrl,
-            fragTimeoutSec = fragTimeoutSec
+            fragTimeoutSec = fragTimeoutSec,
+            bindInterface = bindInterface
         )
 
         val stdinWriter = Thread({

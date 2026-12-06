@@ -3,7 +3,6 @@ package v2wscanner
 import (
 	"context"
 	"encoding/json"
-	stdnet "net"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -331,6 +330,7 @@ func RunFullScanPipeline(
 	if strings.TrimSpace(opts.EndpointURL) != "" {
 		exitCfg, exitStream, _, err := ParseNodeURL(strings.TrimSpace(opts.EndpointURL))
 		if err == nil {
+			applyBindInterface(exitStream, opts.BindInterface)
 			if exitHandler, hErr := BuildProxyHandler(exitCfg, exitStream); hErr == nil && exitHandler != nil {
 				exitCompiled = &exitNodeCompiled{
 					handler: exitHandler,
@@ -381,16 +381,10 @@ func RunFullScanPipeline(
 					}
 					continue
 				}
+				applyBindInterface(stream, opts.BindInterface)
 
 				if dest.Network == net.Network_TCP {
-					targetAddr := stdnet.JoinHostPort(dest.Address.String(), dest.Port.String())
-					tcpDialer := stdnet.Dialer{Timeout: 2500 * time.Millisecond}
-					network := "tcp"
-					if dest.Address.Family().IsDomain() {
-						network = "tcp4"
-					}
-					conn, tcpErr := tcpDialer.DialContext(ctx, network, targetAddr)
-					if tcpErr != nil {
+					if tcpErr := precheckTCP(ctx, dest, opts.BindInterface); tcpErr != nil {
 						atomic.AddInt64(&failCount, 1)
 						if onResult != nil && ctx.Err() == nil {
 							onResult(FullScanNodeResult{
@@ -402,7 +396,6 @@ func RunFullScanPipeline(
 						}
 						continue
 					}
-					_ = conn.Close()
 				}
 
 				select {

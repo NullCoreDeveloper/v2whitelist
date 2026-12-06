@@ -5,6 +5,7 @@ import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonPrimitive
 
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable
@@ -13,7 +14,17 @@ data class XrayConfig(
     val inbounds: List<XrayInbound> = emptyList(),
     val outbounds: List<XrayOutbound> = emptyList(),
     val routing: XrayRouting = XrayRouting(),
-    val dns: XrayDns? = null
+    val dns: XrayDns? = null,
+    val fakedns: List<XrayFakeDnsEntry>? = null
+)
+
+@OptIn(ExperimentalSerializationApi::class)
+@Serializable
+data class XrayFakeDnsEntry(
+    @EncodeDefault(EncodeDefault.Mode.ALWAYS)
+    val ipPool: String = "198.18.0.0/15",
+    @EncodeDefault(EncodeDefault.Mode.ALWAYS)
+    val poolSize: Int = 65535
 )
 
 @Serializable
@@ -54,6 +65,7 @@ data class InboundSniffing(
     val enabled: Boolean = true,
     @EncodeDefault(EncodeDefault.Mode.ALWAYS)
     val destOverride: List<String> = listOf("http", "tls", "quic", "fakedns"),
+    @EncodeDefault(EncodeDefault.Mode.ALWAYS)
     val routeOnly: Boolean = false
 )
 
@@ -142,7 +154,8 @@ data class SockoptSettings(
     val dialerProxy: String? = null,
     val tcpKeepAliveInterval: Int? = null,
     val mark: Int? = null,
-    @SerialName("interface") val bindInterface: String? = null
+    @SerialName("interface") val bindInterface: String? = null,
+    val domainStrategy: String? = null
 )
 
 @Serializable
@@ -278,6 +291,7 @@ data class XrayRule(
     @EncodeDefault(EncodeDefault.Mode.ALWAYS)
     val type: String = "field",
     val outboundTag: String,
+    val inboundTag: List<String>? = null,
     val ip: List<String>? = null,
     val domain: List<String>? = null,
     val port: String? = null,
@@ -285,6 +299,15 @@ data class XrayRule(
 )
 
 @Serializable
+data class XrayDnsServerObject(
+    val address: String,
+    val port: Int? = null,
+    val domains: List<String>? = null,
+    val expectIPs: List<String>? = null
+)
+
+@Serializable
 data class XrayDns(
-    val servers: List<String> = listOf("1.1.1.1", "8.8.8.8")
+    val hosts: Map<String, String>? = null,
+    val servers: List<JsonElement> = listOf(JsonPrimitive("1.1.1.1"), JsonPrimitive("8.8.8.8"))
 )

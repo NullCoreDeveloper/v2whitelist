@@ -466,7 +466,7 @@ class DesktopAppState(
     val localProxyLogin = MutableStateFlow(settingsRepo.getString("pref_local_proxy_login", "v2w_${UUID.randomUUID().toString().take(6)}"))
     val localProxyPassword = MutableStateFlow(settingsRepo.getString("pref_local_proxy_pass", UUID.randomUUID().toString().take(10)))
     val remoteDns = MutableStateFlow(settingsRepo.getString("pref_remote_dns", "1.1.1.1"))
-    val internalDns = MutableStateFlow(settingsRepo.getString("pref_internal_dns", "223.5.5.5"))
+    val internalDns = MutableStateFlow(settingsRepo.getString("pref_internal_dns", "77.88.8.8"))
     val dnsHosts = MutableStateFlow(settingsRepo.getString("pref_dns_hosts", ""))
 
     val muxEnabled = MutableStateFlow(settingsRepo.getBoolean("pref_mux_enabled", false))
@@ -478,12 +478,16 @@ class DesktopAppState(
     val fragmentInterval = MutableStateFlow(settingsRepo.getString("pref_fragment_interval", "10-20"))
     val fragmentPackets = MutableStateFlow(settingsRepo.getString("pref_fragment_packets", "tlshello"))
 
+    @Volatile
+    private var activeTunBindInterface: String? = null
+
     val smartConnectManager = com.kiktor.v2whitelist.desktop.engine.DesktopSmartConnectManager(
         serverRepo = serverRepo,
         settingsRepo = settingsRepo,
         xrayRunner = xrayRunner,
         subscriptionsProvider = { _subscriptions.value },
         networkStatusProvider = { networkStatus.value },
+        bindInterfaceProvider = { if (DesktopTunManager.isTunActive) activeTunBindInterface else null },
         scope = scope
     )
 
@@ -2060,9 +2064,14 @@ class DesktopAppState(
             xrayRunner.markStarting()
             _smartConnectStatus.value = "Переключение на следующий сервер…"
             try {
-                // Снимаем активный TUN, чтобы проверка кандидатов при переключении шла по физической сети
-                withContext(Dispatchers.IO) {
-                    DesktopTunManager.ensureStopped(sessionSudoPassword)
+                val bgBindIface = activeTunBindInterface?.trim()?.takeIf { it.isNotEmpty() }
+                if (DesktopTunManager.isTunActive && bgBindIface != null) {
+                    GeekModeLogger.log("AppState", "Фоновый перебор серверов через физический интерфейс $bgBindIface без разрыва TUN.")
+                } else {
+                    // Снимаем активный TUN, чтобы проверка кандидатов при переключении шла по физической сети
+                    withContext(Dispatchers.IO) {
+                        DesktopTunManager.ensureStopped(sessionSudoPassword)
+                    }
                 }
                 val currentGuid = _selectedGuid.value
                 val currentProfile = currentGuid?.let { serverRepo.getServerConfig(it) }
@@ -2310,6 +2319,7 @@ class DesktopAppState(
         _smartConnectStatus.value = null
         exitIp.value = null
         exitIpError.value = null
+        activeTunBindInterface = null
         xrayRunner.stop()
         if (DesktopTunManager.isTunActive) {
             DesktopTunManager.stop(sessionSudoPassword)
@@ -2406,16 +2416,18 @@ class DesktopAppState(
             val currentHttpPort = if (httpPort.value > 0 && httpPort.value != currentSocksPort) httpPort.value else currentSocksPort + 1
 
             _smartConnectStatus.value = "Запуск сетевого ядра Xray…"
+            val isTunMode = routingMode.value != "PROXY"
             // Снимаем предыдущий TUN до определения физического интерфейса и запуска нового Xray/TUN
-            if (DesktopTunManager.isTunActive || (DesktopTunManager.isWindows && routingMode.value != "PROXY")) {
+            if (DesktopTunManager.isTunActive || (DesktopTunManager.isWindows && isTunMode)) {
                 withContext(Dispatchers.IO) {
                     DesktopTunManager.ensureStopped(sessionSudoPassword)
                 }
             }
             // В TUN-режиме на Windows привязываем исходящие сокеты Xray к физическому адаптеру,
             // иначе трафик ядра (прямой/до сервера) заворачивается обратно в TUN и ломает интернет.
-            val tunBindInterface = if (routingMode.value != "PROXY" && DesktopTunManager.isWindows)
+            val tunBindInterface = if (isTunMode && DesktopTunManager.isWindows)
                 DesktopTunManager.detectPhysicalInterfaceNameForBind() else null
+            activeTunBindInterface = tunBindInterface
             if (tunBindInterface != null) GeekModeLogger.log("TUN", "Xray привязан к интерфейсу: $tunBindInterface")
             syncLoopbackProxyAuthenticator()
             val started = xrayRunner.start(
@@ -2451,11 +2463,14 @@ class DesktopAppState(
                 fragmentPackets = fragmentPackets.value,
                 fragmentLength = fragmentLength.value,
                 fragmentInterval = fragmentInterval.value,
-                bindInterface = tunBindInterface
+                bindInterface = tunBindInterface,
+                useFakeDns = isTunMode && useFakeDns.value,
+                interceptDnsPort53 = isTunMode
             )
             if (started) {
                 _smartConnectStatus.value = "Настройка маршрутизации (${routingMode.value})…"
-                if (routingMode.value == "PROXY") {
+                if (!isTunMode) {
+                    activeTunBindInterface = null
                     if (DesktopTunManager.isTunActive) {
                         DesktopTunManager.stop(sessionSudoPassword)
                     }
@@ -2484,6 +2499,15 @@ class DesktopAppState(
                     }
 
                     // Режим TUN: запуск сетевого адаптера v2w-tun (tun2socks либо кастомный v2w-tun)
+                    val parsedTunDns = vpnDns.value
+                        .split(',', ';', '\n', '\r', ' ', '\t')
+                        .map { it.trim() }
+                        .filter { token ->
+                            val parts = token.split('.')
+                            parts.size == 4 && parts.all { it.toIntOrNull() in 0..255 }
+                        }
+                        .distinct()
+                        .ifEmpty { listOf("1.1.1.1", "8.8.8.8") }
                     val tunStarted = withContext(Dispatchers.IO) {
                         DesktopTunManager.start(
                             socksPort = currentSocksPort,
@@ -2497,9 +2521,11 @@ class DesktopAppState(
                                 directApps = appSplitDirectApps.value,
                                 proxyApps = appSplitProxyApps.value
                             ),
+                            directDns = internalDns.value.trim().ifBlank { null },
                             allowServiceMode = !windowsServiceDisabledByUser.value,
                             selfTestUrl = tunSelfTestUrl.value,
-                            bypassLan = vpnBypassLan.value
+                            bypassLan = vpnBypassLan.value,
+                            dnsServers = parsedTunDns
                         )
                     }
                     if (tunStarted) {
@@ -2522,6 +2548,7 @@ class DesktopAppState(
                         }
                         return@launch
                     } else {
+                        activeTunBindInterface = null
                         val failReason = DesktopTunManager.lastStartFailureReason
                         val reason = when (failReason) {
                             TunStartFailureReason.NO_DEFAULT_GATEWAY ->
@@ -3508,7 +3535,7 @@ class DesktopAppState(
         localProxyLogin.value = "v2w_${UUID.randomUUID().toString().take(6)}"
         localProxyPassword.value = UUID.randomUUID().toString().take(10)
         remoteDns.value = "1.1.1.1"
-        internalDns.value = "223.5.5.5"
+        internalDns.value = "77.88.8.8"
         dnsHosts.value = ""
         muxEnabled.value = false
         muxTcpConcurrency.value = 8
@@ -4047,7 +4074,7 @@ class DesktopAppState(
         localProxyLogin.value = settingsRepo.getString("pref_local_proxy_login", localProxyLogin.value)
         localProxyPassword.value = settingsRepo.getString("pref_local_proxy_pass", localProxyPassword.value)
         remoteDns.value = settingsRepo.getString("pref_remote_dns", "1.1.1.1")
-        internalDns.value = settingsRepo.getString("pref_internal_dns", "223.5.5.5")
+        internalDns.value = settingsRepo.getString("pref_internal_dns", "77.88.8.8")
         dnsHosts.value = settingsRepo.getString("pref_dns_hosts", "")
         muxEnabled.value = settingsRepo.getBoolean("pref_mux_enabled", false)
         muxTcpConcurrency.value = settingsRepo.getInt("pref_mux_tcp", 8)

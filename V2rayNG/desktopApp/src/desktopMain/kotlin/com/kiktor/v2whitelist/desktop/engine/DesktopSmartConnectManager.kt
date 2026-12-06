@@ -45,8 +45,10 @@ class DesktopSmartConnectManager(
     private val xrayRunner: XrayDesktopRunner,
     private val subscriptionsProvider: () -> List<CustomSubData> = { emptyList() },
     private val networkStatusProvider: () -> Int = { NetworkStatusChecker.STATUS_FULL_INTERNET },
+    private val bindInterfaceProvider: () -> String? = { null },
     private val scope: CoroutineScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 ) {
+    private fun resolveBindInterface(): String? = bindInterfaceProvider()?.trim()?.takeIf { it.isNotEmpty() }
     var onStageChanged: ((SmartConnectStage, String) -> Unit)? = null
     var onServerConnected: ((guid: String, profile: ProfileItem) -> Unit)? = null
     var connectAction: ((guid: String, profile: ProfileItem) -> Unit)? = null
@@ -229,6 +231,7 @@ class DesktopSmartConnectManager(
                             endpointE2eCheckEnabled = endpointE2eCheck,
                             serviceCheckEnabled = serviceCheckEnabled,
                             servicesToCheck = servicesList,
+                            bindInterface = resolveBindInterface(),
                             onStatusUpdate = { text -> onStageChanged?.invoke(SmartConnectStage.VERIFYING_NODE, text) }
                         )
                         if (res.success) {
@@ -269,6 +272,7 @@ class DesktopSmartConnectManager(
                                     endpointE2e = endpointE2eCheck,
                                     serviceCheck = serviceCheckEnabled && personalEndpointUrl.isNullOrBlank(),
                                     services = servicesList,
+                                    bindInterface = resolveBindInterface(),
                                     onNodeHit = { guid, profile, delayMs, checkedByV2W ->
                                         personalChannel.trySend(V2WScanCandidate(guid, profile, delayMs, checkedByV2W))
                                         personalWinner != null
@@ -295,6 +299,7 @@ class DesktopSmartConnectManager(
                                     servicesToCheck = servicesList,
                                     speedOnlyMode = candidate.checkedByV2W && v2wFullVerifyMode,
                                     preMeasuredLatencyMs = candidate.delayMs,
+                                    bindInterface = resolveBindInterface(),
                                     onStatusUpdate = { text -> onStageChanged?.invoke(SmartConnectStage.VERIFYING_NODE, text) }
                                 )
                                 if (vRes.success) {
@@ -332,6 +337,7 @@ class DesktopSmartConnectManager(
                                 endpointE2eCheckEnabled = endpointE2eCheck,
                                 serviceCheckEnabled = serviceCheckEnabled,
                                 servicesToCheck = servicesList,
+                                bindInterface = resolveBindInterface(),
                                 onStatusUpdate = { text -> onStageChanged?.invoke(SmartConnectStage.VERIFYING_NODE, text) }
                             )
                             if (vRes.success) {
@@ -463,6 +469,7 @@ class DesktopSmartConnectManager(
                         endpointE2e = endpointE2eCheck,
                         serviceCheck = serviceCheckEnabled && customEndpointUrl.isNullOrBlank(),
                         services = servicesList,
+                        bindInterface = resolveBindInterface(),
                         onNodeHit = { guid, profile, delayMs, checkedByV2W ->
                             channel.trySend(V2WScanCandidate(guid, profile, delayMs, checkedByV2W))
                             winnerFound.get()
@@ -509,6 +516,7 @@ class DesktopSmartConnectManager(
                                         servicesToCheck = servicesList,
                                         speedOnlyMode = candidate.checkedByV2W && v2wFullVerifyMode,
                                         preMeasuredLatencyMs = candidate.delayMs,
+                                        bindInterface = resolveBindInterface(),
                                         onStatusUpdate = { text ->
                                             if (!winnerFound.get()) {
                                                 onStageChanged?.invoke(SmartConnectStage.VERIFYING_NODE, text)
@@ -869,6 +877,7 @@ class DesktopSmartConnectManager(
                     endpointE2e = endpointE2eCheck,
                     serviceCheck = serviceCheckEnabled && customEndpointUrl.isNullOrBlank(),
                     services = servicesList,
+                    bindInterface = resolveBindInterface(),
                     onNodeHit = { guid, profile, delayMs, checkedByV2W ->
                         if (seenGuids.add(guid)) {
                             channel.trySend(V2WScanCandidate(guid, profile, delayMs, checkedByV2W))
@@ -904,6 +913,7 @@ class DesktopSmartConnectManager(
                                 servicesToCheck = servicesList,
                                 speedOnlyMode = candidate.checkedByV2W && v2wFullVerifyMode,
                                 preMeasuredLatencyMs = candidate.delayMs,
+                                bindInterface = resolveBindInterface(),
                                 onStatusUpdate = { text ->
                                     if (!winnerFound.get()) {
                                         onStageChanged?.invoke(SmartConnectStage.VERIFYING_NODE, text)
@@ -997,6 +1007,7 @@ class DesktopSmartConnectManager(
                         endpointE2eCheckEnabled = endpointE2eCheck,
                         serviceCheckEnabled = serviceCheckEnabled,
                         servicesToCheck = servicesList,
+                        bindInterface = resolveBindInterface(),
                         onStatusUpdate = { text ->
                             if (!found.get()) {
                                 onStageChanged?.invoke(SmartConnectStage.VERIFYING_NODE, text)
@@ -1074,7 +1085,8 @@ class DesktopSmartConnectManager(
                     serviceCheckEnabled = serviceCheckEnabled,
                     servicesToCheck = servicesList,
                     speedOnlyMode = candidate.checkedByV2W && v2wFullVerifyMode,
-                    preMeasuredLatencyMs = candidate.delayMs
+                    preMeasuredLatencyMs = candidate.delayMs,
+                    bindInterface = resolveBindInterface()
                 )
                 if (res.success) {
                     serverRepo.addVipServer(candidate.guid, limit)

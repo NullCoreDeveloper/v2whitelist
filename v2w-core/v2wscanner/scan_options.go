@@ -38,8 +38,52 @@ type ScanOptions struct {
 	ServiceCheck      bool                    `json:"service_check"`
 	Services          []core.ServiceCheckSpec `json:"services"`
 	DestURL           string                  `json:"dest_url"`
+	BindInterface     string                  `json:"bind_interface,omitempty"`
 	FirstOnly         bool                    `json:"first_only"`
 	StreamMode        bool                    `json:"stream_mode"`
+}
+
+func applyBindInterface(stream *internet.MemoryStreamConfig, bindIface string) {
+	iface := strings.TrimSpace(bindIface)
+	if stream == nil || iface == "" {
+		return
+	}
+	if stream.SocketSettings == nil {
+		stream.SocketSettings = &internet.SocketConfig{
+			DomainStrategy: internet.DomainStrategy_USE_IP4,
+		}
+	}
+	stream.SocketSettings.Interface = iface
+}
+
+func precheckTCP(ctx context.Context, dest net.Destination, bindIface string) error {
+	dialCtx, cancel := context.WithTimeout(ctx, 2500*time.Millisecond)
+	defer cancel()
+
+	if iface := strings.TrimSpace(bindIface); iface != "" {
+		conn, err := internet.DialSystem(dialCtx, dest, &internet.SocketConfig{
+			DomainStrategy: internet.DomainStrategy_USE_IP4,
+			Interface:      iface,
+		})
+		if err != nil {
+			return err
+		}
+		_ = conn.Close()
+		return nil
+	}
+
+	targetAddr := stdnet.JoinHostPort(dest.Address.String(), dest.Port.String())
+	tcpDialer := stdnet.Dialer{Timeout: 2500 * time.Millisecond}
+	network := "tcp"
+	if dest.Address.Family().IsDomain() {
+		network = "tcp4"
+	}
+	conn, err := tcpDialer.DialContext(dialCtx, network, targetAddr)
+	if err != nil {
+		return err
+	}
+	_ = conn.Close()
+	return nil
 }
 
 // DefaultScanOptions возвращает стандартные настройки: 100 потоков TCP pre-check, 35 потоков проверки.
@@ -146,6 +190,7 @@ func ParseConfigsWithOptions(rawConfigs string, fallbackConcurrency int) (ScanOp
 					if strings.TrimSpace(parsed.DestURL) != "" {
 						opts.DestURL = parsed.DestURL
 					}
+					opts.BindInterface = strings.TrimSpace(parsed.BindInterface)
 					opts.EndpointURL = parsed.EndpointURL
 					opts.EndpointE2E = parsed.EndpointE2E
 					opts.ServiceCheck = parsed.ServiceCheck
@@ -275,6 +320,7 @@ func RunScanPipeline(ctx context.Context, links []string, opts ScanOptions, cb S
 	if mode == "endpoint" {
 		exitCfg, exitStream, _, err := ParseNodeURL(strings.TrimSpace(opts.EndpointURL))
 		if err == nil {
+			applyBindInterface(exitStream, opts.BindInterface)
 			if exitHandler, hErr := BuildProxyHandler(exitCfg, exitStream); hErr == nil && exitHandler != nil {
 				exitCompiled = &exitNodeCompiled{
 					handler: exitHandler,
@@ -330,23 +376,16 @@ func RunScanPipeline(ctx context.Context, links []string, opts ScanOptions, cb S
 					}
 					continue
 				}
+				applyBindInterface(stream, opts.BindInterface)
 
 				if dest.Network == net.Network_TCP {
-					targetAddr := stdnet.JoinHostPort(dest.Address.String(), dest.Port.String())
-					tcpDialer := stdnet.Dialer{Timeout: 2500 * time.Millisecond}
-					network := "tcp"
-					if dest.Address.Family().IsDomain() {
-						network = "tcp4"
-					}
-					conn, tcpErr := tcpDialer.DialContext(ctx, network, targetAddr)
-					if tcpErr != nil {
+					if tcpErr := precheckTCP(ctx, dest, opts.BindInterface); tcpErr != nil {
 						atomic.AddInt64(&failCount, 1)
 						if cb.OnFailed != nil {
 							cb.OnFailed(linkStr, tcpErr.Error())
 						}
 						continue
 					}
-					_ = conn.Close()
 				}
 
 				select {

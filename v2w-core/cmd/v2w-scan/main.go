@@ -119,6 +119,7 @@ func main() {
 	endpointE2E := flag.Bool("endpoint-e2e", false, "Run E2E connectivity check through exit node (ignores service checks)")
 	serviceCheck := flag.Bool("service-check", false, "Run parallel lightweight service checks inside v2w-core")
 	servicesJSON := flag.String("services-json", "", "JSON array of services or @path to JSON file")
+	bindInterface := flag.String("bind-interface", "", "Physical network interface name to bind outbound sockets")
 	flag.Parse()
 	explicitFlags := make(map[string]bool)
 	flag.Visit(func(f *flag.Flag) {
@@ -163,6 +164,9 @@ func main() {
 		} else if len(parsedServices) > 0 {
 			opts.Services = parsedServices
 		}
+	}
+	if strings.TrimSpace(*bindInterface) != "" {
+		opts.BindInterface = strings.TrimSpace(*bindInterface)
 	}
 	opts.FirstOnly = *firstOnly
 	opts.StreamMode = *streamMode

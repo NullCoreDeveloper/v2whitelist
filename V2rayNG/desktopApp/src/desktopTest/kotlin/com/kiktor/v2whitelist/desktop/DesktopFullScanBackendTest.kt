@@ -13,6 +13,7 @@ import com.kiktor.v2whitelist.desktop.engine.V2WCoreScanner
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -114,5 +115,32 @@ class DesktopFullScanBackendTest {
         } finally {
             tempDir.deleteRecursively()
         }
+    }
+
+    @Test
+    fun buildOptionsHeaderLineEmitsBindInterfaceOnlyWhenNonBlank() {
+        val withBind = V2WCoreScanner.buildOptionsHeaderLine(
+            tcpConcurrency = 100,
+            verifyConcurrency = 35,
+            timeoutSec = 10,
+            endpointUrl = null,
+            endpointE2e = false,
+            serviceCheck = false,
+            services = emptyList(),
+            bindInterface = "  Ethernet 2  "
+        )
+        assertTrue(withBind.contains("\"bind_interface\":\"Ethernet 2\""), "Header should contain trimmed bind_interface: $withBind")
+
+        val withoutBind = V2WCoreScanner.buildOptionsHeaderLine(
+            tcpConcurrency = 100,
+            verifyConcurrency = 35,
+            timeoutSec = 10,
+            endpointUrl = null,
+            endpointE2e = false,
+            serviceCheck = false,
+            services = emptyList(),
+            bindInterface = "   "
+        )
+        assertFalse(withoutBind.contains("bind_interface"), "Blank bindInterface must not emit bind_interface: $withoutBind")
     }
 }

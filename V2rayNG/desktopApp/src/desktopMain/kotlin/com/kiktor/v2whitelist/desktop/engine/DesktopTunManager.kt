@@ -429,6 +429,17 @@ object DesktopTunManager {
         return Triple(ip, mask, gw)
     }
 
+    private fun resolveTunDnsServers(dnsServers: List<String>): List<String> {
+        val valid = dnsServers
+            .map { it.trim() }
+            .filter { candidate ->
+                val parts = candidate.split('.')
+                parts.size == 4 && parts.all { it.toIntOrNull() in 0..255 }
+            }
+            .distinct()
+        return valid.ifEmpty { listOf("1.1.1.1", "8.8.8.8") }
+    }
+
     /**
      * Запуск TUN через системную службу Windows (Service Mode).
      */
@@ -448,7 +459,8 @@ object DesktopTunManager {
         directDns: String?,
         appSplitConfig: AppSplitTunnelingConfig,
         selfTestUrl: String? = null,
-        bypassLan: Boolean = true
+        bypassLan: Boolean = true,
+        dnsServers: List<String> = listOf("1.1.1.1", "8.8.8.8")
     ): Boolean {
         return try {
             val client = HttpClient.newBuilder()
@@ -456,6 +468,7 @@ object DesktopTunManager {
                 .build()
             serviceSelfTestFailed = false
 
+            val resolvedDnsServers = resolveTunDnsServers(dnsServers)
             val engineWire = if (effectiveEngine == TunEnginePreference.V2W_TUN) "v2w-tun" else "tun2socks"
             val jsonBody = jsonCodec.encodeToString(
                 ServiceStartTunRequestDto(
@@ -468,7 +481,7 @@ object DesktopTunManager {
                     tunIp = tunIp,
                     tunMask = tunMask,
                     tunGateway = tunGateway,
-                    dnsServers = listOf("1.1.1.1", "8.8.8.8"),
+                    dnsServers = resolvedDnsServers,
                     tunEngine = engineWire,
                     socksUser = socksUser.orEmpty(),
                     socksPass = socksPass.orEmpty(),
@@ -724,7 +737,8 @@ object DesktopTunManager {
         socksPass: String? = null,
         allowServiceMode: Boolean = true,
         selfTestUrl: String? = null,
-        bypassLan: Boolean = true
+        bypassLan: Boolean = true,
+        dnsServers: List<String> = listOf("1.1.1.1", "8.8.8.8")
     ): Boolean {
         if (isTunActive) {
             stop(sudoPassword)
@@ -734,6 +748,7 @@ object DesktopTunManager {
         serviceSelfTestFailed = false
         lastStartFailureReason = TunStartFailureReason.NONE
         val (resolvedTunIp, resolvedTunMask, resolvedTunGw) = resolveTunNetworkConfig(tunIp)
+        val resolvedTunDnsServers = resolveTunDnsServers(dnsServers)
         activeTunGw = resolvedTunGw
         val effectiveEngine = resolveEffectiveTunEngine(tunEnginePreference, appSplitConfig.enabled)
         GeekModeLogger.log(
@@ -760,7 +775,10 @@ object DesktopTunManager {
         }
 
         val resolvedDirectDns = directDns?.trim()?.takeIf { it.isNotEmpty() }
-            ?: detectUnixPhysicalDns(excludeIps = setOfNotNull(serverIp, "1.1.1.1", "8.8.8.8"))
+            ?: detectUnixPhysicalDns(excludeIps = buildSet {
+                if (serverIp != null) add(serverIp)
+                addAll(resolvedTunDnsServers)
+            })
 
         // 3. Windows Service Mode (Вариант 1)
         if (isWindows && allowServiceMode) {
@@ -795,7 +813,8 @@ object DesktopTunManager {
                     directDns = resolvedDirectDns,
                     appSplitConfig = appSplitConfig,
                     selfTestUrl = selfTestUrl,
-                    bypassLan = bypassLan
+                    bypassLan = bypassLan,
+                    dnsServers = resolvedTunDnsServers
                 )
                 if (started) {
                     isTunActive = true
@@ -1071,9 +1090,11 @@ object DesktopTunManager {
                     runCommand("netsh", "interface", "ipv4", "set", "interface", "name=wintun", "metric=1")
                     runCommand("netsh", "interface", "ipv4", "set", "subinterface", "name=wintun", "mtu=1500", "metric=1")
 
-                    // 3. Назначаем DNS Cloudflare и Google на wintun адаптер для предотвращения DNS Leak
-                    runCommand("netsh", "interface", "ipv4", "set", "dnsservers", "name=wintun", "source=static", "address=1.1.1.1", "validate=no")
-                    runCommand("netsh", "interface", "ipv4", "add", "dnsservers", "name=wintun", "address=8.8.8.8", "validate=no")
+                    // 3. Назначаем DNS на wintun адаптер для предотвращения DNS Leak
+                    runCommand("netsh", "interface", "ipv4", "set", "dnsservers", "name=wintun", "source=static", "address=${resolvedTunDnsServers.first()}", "validate=no")
+                    for (extraDns in resolvedTunDnsServers.drop(1)) {
+                        runCommand("netsh", "interface", "ipv4", "add", "dnsservers", "name=wintun", "address=$extraDns", "validate=no")
+                    }
 
                     // 4. Прямой маршрут до сервера через физический шлюз (защита от зацикливания трафика)
                     if (serverIp != null && serverIp != "127.0.0.1" && !serverIp.startsWith("192.168.") && !serverIp.startsWith("10.")) {
@@ -1097,7 +1118,7 @@ object DesktopTunManager {
                     configuredDnsRoutes.clear()
                     if (!gwInfo.isOnLink) {
                         val physDnsList = detectWindowsPhysicalDnsServers(
-                            tunDns = setOf("1.1.1.1", "8.8.8.8"),
+                            tunDns = resolvedTunDnsServers.toSet(),
                             excludeIps = setOfNotNull(serverIp, gateway)
                         )
                         for (dnsIp in physDnsList) {

@@ -85,4 +85,21 @@ class DomainRouteTesterTest {
         assertEquals(RouteVerdict.PROXY, defaultRes.verdict)
         assertNotNull(defaultRes.note)
     }
+
+    @Test
+    fun testCustomProxyOverridesBypassRu() {
+        val options = XrayGeneratorOptions(
+            bypassRussianServices = true,
+            customProxyDomains = listOf("blocked.ru", "sber.ru")
+        )
+        val forcedProxy = DomainRouteTester.test("sub.blocked.ru", options)
+        assertEquals(RouteVerdict.PROXY, forcedProxy.verdict)
+        assertTrue(forcedProxy.matchedRule.contains("Custom Proxy"))
+
+        val explicitOverride = DomainRouteTester.test("online.sber.ru", options)
+        assertEquals(RouteVerdict.PROXY, explicitOverride.verdict)
+
+        val otherRu = DomainRouteTester.test("yandex.ru", options)
+        assertEquals(RouteVerdict.DIRECT, otherRu.verdict)
+    }
 }

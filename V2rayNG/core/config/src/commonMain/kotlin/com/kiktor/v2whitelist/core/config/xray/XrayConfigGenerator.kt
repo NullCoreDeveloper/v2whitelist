@@ -5,6 +5,8 @@ import com.kiktor.v2whitelist.core.model.EConfigType
 import com.kiktor.v2whitelist.core.model.ProfileItem
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonPrimitive
 
 data class XrayGeneratorOptions(
     val socksPort: Int = 10808,
@@ -42,10 +44,33 @@ data class XrayGeneratorOptions(
     val fragmentInterval: String = "10-20",
     // Имя физического адаптера: исходящие сокеты Xray привязываются к нему (IP_UNICAST_IF),
     // чтобы трафик ядра не заворачивался обратно в TUN (петля маршрутизации).
-    val bindInterface: String? = null
+    val bindInterface: String? = null,
+    val useFakeDns: Boolean = false,
+    val interceptDnsPort53: Boolean = false
 )
 
 object XrayConfigGenerator {
+
+    private val BYPASS_RU_DOMAINS = listOf(
+        "geosite:category-ru",
+        "geosite:category-gov-ru",
+        "domain:ru",
+        "domain:su",
+        "domain:xn--p1ai",
+        "domain:gosuslugi.ru",
+        "domain:sber.ru",
+        "domain:sberbank.ru",
+        "domain:tbank.ru",
+        "domain:tinkoff.ru",
+        "domain:ozon.ru",
+        "domain:wildberries.ru",
+        "domain:wb.ru",
+        "domain:avito.ru",
+        "domain:yandex.ru",
+        "domain:ya.ru",
+        "domain:vk.com",
+        "domain:mail.ru"
+    )
 
     @OptIn(ExperimentalSerializationApi::class)
     private val json = Json {
@@ -72,6 +97,11 @@ object XrayConfigGenerator {
             InboundSettings(auth = "noauth", udp = true)
         }
 
+        val socksDestOverrides = if (options.useFakeDns) {
+            listOf("http", "tls", "quic", "fakedns")
+        } else {
+            listOf("http", "tls", "quic")
+        }
         inbounds.add(
             XrayInbound(
                 tag = "socks-in",
@@ -80,7 +110,7 @@ object XrayConfigGenerator {
                 listen = options.listenAddress,
                 settings = socksSettings,
                 sniffing = if (options.sniffingEnabled) {
-                    InboundSniffing(enabled = true, destOverride = listOf("http", "tls", "quic", "fakedns"), routeOnly = true)
+                    InboundSniffing(enabled = true, destOverride = socksDestOverrides, routeOnly = options.routeOnly)
                 } else null
             )
         )
@@ -104,7 +134,7 @@ object XrayConfigGenerator {
                     listen = options.listenAddress,
                     settings = httpSettings,
                     sniffing = if (options.sniffingEnabled) {
-                        InboundSniffing(enabled = true, destOverride = listOf("http", "tls", "quic"), routeOnly = true)
+                        InboundSniffing(enabled = true, destOverride = listOf("http", "tls", "quic"), routeOnly = options.routeOnly)
                     } else null
                 )
             )
@@ -253,7 +283,9 @@ object XrayConfigGenerator {
         val directOutbound = XrayOutbound(
             tag = "direct",
             protocol = "freedom",
-            settings = OutboundSettings(domainStrategy = "UseIP")
+            streamSettings = XrayStreamSettings(
+                sockopt = SockoptSettings(domainStrategy = "UseIP")
+            )
         )
         val blockOutbound = XrayOutbound(
             tag = "block",
@@ -263,6 +295,9 @@ object XrayConfigGenerator {
 
         outbounds.add(directOutbound)
         outbounds.add(blockOutbound)
+        if (options.interceptDnsPort53) {
+            outbounds.add(XrayOutbound(tag = "dns-out", protocol = "dns"))
+        }
 
         if (!options.bindInterface.isNullOrBlank()) {
             for (i in outbounds.indices) {
@@ -277,37 +312,30 @@ object XrayConfigGenerator {
         // Routing rules
         val rules = mutableListOf<XrayRule>()
 
-        // Банки, Госуслуги, Ozon, WB и сервисы РФ вне VPN (гранулярный роутинг).
-        // Важно: domain и ip в одном XrayRule работают по логике AND, поэтому должны быть разными правилами (OR).
-        if (options.bypassRussianServices) {
+        val internalDnsRaw = options.internalDns?.trim()?.takeIf { it.isNotEmpty() }
+        val remoteDnsRaw = options.remoteDns?.trim()?.takeIf { it.isNotEmpty() }
+        val ruDnsAddress = internalDnsRaw ?: "77.88.8.8"
+        val ruDnsIp = extractIpLiteral(ruDnsAddress)
+
+        if (options.interceptDnsPort53) {
+            // Перехват DNS-запросов, приходящих из TUN (socks-in), в встроенный модуль dns-out.
+            // Указание inboundTag предотвращает зацикливание собственных запросов модуля dns.
             rules.add(
                 XrayRule(
-                    outboundTag = "direct",
-                    domain = listOf(
-                        "geosite:category-ru",
-                        "geosite:category-gov-ru",
-                        "domain:gosuslugi.ru",
-                        "domain:sber.ru",
-                        "domain:sberbank.ru",
-                        "domain:tbank.ru",
-                        "domain:tinkoff.ru",
-                        "domain:ozon.ru",
-                        "domain:wildberries.ru",
-                        "domain:wb.ru",
-                        "domain:avito.ru",
-                        "domain:yandex.ru",
-                        "domain:ya.ru",
-                        "domain:vk.com",
-                        "domain:mail.ru"
+                    outboundTag = "dns-out",
+                    inboundTag = listOf("socks-in"),
+                    port = "53"
+                )
+            )
+            if (ruDnsIp != null && (options.bypassRussianServices || internalDnsRaw != null)) {
+                rules.add(
+                    XrayRule(
+                        outboundTag = "direct",
+                        ip = listOf(ruDnsIp),
+                        port = "53"
                     )
                 )
-            )
-            rules.add(
-                XrayRule(
-                    outboundTag = "direct",
-                    ip = listOf("geoip:ru")
-                )
-            )
+            }
         }
 
         // Direct for private IPs
@@ -340,7 +368,7 @@ object XrayConfigGenerator {
             }
         }
 
-        // Custom proxy domains / IPs (раздельное туннелирование - наивысший приоритет)
+        // Custom proxy domains / IPs (наивысший пользовательский приоритет — выше bypassRussianServices и whitelist)
         if (options.customProxyDomains.isNotEmpty()) {
             val (ipEntries, domainEntries) = options.customProxyDomains.partition(::isIpOrCidrRule)
             if (domainEntries.isNotEmpty()) {
@@ -359,6 +387,23 @@ object XrayConfigGenerator {
                     )
                 )
             }
+        }
+
+        // Банки, Госуслуги, Ozon, WB и сервисы РФ вне VPN (гранулярный роутинг).
+        // Важно: domain и ip в одном XrayRule работают по логике AND, поэтому должны быть разными правилами (OR).
+        if (options.bypassRussianServices) {
+            rules.add(
+                XrayRule(
+                    outboundTag = "direct",
+                    domain = BYPASS_RU_DOMAINS
+                )
+            )
+            rules.add(
+                XrayRule(
+                    outboundTag = "direct",
+                    ip = listOf("geoip:ru")
+                )
+            )
         }
 
         if (options.domainWhitelistMode) {
@@ -411,22 +456,66 @@ object XrayConfigGenerator {
         }
 
         val routing = XrayRouting(
-            domainStrategy = if (options.preferIpv6) "UseIPv6" else "IPIfNonMatch",
+            domainStrategy = "IPIfNonMatch",
             rules = rules
         )
 
-        val dnsList = mutableListOf<String>()
-        if (!options.remoteDns.isNullOrBlank()) dnsList.add(options.remoteDns)
-        if (!options.internalDns.isNullOrBlank()) dnsList.add(options.internalDns)
-        if (dnsList.isEmpty()) dnsList.addAll(options.dnsServers)
-        if ("localhost" !in dnsList) dnsList.add("localhost")
+        val dnsServerElements = mutableListOf<JsonElement>()
+        if (options.bypassRussianServices && (options.interceptDnsPort53 || internalDnsRaw != null)) {
+            val (addr, port) = splitIpAndPort(ruDnsAddress)
+            dnsServerElements.add(
+                json.encodeToJsonElement(
+                    XrayDnsServerObject.serializer(),
+                    XrayDnsServerObject(
+                        address = addr,
+                        port = port,
+                        domains = BYPASS_RU_DOMAINS
+                    )
+                )
+            )
+        }
+        if (options.useFakeDns) {
+            dnsServerElements.add(JsonPrimitive("fakedns"))
+        }
+        if (remoteDnsRaw != null) {
+            dnsServerElements.add(JsonPrimitive(remoteDnsRaw))
+        } else {
+            options.dnsServers.forEach { srv ->
+                val trimmed = srv.trim()
+                if (trimmed.isNotEmpty()) dnsServerElements.add(JsonPrimitive(trimmed))
+            }
+        }
+        if (internalDnsRaw != null) {
+            val alreadyPresent = dnsServerElements.any { el ->
+                el is JsonPrimitive && el.isString && el.content == internalDnsRaw
+            }
+            if (!alreadyPresent) {
+                dnsServerElements.add(JsonPrimitive(internalDnsRaw))
+            }
+        }
+        if (!options.interceptDnsPort53) {
+            val hasLocalhost = dnsServerElements.any { el ->
+                el is JsonPrimitive && el.isString && el.content == "localhost"
+            }
+            if (!hasLocalhost) {
+                dnsServerElements.add(JsonPrimitive("localhost"))
+            }
+        }
+
+        val fakeDnsEntries = if (options.useFakeDns) {
+            listOf(XrayFakeDnsEntry(ipPool = "198.18.0.0/15", poolSize = 65535))
+        } else null
 
         return XrayConfig(
             log = XrayLog(loglevel = options.logLevel),
             inbounds = inbounds,
             outbounds = outbounds,
             routing = routing,
-            dns = XrayDns(servers = dnsList)
+            dns = XrayDns(
+                hosts = parseDnsHosts(options.dnsHosts),
+                servers = dnsServerElements
+            ),
+            fakedns = fakeDnsEntries
         )
     }
 
@@ -757,5 +846,52 @@ object XrayConfigGenerator {
     fun generateJson(profile: ProfileItem, options: XrayGeneratorOptions = XrayGeneratorOptions()): String {
         val config = buildConfig(profile, options)
         return json.encodeToString(XrayConfig.serializer(), config)
+    }
+
+    private fun parseDnsHosts(raw: String?): Map<String, String>? {
+        if (raw.isNullOrBlank()) return null
+        val hosts = linkedMapOf<String, String>()
+        raw.split('\n', ',', ';').forEach { chunk ->
+            val line = chunk.substringBefore('#').trim()
+            if (line.isEmpty()) return@forEach
+            val tokens = if ('=' in line) {
+                line.split('=').map { it.trim() }.filter { it.isNotEmpty() }
+            } else {
+                line.split(Regex("\\s+")).filter { it.isNotEmpty() }
+            }
+            if (tokens.size < 2) return@forEach
+            val ipToken = tokens.firstOrNull(::isPlainIpLiteral) ?: return@forEach
+            tokens.filter { it != ipToken && !isPlainIpLiteral(it) }.forEach { host ->
+                hosts[host.lowercase()] = ipToken
+            }
+        }
+        return hosts.ifEmpty { null }
+    }
+
+    private fun isPlainIpLiteral(value: String): Boolean {
+        val trimmed = value.trim().removeSurrounding("[", "]")
+        val ipv4Parts = trimmed.split('.')
+        if (ipv4Parts.size == 4 && ipv4Parts.all { it.toIntOrNull() in 0..255 }) return true
+        return ':' in trimmed && !trimmed.contains("://") && !trimmed.startsWith("domain:")
+    }
+
+    private fun splitIpAndPort(raw: String): Pair<String, Int?> {
+        val trimmed = raw.trim()
+        if (trimmed.contains("://")) return trimmed to null
+        val lastColon = trimmed.lastIndexOf(':')
+        if (lastColon > 0 && trimmed.count { it == ':' } == 1) {
+            val hostPart = trimmed.substring(0, lastColon)
+            val portPart = trimmed.substring(lastColon + 1).toIntOrNull()
+            if (portPart != null && isPlainIpLiteral(hostPart)) {
+                return hostPart to portPart
+            }
+        }
+        return trimmed to null
+    }
+
+    private fun extractIpLiteral(raw: String?): String? {
+        if (raw.isNullOrBlank()) return null
+        val (addr, _) = splitIpAndPort(raw)
+        return addr.takeIf(::isPlainIpLiteral)
     }
 }

@@ -58,7 +58,29 @@ object DomainRouteTester {
             }
         }
 
-        // 1. Bypass RU (первое правило в XrayConfigGenerator)
+        // 1. Private IPs (geoip:private)
+        if (options.bypassPrivateIps) {
+            val privateHit = candidatesIps.firstOrNull { isPrivateOrLocalIp(it) }
+            if (privateHit != null) {
+                return DomainRouteTestResult(
+                    normalizedHost = host,
+                    verdict = RouteVerdict.DIRECT,
+                    matchedRule = "Private IP / LAN (geoip:private: $privateHit)"
+                )
+            }
+        }
+
+        // 2. Custom Proxy Domains / IPs (приоритет над bypass RU, whitelist и custom direct)
+        val matchedProxy = findMatchingUserRule(host, candidatesIps, options.customProxyDomains)
+        if (matchedProxy != null) {
+            return DomainRouteTestResult(
+                normalizedHost = host,
+                verdict = RouteVerdict.PROXY,
+                matchedRule = "Custom Proxy ($matchedProxy)"
+            )
+        }
+
+        // 3. Bypass RU
         if (options.bypassRussianServices && !isIpAddress(host)) {
             val matchedExplicit = BYPASS_RU_EXPLICIT_DOMAINS.firstOrNull { matchesDomainSuffix(host, it) }
             if (matchedExplicit != null) {
@@ -76,28 +98,6 @@ object DomainRouteTester {
                     matchedRule = "Bypass RU (geosite:category-ru / $matchedTld)"
                 )
             }
-        }
-
-        // 2. Private IPs (geoip:private)
-        if (options.bypassPrivateIps) {
-            val privateHit = candidatesIps.firstOrNull { isPrivateOrLocalIp(it) }
-            if (privateHit != null) {
-                return DomainRouteTestResult(
-                    normalizedHost = host,
-                    verdict = RouteVerdict.DIRECT,
-                    matchedRule = "Private IP / LAN (geoip:private: $privateHit)"
-                )
-            }
-        }
-
-        // 3. Custom Proxy Domains / IPs (приоритет над whitelist и custom direct)
-        val matchedProxy = findMatchingUserRule(host, candidatesIps, options.customProxyDomains)
-        if (matchedProxy != null) {
-            return DomainRouteTestResult(
-                normalizedHost = host,
-                verdict = RouteVerdict.PROXY,
-                matchedRule = "Custom Proxy ($matchedProxy)"
-            )
         }
 
         // 4. Режим белого списка (всё, что не попало в customProxyDomains — Direct)

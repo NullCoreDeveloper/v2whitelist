@@ -208,5 +208,56 @@ class XrayConfigGeneratorTest {
                 compact.substringAfter("\"geosite:category-ru\"").substringBefore("}").contains("\"ip\":[\"geoip:ru\"]"),
             "bypassRussianServices must not combine domain and geoip:ru into a single AND rule"
         )
+        assertTrue(jsonStr.contains("\"domain:ru\""), "bypassRussianServices must include domain:ru")
+        assertTrue(jsonStr.contains("\"domain:su\""), "bypassRussianServices must include domain:su")
+        assertTrue(jsonStr.contains("\"domain:xn--p1ai\""), "bypassRussianServices must include domain:xn--p1ai")
+    }
+
+    @Test
+    fun testCustomProxyPrecedesBypassRuAndRouteOnlyAndPreferIpv6() {
+        val uri = "vless://a1b2c3d4-e5f6-7890-abcd-ef1234567890@198.51.100.1:443?security=tls&type=tcp#Node"
+        val profile = UniversalConfigParser.parse(uri)!!
+        val options = XrayGeneratorOptions(
+            bypassRussianServices = true,
+            customProxyDomains = listOf("blocked.ru"),
+            routeOnly = false,
+            preferIpv6 = true,
+            bindInterface = "Ethernet"
+        )
+        val jsonStr = XrayConfigGenerator.generateJson(profile, options)
+
+        val customProxyIdx = jsonStr.indexOf("\"domain:blocked.ru\"")
+        val bypassRuIdx = jsonStr.indexOf("\"geosite:category-ru\"")
+        assertTrue(customProxyIdx != -1 && bypassRuIdx != -1 && customProxyIdx < bypassRuIdx, "customProxyDomains must come before bypassRussianServices")
+        assertTrue(jsonStr.contains("\"routeOnly\": false"), "routeOnly=false must be respected")
+        assertTrue(jsonStr.contains("\"domainStrategy\": \"IPIfNonMatch\""), "preferIpv6=true must keep valid routing domainStrategy")
+        assertTrue(jsonStr.contains("\"domainStrategy\": \"UseIP\""), "direct outbound must use sockopt.domainStrategy")
+        assertTrue(jsonStr.contains("\"interface\": \"Ethernet\""), "bindInterface must be preserved alongside sockopt.domainStrategy")
+    }
+
+    @Test
+    fun testTunDnsInterceptionFakeDnsAndDnsHosts() {
+        val uri = "vless://a1b2c3d4-e5f6-7890-abcd-ef1234567890@198.51.100.1:443?security=tls&type=tcp#Node"
+        val profile = UniversalConfigParser.parse(uri)!!
+        val options = XrayGeneratorOptions(
+            bypassRussianServices = true,
+            interceptDnsPort53 = true,
+            useFakeDns = true,
+            remoteDns = "1.1.1.1",
+            internalDns = "77.88.8.8",
+            dnsHosts = "127.0.0.1 dev.local, portal.test 198.51.100.5"
+        )
+        val jsonStr = XrayConfigGenerator.generateJson(profile, options)
+
+        assertTrue(jsonStr.contains("\"tag\": \"dns-out\""), "dns-out outbound must be present")
+        assertTrue(jsonStr.contains("\"protocol\": \"dns\""))
+        assertTrue(jsonStr.contains("\"inboundTag\": [\n                \"socks-in\"\n            ]") || jsonStr.replace(Regex("\\s+"), "").contains("\"inboundTag\":[\"socks-in\"]"))
+        assertTrue(jsonStr.contains("\"port\": \"53\""))
+        assertTrue(jsonStr.contains("\"address\": \"77.88.8.8\""))
+        assertTrue(jsonStr.contains("\"fakedns\""))
+        assertTrue(jsonStr.contains("\"ipPool\": \"198.18.0.0/15\""))
+        assertTrue(jsonStr.contains("\"dev.local\": \"127.0.0.1\""))
+        assertTrue(jsonStr.contains("\"portal.test\": \"198.51.100.5\""))
+        assertFalse(jsonStr.contains("\"localhost\""), "localhost DNS fallback must be omitted when interceptDnsPort53=true")
     }
 }

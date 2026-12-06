@@ -110,7 +110,9 @@ class XrayDesktopRunner(
         fragmentPackets: String = "tlshello",
         fragmentLength: String = "50-100",
         fragmentInterval: String = "10-20",
-        bindInterface: String? = null
+        bindInterface: String? = null,
+        useFakeDns: Boolean = false,
+        interceptDnsPort53: Boolean = false
     ): Boolean {
         if (_coreState.value == DesktopCoreState.RUNNING || _coreState.value == DesktopCoreState.STARTING) {
             stop()
@@ -167,7 +169,9 @@ class XrayDesktopRunner(
                 fragmentPackets = fragmentPackets,
                 fragmentLength = fragmentLength,
                 fragmentInterval = fragmentInterval,
-                bindInterface = bindInterface
+                bindInterface = bindInterface,
+                useFakeDns = useFakeDns,
+                interceptDnsPort53 = interceptDnsPort53
             )
             val jsonConfig = XrayConfigGenerator.generateJson(profile, options)
 
