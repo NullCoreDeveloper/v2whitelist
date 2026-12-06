@@ -1120,12 +1120,13 @@
     <string name="mode_services_configure_btn">Выбрать сервисы (%1$d/%2$d)</string>
     <string name="mode_services_disabled_by_endpoint">Отключено, пока активен конечный узел — трафик идёт через ваш сервер.</string>
 
-    <string name="mode_section_multi_tunnel">Мульти-туннель (Hot-Standby)</string>
-    <string name="mode_multi_tunnel_toggle_title">Двойной / тройной туннель</string>
-    <string name="mode_multi_tunnel_toggle_desc">Держит резервные транзиты в фоне для мгновенного failover без смены IP.</string>
-    <string name="mode_multi_tunnel_requires_endpoint">Требуется включённый Конечный узел.</string>
-    <string name="mode_multi_tunnel_count_label">Туннелей</string>
-    <string name="mode_multi_tunnel_auto_replenish">Автопоиск резерва</string>
+    <string name="title_pref_multi_tunnel_enabled">Мульти-туннель (Hot-Standby)</string>
+    <string name="summary_pref_multi_tunnel_enabled">Держит резервные серверы в фоне для мгновенного failover и ручного переключения без рестарта Xray/TUN (с Конечным узлом дополнительно сохраняет IP)</string>
+    <string name="title_pref_multi_tunnel_count">Количество туннелей в пуле</string>
+    <string name="multi_tunnel_count_2">2 туннеля (1 активный + 1 резерв)</string>
+    <string name="multi_tunnel_count_3">3 туннеля (1 активный + 2 резерва)</string>
+    <string name="title_pref_multi_tunnel_auto_replenish">Автопоиск нового резерва</string>
+    <string name="summary_pref_multi_tunnel_auto_replenish">Автоматически добирает новый резервный сервер после переключения или отказа текущего резерва</string>
 
     <string name="esap_open_dashboard_btn">Открыть панель ЭСАП</string>
     <string name="esap_panel_title">ЭСАП</string>

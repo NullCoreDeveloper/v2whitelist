@@ -173,6 +173,28 @@
             android:title="@string/title_pref_smart_failover_stall" />
 
         <CheckBoxPreference
+            android:key="pref_multi_tunnel_enabled"
+            android:defaultValue="false"
+            android:summary="@string/summary_pref_multi_tunnel_enabled"
+            android:title="@string/title_pref_multi_tunnel_enabled" />
+
+        <ListPreference
+            android:defaultValue="2"
+            android:dependency="pref_multi_tunnel_enabled"
+            android:entries="@array/multi_tunnel_count_entries"
+            android:entryValues="@array/multi_tunnel_count_values"
+            android:key="pref_multi_tunnel_count"
+            android:summary="%s"
+            android:title="@string/title_pref_multi_tunnel_count" />
+
+        <CheckBoxPreference
+            android:defaultValue="true"
+            android:dependency="pref_multi_tunnel_enabled"
+            android:key="pref_multi_tunnel_auto_replenish"
+            android:summary="@string/summary_pref_multi_tunnel_auto_replenish"
+            android:title="@string/title_pref_multi_tunnel_auto_replenish" />
+
+        <CheckBoxPreference
             android:key="pref_vpn_killswitch"
             android:defaultValue="false"
             android:summary="@string/summary_pref_vpn_killswitch"

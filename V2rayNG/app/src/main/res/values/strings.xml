@@ -1127,12 +1127,13 @@
     <string name="mode_services_configure_btn">Select services (%1$d/%2$d)</string>
     <string name="mode_services_disabled_by_endpoint">Disabled while an exit node is active — traffic is routed through your custom server.</string>
 
-    <string name="mode_section_multi_tunnel">Multi-Tunnel (Hot-Standby)</string>
-    <string name="mode_multi_tunnel_toggle_title">Dual / triple tunnel</string>
-    <string name="mode_multi_tunnel_toggle_desc">Keeps warm backup transits in background for instant failover without changing IP.</string>
-    <string name="mode_multi_tunnel_requires_endpoint">Requires an active Exit Node.</string>
-    <string name="mode_multi_tunnel_count_label">Tunnels</string>
-    <string name="mode_multi_tunnel_auto_replenish">Auto-replenish</string>
+    <string name="title_pref_multi_tunnel_enabled">Multi-Tunnel (Hot-Standby)</string>
+    <string name="summary_pref_multi_tunnel_enabled">Keeps warm backup servers in background for instant failover and manual switch without restarting Xray/TUN (preserves IP when Exit Node is enabled)</string>
+    <string name="title_pref_multi_tunnel_count">Tunnel pool size</string>
+    <string name="multi_tunnel_count_2">2 tunnels (1 active + 1 standby)</string>
+    <string name="multi_tunnel_count_3">3 tunnels (1 active + 2 standby)</string>
+    <string name="title_pref_multi_tunnel_auto_replenish">Auto-replenish standby pool</string>
+    <string name="summary_pref_multi_tunnel_auto_replenish">Automatically searches for a new backup server after failover or dead standby removal</string>
 
     <string name="esap_open_dashboard_btn">Open ASAP Panel</string>
     <string name="esap_panel_title">ASAP</string>
