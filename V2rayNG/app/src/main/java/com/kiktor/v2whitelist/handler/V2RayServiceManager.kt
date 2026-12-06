@@ -156,6 +156,13 @@ object V2RayServiceManager {
         return isAlive
     }
 
+    /**
+     * Асинхронная проверка состояния сервиса на IO-диспетчере (включая TCP-пробу порта в Proxy only).
+     */
+    suspend fun isRunningAsync(): Boolean = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        isRunning()
+    }
+
     private fun isRealServiceAlive(): Boolean {
         return try {
             val app = com.kiktor.v2whitelist.AngApplication.application
@@ -176,8 +183,14 @@ object V2RayServiceManager {
                 } == true
                 isVpnActive
             } else {
-                val socksPort = SettingsManager.getSocksPort()
-                SmartConnectManager.isProxyRunning(socksPort)
+                // Socket.connect() на главном потоке бросает NetworkOnMainThreadException;
+                // при живом процессе :RunSoLibV2RayDaemon точную TCP-проверку выполняем только вне UI-потока.
+                if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+                    true
+                } else {
+                    val socksPort = SettingsManager.getSocksPort()
+                    SmartConnectManager.isProxyRunning(socksPort)
+                }
             }
         } catch (_: Exception) {
             false

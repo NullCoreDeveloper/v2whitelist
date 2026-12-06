@@ -77,6 +77,8 @@ class MainActivity : HelperBaseActivity() {
     // true пока мы показываем сообщение об ошибке после провала SmartConnect (2.5с задержка)
     private var isShowingError = false
     private var watchdogJob: Job? = null
+    private var resumeSyncJob: Job? = null
+    private var pendingInstallApkFile: java.io.File? = null
 
     private fun cancelWatchdog() {
         watchdogJob?.cancel()
@@ -89,6 +91,20 @@ class MainActivity : HelperBaseActivity() {
     private var lastAmoled: Boolean = false
     private var lastPalette: String? = null
     private var activeModeBottomSheet: ModeSettingsBottomSheet? = null
+
+    private val requestInstallPackagesPermission = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        val pendingFile = pendingInstallApkFile
+        if (pendingFile != null && pendingFile.exists()) {
+            val canInstall = android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.O ||
+                packageManager.canRequestPackageInstalls()
+            if (canInstall) {
+                pendingInstallApkFile = null
+                installApk(pendingFile)
+            } else {
+                toast(R.string.update_install_permission_required)
+            }
+        }
+    }
 
     private val serviceCheckLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         activeModeBottomSheet?.refreshServicesState()
@@ -399,12 +415,12 @@ class MainActivity : HelperBaseActivity() {
                     }
                     installApk(apkFile)
                 } else {
-                    toast(R.string.toast_failure)
+                    toast(R.string.update_failed_download)
                 }
             } catch (e: Exception) {
                 progressDialog.dismiss()
                 Log.e(AppConfig.TAG, "Update failed: ${e.message}")
-                toast(e.message ?: getString(R.string.toast_failure))
+                toast(e.message ?: getString(R.string.update_failed_download))
             } finally {
                 isUpdateInteractionActive = false
                 binding.btnBigConnect.isEnabled = true
@@ -413,6 +429,16 @@ class MainActivity : HelperBaseActivity() {
     }
 
     private fun installApk(apkFile: java.io.File) {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+            pendingInstallApkFile = apkFile
+            toast(R.string.update_install_permission_required)
+            val permIntent = Intent(
+                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:$packageName")
+            )
+            requestInstallPackagesPermission.launch(permIntent)
+            return
+        }
         try {
             val intent = Intent(Intent.ACTION_VIEW)
             val apkUri = androidx.core.content.FileProvider.getUriForFile(
@@ -1082,35 +1108,42 @@ class MainActivity : HelperBaseActivity() {
                 }
                 delay(300)
                 isTaskRunning = false
-                updateUIState(V2RayServiceManager.isRunning())
+                val running = V2RayServiceManager.isRunningAsync()
+                updateUIState(running)
                 updateSubscriptionStatusUI()
             }
         }
 
-        val isReallyRunning = V2RayServiceManager.isRunning()
-        if (!isReallyRunning) {
-            if (mainViewModel.isRunning.value == true || MmkvManager.decodeSettingsBool(AppConfig.PREF_IS_SERVICE_RUNNING, false)) {
-                Log.w(AppConfig.TAG, "onResume: Desync detected! UI/MMKV thought VPN was running, but OS reports it is dead. Self-healing...")
-                MmkvManager.encodeSettings(AppConfig.PREF_IS_SERVICE_RUNNING, false)
-                mainViewModel.isRunning.value = false
-                NotificationManager.cancelNotification()
-            }
-            if (!isTaskRunning && !SmartConnectManager.isScanning.get() && !isShowingError) {
-                updateUIState(false)
-            }
-            if (com.kiktor.v2whitelist.handler.NetworkManager.hasTunInterface()) {
-                Log.w(AppConfig.TAG, "onResume: Detected lingering zombie TUN interface! Cleaning up to restore internet...")
-                V2RayServiceManager.forceCleanupZombieVpn(this)
-            }
-        } else {
-            if (mainViewModel.isRunning.value != true) {
-                mainViewModel.isRunning.value = true
-            }
-            if (!isTaskRunning && !SmartConnectManager.isScanning.get() && !isShowingError) {
-                updateUIState(true)
-            }
-            lifecycleScope.launch(Dispatchers.IO) {
-                SmartFailoverManager.refreshPhysicalNetworkState(applicationContext)
+        resumeSyncJob?.cancel()
+        resumeSyncJob = lifecycleScope.launch {
+            val isReallyRunning = V2RayServiceManager.isRunningAsync()
+            if (!isReallyRunning) {
+                if (mainViewModel.isRunning.value == true || MmkvManager.decodeSettingsBool(AppConfig.PREF_IS_SERVICE_RUNNING, false)) {
+                    Log.w(AppConfig.TAG, "onResume: Desync detected! UI/MMKV thought VPN was running, but OS reports it is dead. Self-healing...")
+                    MmkvManager.encodeSettings(AppConfig.PREF_IS_SERVICE_RUNNING, false)
+                    mainViewModel.isRunning.value = false
+                    NotificationManager.cancelNotification()
+                }
+                if (!isTaskRunning && !SmartConnectManager.isScanning.get() && !isShowingError) {
+                    updateUIState(false)
+                }
+                val hasZombieTun = withContext(Dispatchers.IO) {
+                    com.kiktor.v2whitelist.handler.NetworkManager.hasTunInterface()
+                }
+                if (hasZombieTun) {
+                    Log.w(AppConfig.TAG, "onResume: Detected lingering zombie TUN interface! Cleaning up to restore internet...")
+                    V2RayServiceManager.forceCleanupZombieVpn(this@MainActivity)
+                }
+            } else {
+                if (mainViewModel.isRunning.value != true) {
+                    mainViewModel.isRunning.value = true
+                }
+                if (!isTaskRunning && !SmartConnectManager.isScanning.get() && !isShowingError) {
+                    updateUIState(true)
+                }
+                withContext(Dispatchers.IO) {
+                    SmartFailoverManager.refreshPhysicalNetworkState(applicationContext)
+                }
             }
         }
     }

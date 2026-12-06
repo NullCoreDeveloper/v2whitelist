@@ -134,32 +134,38 @@ object UpdateCheckerManager {
         context: Context,
         downloadUrl: String,
         port: Int,
-        onProgress: ((Int) -> Unit)?
+        onProgress: ((Int) -> Unit)?,
+        allowResume: Boolean = true
     ): File? {
         if (!UpdateChecker.isAllowedUpdateUrl(downloadUrl)) {
             Log.e(AppConfig.TAG, "Rejected untrusted update URL")
+            GeekModeLogger.log("UpdateChecker", "Rejected untrusted update URL")
             return null
         }
         val connection = HttpUtil.createProxyConnection(downloadUrl, port, 30_000, 30_000, true)
         if (connection == null) {
             Log.w(AppConfig.TAG, "Unable to create GitHub APK connection (port=$port)")
+            GeekModeLogger.log("UpdateChecker", "Unable to create APK connection (port=$port)")
             return null
         }
 
+        val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
+        val rawName = downloadUrl.substringAfterLast("/", "update.apk")
+        val safeName = rawName.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "update.apk" }
+            .let { if (it.endsWith(".apk", ignoreCase = true)) it else "$it.apk" }
+        updatesDir.listFiles { file -> file.name.endsWith(".apk") && file.name != safeName }?.forEach { it.delete() }
+
+        val apkFile = File(updatesDir, safeName)
+        var totalRead = 0L
+
         try {
-            val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
-            val rawName = downloadUrl.substringAfterLast("/", "update.apk")
-            val safeName = rawName.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "update.apk" }
-                .let { if (it.endsWith(".apk", ignoreCase = true)) it else "$it.apk" }
-            updatesDir.listFiles { file -> file.name.endsWith(".apk") && file.name != safeName }?.forEach { it.delete() }
+            Log.i(AppConfig.TAG, "Downloading APK to private cache: ${apkFile.name} (port=$port, allowResume=$allowResume)")
 
-            val apkFile = File(updatesDir, safeName)
-            Log.i(AppConfig.TAG, "Downloading APK to private cache: ${apkFile.name} (port=$port)")
-
-            var downloadedBytes = apkFile.takeIf { it.exists() && it.length() <= MAX_APK_BYTES }?.length() ?: 0L
-            if (apkFile.exists() && apkFile.length() > MAX_APK_BYTES) {
-                apkFile.delete()
-                downloadedBytes = 0L
+            var downloadedBytes = if (allowResume && apkFile.exists() && apkFile.length() <= MAX_APK_BYTES) {
+                apkFile.length()
+            } else {
+                if (apkFile.exists()) apkFile.delete()
+                0L
             }
             if (downloadedBytes > 0) {
                 connection.setRequestProperty("Range", "bytes=$downloadedBytes-")
@@ -171,11 +177,18 @@ object UpdateCheckerManager {
             Log.i(AppConfig.TAG, "APK response code: $responseCode (port=$port)")
 
             if (responseCode == 416) {
-                Log.i(AppConfig.TAG, "Range not satisfiable; file already fully downloaded.")
-                return apkFile
+                Log.w(AppConfig.TAG, "HTTP 416 Range Not Satisfiable (port=$port); deleting cached APK")
+                GeekModeLogger.log("UpdateChecker", "HTTP 416 on APK download (port=$port), retrying from scratch=$allowResume")
+                apkFile.delete()
+                if (allowResume) {
+                    connection.disconnect()
+                    return downloadApkViaPort(context, downloadUrl, port, onProgress, allowResume = false)
+                }
+                return null
             }
             if (responseCode != HttpURLConnection.HTTP_OK && responseCode != HttpURLConnection.HTTP_PARTIAL) {
                 Log.w(AppConfig.TAG, "Unexpected APK response code: $responseCode (port=$port)")
+                GeekModeLogger.log("UpdateChecker", "Unexpected APK HTTP $responseCode (port=$port)")
                 return null
             }
 
@@ -190,13 +203,14 @@ object UpdateCheckerManager {
             val contentLength = connection.contentLengthLong
             if (contentLength > MAX_APK_BYTES || (append && contentLength > 0 && downloadedBytes + contentLength > MAX_APK_BYTES)) {
                 Log.e(AppConfig.TAG, "APK exceeds max allowed size ($MAX_APK_BYTES)")
+                GeekModeLogger.log("UpdateChecker", "APK exceeds max allowed size ($MAX_APK_BYTES)")
                 apkFile.delete()
                 return null
             }
             val fileLength = if (append && contentLength > 0) downloadedBytes + contentLength else contentLength
 
             var lastProgress = 0
-            var totalRead = downloadedBytes
+            totalRead = downloadedBytes
 
             FileOutputStream(apkFile, append).use { outputStream ->
                 connection.inputStream.use { inputStream ->
@@ -221,6 +235,7 @@ object UpdateCheckerManager {
             }
             if (fileLength > 0 && totalRead < fileLength) {
                 Log.w(AppConfig.TAG, "Incomplete APK download: $totalRead / $fileLength bytes")
+                GeekModeLogger.log("UpdateChecker", "Incomplete APK download: $totalRead / $fileLength bytes (port=$port)")
                 apkFile.delete()
                 return null
             }
@@ -228,6 +243,10 @@ object UpdateCheckerManager {
             return apkFile
         } catch (e: Exception) {
             Log.e(AppConfig.TAG, "APK download attempt failed (port=$port): ${e.message}")
+            GeekModeLogger.log("UpdateChecker", "APK download failed (port=$port): ${e.message ?: e::class.simpleName}")
+            if (apkFile.exists() && (totalRead == 0L || e is SecurityException)) {
+                runCatching { apkFile.delete() }
+            }
             return null
         } finally {
             try {
@@ -310,32 +329,37 @@ object UpdateCheckerManager {
         return try {
             val pm = context.packageManager
             val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                PackageManager.GET_SIGNING_CERTIFICATES or PackageManager.GET_SIGNATURES
+                PackageManager.GET_SIGNING_CERTIFICATES
             } else {
                 PackageManager.GET_SIGNATURES
             }
             val archiveInfo = pm.getPackageArchiveInfo(apkFile.path, flags) ?: run {
                 Log.e(AppConfig.TAG, "Failed to parse downloaded APK archive")
+                GeekModeLogger.log("UpdateChecker", "Failed to parse downloaded APK archive: ${apkFile.name}")
                 return false
             }
             if (archiveInfo.packageName != context.packageName) {
                 Log.e(AppConfig.TAG, "APK packageName mismatch: ${archiveInfo.packageName}")
+                GeekModeLogger.log("UpdateChecker", "APK packageName mismatch: ${archiveInfo.packageName}")
                 return false
             }
             val installedInfo = pm.getPackageInfo(context.packageName, flags)
             if (PackageInfoCompat.getLongVersionCode(archiveInfo) < PackageInfoCompat.getLongVersionCode(installedInfo)) {
                 Log.e(AppConfig.TAG, "APK versionCode downgrade rejected")
+                GeekModeLogger.log("UpdateChecker", "APK versionCode downgrade rejected")
                 return false
             }
             val expectedSigners = extractSignerDigests(installedInfo)
             val archiveSigners = extractSignerDigests(archiveInfo)
             if (expectedSigners.isEmpty() || archiveSigners != expectedSigners) {
                 Log.e(AppConfig.TAG, "APK signing certificate mismatch")
+                GeekModeLogger.log("UpdateChecker", "APK signing certificate mismatch")
                 return false
             }
             true
         } catch (e: Exception) {
             Log.e(AppConfig.TAG, "APK signature verification error: ${e.message}", e)
+            GeekModeLogger.log("UpdateChecker", "APK signature verification error: ${e.message}")
             false
         }
     }
@@ -343,7 +367,7 @@ object UpdateCheckerManager {
     @Suppress("DEPRECATION")
     private fun extractSignerDigests(info: PackageInfo): Set<String> {
         val signatures = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            info.signingInfo?.apkContentsSigners ?: info.signatures
+            info.signingInfo?.apkContentsSigners ?: info.signingInfo?.signingCertificateHistory
         } else {
             info.signatures
         }
@@ -366,12 +390,14 @@ object UpdateCheckerManager {
             }
             if (response.isBlank()) {
                 Log.e(AppConfig.TAG, "Failed to download sha256sum.txt across all ports")
+                GeekModeLogger.log("UpdateChecker", "Failed to download sha256sum.txt across all ports")
                 return@withContext false
             }
             
             val expectedHash = com.kiktor.v2whitelist.core.domain.update.UpdateChecker.extractExpectedChecksum(response, apkFileName)
             if (expectedHash == null) {
                 Log.e(AppConfig.TAG, "Checksum for $apkFileName not found in sha256sum.txt")
+                GeekModeLogger.log("UpdateChecker", "Checksum for $apkFileName not found in sha256sum.txt")
                 return@withContext false
             }
             
@@ -388,9 +414,14 @@ object UpdateCheckerManager {
             val actualHash = hashBytes.joinToString("") { "%02x".format(it) }
             
             Log.i(AppConfig.TAG, "Expected SHA-256: $expectedHash, Actual: $actualHash")
-            return@withContext expectedHash.equals(actualHash, ignoreCase = true)
+            val matches = expectedHash.equals(actualHash, ignoreCase = true)
+            if (!matches) {
+                GeekModeLogger.log("UpdateChecker", "APK SHA-256 mismatch for $apkFileName")
+            }
+            return@withContext matches
         } catch (e: Exception) {
             Log.e(AppConfig.TAG, "Failed to verify checksum: ${e.message}", e)
+            GeekModeLogger.log("UpdateChecker", "Checksum verification error: ${e.message}")
             return@withContext false
         }
     }

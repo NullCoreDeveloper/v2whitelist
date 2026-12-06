@@ -30,7 +30,11 @@ class V2RayProxyOnlyService : Service(), ServiceControl {
      */
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         NotificationManager.showNotification(null)
-        V2RayServiceManager.startCoreLoop(null)
+        val started = V2RayServiceManager.startCoreLoop(null)
+        if (!started) {
+            NotificationManager.cancelNotification()
+            stopSelf()
+        }
         return START_NOT_STICKY
     }
 

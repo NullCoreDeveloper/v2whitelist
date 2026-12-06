@@ -563,6 +563,7 @@
     <string name="update_signature_failed">تایید امنیتی ناموفق بود! ممکن است فایل APK آسیب دیده باشد.</string>
     <string name="update_failed_installer">خطا در راه‌اندازی نصب‌کننده</string>
     <string name="update_failed_download">دانلود فایل APK ناموفق بود</string>
+    <string name="update_install_permission_required">اجازه نصب به‌روزرسانی‌ها از این منبع را در تنظیمات فعال کنید</string>
     <string name="about_app_description">برنامه ПроБел یک کلاینت سبک و بهینه‌سازی‌شده برای عبور از سانسور اینترنت، کاهش سرعت و محدودیت‌های لیست سفید با دسترسی سریع و پایدار است.</string>
     <string name="about_app_license">مجوز پروژه: GNU GPLv3</string>
     <string name="about_app_tg_channel">کانال تلگرام</string>

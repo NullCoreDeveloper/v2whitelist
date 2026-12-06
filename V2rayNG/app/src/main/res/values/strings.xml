@@ -721,6 +721,7 @@
     <string name="update_signature_failed">Security check failed! APK might be corrupted or compromised.</string>
     <string name="update_failed_installer">Failed to start installer</string>
     <string name="update_failed_download">Failed to download APK</string>
+    <string name="update_install_permission_required">Allow installing updates from this source in settings</string>
 
     <!-- About Screen & Dialog -->
     <string name="about_app_description">ПроБел is a lightweight and optimized client designed to bypass network censorship, throttling, and whitelist-only restrictions, providing fast and uninterrupted access.</string>

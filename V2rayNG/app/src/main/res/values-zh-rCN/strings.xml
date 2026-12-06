@@ -556,6 +556,7 @@
     <string name="update_signature_failed">安全校验失败！安装包可能已损坏。</string>
     <string name="update_failed_installer">启动安装程序失败</string>
     <string name="update_failed_download">下载 APK 失败</string>
+    <string name="update_install_permission_required">请在设置中允许从此来源安装更新</string>
     <string name="about_app_description">ПроБел 是专为突破网络审查、限速和白名单管控打造的轻量高效客户端，提供稳定快速的连接体验。</string>
     <string name="about_app_license">开源协议: GNU GPLv3</string>
     <string name="about_app_tg_channel">Telegram 频道</string>

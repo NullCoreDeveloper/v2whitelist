@@ -18,14 +18,33 @@ import com.kiktor.v2whitelist.handler.V2RayNativeManager
 import com.kiktor.v2whitelist.util.Utils
 import kotlinx.coroutines.launch
 import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import android.view.View
 import android.widget.TextView
+import androidx.activity.result.contract.ActivityResultContracts
 import java.io.File
 import androidx.core.content.FileProvider
 
 class CheckUpdateActivity : BaseActivity() {
 
     private val binding by lazy { ActivityCheckUpdateBinding.inflate(layoutInflater) }
+    private var pendingInstallApkFile: File? = null
+
+    private val requestInstallPackagesPermission = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        val pendingFile = pendingInstallApkFile
+        if (pendingFile != null && pendingFile.exists()) {
+            val canInstall = Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
+                packageManager.canRequestPackageInstalls()
+            if (canInstall) {
+                pendingInstallApkFile = null
+                installApk(pendingFile)
+            } else {
+                toastError(getString(R.string.update_install_permission_required))
+            }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -131,6 +150,16 @@ class CheckUpdateActivity : BaseActivity() {
     }
 
     private fun installApk(apkFile: File) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+            pendingInstallApkFile = apkFile
+            toast(R.string.update_install_permission_required)
+            val permIntent = Intent(
+                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:$packageName")
+            )
+            requestInstallPackagesPermission.launch(permIntent)
+            return
+        }
         try {
             val intent = Intent(Intent.ACTION_VIEW)
             val apkUri = FileProvider.getUriForFile(
@@ -143,7 +172,7 @@ class CheckUpdateActivity : BaseActivity() {
             startActivity(intent)
         } catch (e: Exception) {
             Log.e(AppConfig.TAG, "Failed to start install intent: ${e.message}")
-            toastError("Failed to start installer")
+            toastError(getString(R.string.update_failed_installer))
         }
     }
 }

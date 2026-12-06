@@ -698,6 +698,7 @@
     <string name="update_signature_failed">Проверка подписи не удалась! Файл поврежден или модифицирован.</string>
     <string name="update_failed_installer">Не удалось запустить установщик</string>
     <string name="update_failed_download">Не удалось скачать файл обновления</string>
+    <string name="update_install_permission_required">Разрешите установку обновлений из этого источника в настройках</string>
 
     <!-- About Screen & Dialog -->
     <string name="about_app_description">ПроБел представляет собой минималистичный и оптимизированный клиент. Главная цель проекта — обеспечить надежный обход ТСПУ (технических средств противодействия угрозам) и глушилок мобильной связи, предоставляя быстрый и бесперебойный доступ.</string>

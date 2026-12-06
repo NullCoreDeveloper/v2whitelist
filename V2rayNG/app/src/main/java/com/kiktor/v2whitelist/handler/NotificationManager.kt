@@ -268,8 +268,16 @@ object NotificationManager {
      * Cancels the notification.
      */
     fun cancelNotification() {
-        val service = getService() ?: return
-        service.stopForeground(Service.STOP_FOREGROUND_REMOVE)
+        val service = getService()
+        if (service != null) {
+            service.stopForeground(Service.STOP_FOREGROUND_REMOVE)
+        } else {
+            runCatching {
+                val nm = com.kiktor.v2whitelist.AngApplication.application
+                    .getSystemService(Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager
+                nm?.cancel(NOTIFICATION_ID)
+            }
+        }
 
         mBuilder = null
         speedNotificationJob?.cancel()

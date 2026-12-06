@@ -601,6 +601,13 @@ object SubscriptionHelper {
                 }
             }
 
+            val selectedServerRecord = MmkvManager.getSelectServer()?.let { guid ->
+                MmkvManager.decodeServerConfig(guid)?.let { p ->
+                    val netKey = "${p.configType.name}:${p.server.orEmpty().trim().lowercase()}:${p.serverPort.orEmpty().trim()}:${p.password.orEmpty().trim()}"
+                    Triple(guid, "${p.server}|${p.serverPort}|${p.remarks}", netKey)
+                }
+            }
+
             if (vipRecords.isNotEmpty()) {
                 Log.i(AppConfig.TAG, "updateSubscription: снимок кэша топ-серверов: ${vipRecords.size} серверов")
             }
@@ -752,8 +759,9 @@ object SubscriptionHelper {
             // Строим индекс identity → newGuid для быстрого поиска.
             // MMKV — memory-mapped, декодинг 300+ профилей занимает ~20мс.
             // ══════════════════════════════════════════════════════════════════════
-            if (lastServerIdentity != null || vipRecords.isNotEmpty()) {
+            if (lastServerIdentity != null || vipRecords.isNotEmpty() || selectedServerRecord != null) {
                 val updatedServers = MmkvManager.decodeServerList()
+                val updatedSet = updatedServers.toSet()
                 val identityIndex = mutableMapOf<String, String>() // "server|port|remarks" → newGuid
                 val networkIndex = mutableMapOf<String, String>()  // "type:server:port:password" → newGuid
                 for (guid in updatedServers) {
@@ -777,9 +785,20 @@ object SubscriptionHelper {
                     }
                 }
 
+                // ── Ремаппим выбранный сервер (selectedServer) ──
+                if (selectedServerRecord != null) {
+                    val (oldGuid, exactKey, netKey) = selectedServerRecord
+                    if (!updatedSet.contains(oldGuid)) {
+                        val newGuid = identityIndex[exactKey] ?: networkIndex[netKey]
+                        if (newGuid != null) {
+                            MmkvManager.setSelectServer(newGuid)
+                            Log.i(AppConfig.TAG, "updateSubscription: selectedServer ремаппирован → $newGuid")
+                        }
+                    }
+                }
+
                 // ── Ремаппим VIP-кэш ──
                 if (vipRecords.isNotEmpty()) {
-                    val updatedSet = updatedServers.toSet()
                     val remapped = mutableListOf<String>()
                     for ((oldGuid, exactKey, netKey) in vipRecords) {
                         if (updatedSet.contains(oldGuid)) {
