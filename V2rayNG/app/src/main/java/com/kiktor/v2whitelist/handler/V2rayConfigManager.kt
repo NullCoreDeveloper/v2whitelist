@@ -1759,7 +1759,7 @@ object V2rayConfigManager {
      */
     fun populateTlsSettings(streamSettings: StreamSettingsBean, profileItem: ProfileItem, sniExt: String?) {
         val streamSecurity = profileItem.security.orEmpty()
-        val sni = if (profileItem.sni.isNullOrEmpty()) {
+        var sni = if (profileItem.sni.isNullOrEmpty()) {
             when {
                 sniExt.isNotNullEmpty() && Utils.isDomainName(sniExt) -> sniExt
                 profileItem.server.isNotNullEmpty() && Utils.isDomainName(profileItem.server) -> profileItem.server
@@ -1768,15 +1768,28 @@ object V2rayConfigManager {
         } else {
             profileItem.sni
         }
+        if (!sni.isNullOrBlank() && !sniExt.isNullOrBlank() && sniExt.endsWith(".$sni", ignoreCase = true)) {
+            sni = sniExt
+        }
 
         streamSettings.security = streamSecurity.nullIfBlank()
         if (streamSettings.security == null) return
         val isHysteria = streamSettings.network == NetworkType.HYSTERIA.type
+        val isWsTls = streamSettings.security == AppConfig.TLS &&
+            (streamSettings.network == NetworkType.WS.type || streamSettings.network == "websocket")
+        val parsedAlpn = if (isWsTls) {
+            listOf("http/1.1")
+        } else {
+            profileItem.alpn?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }.takeIf { !it.isNullOrEmpty() }
+        }
+        val effectiveAllowInsecure = streamSettings.security == AppConfig.TLS &&
+            (profileItem.insecure == true || MmkvManager.decodeSettingsBool(AppConfig.PREF_ALLOW_INSECURE, false))
         val defaultFp = if (!isHysteria && (streamSettings.security == AppConfig.REALITY || streamSettings.security == AppConfig.TLS)) "chrome" else null
         val tlsSetting = StreamSettingsBean.TlsSettingsBean(
             serverName = sni.nullIfBlank(),
+            allowInsecure = if (effectiveAllowInsecure) true else null,
             fingerprint = if (isHysteria) null else (profileItem.fingerPrint.nullIfBlank() ?: defaultFp),
-            alpn =  profileItem.alpn?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }.takeIf { !it.isNullOrEmpty() },
+            alpn = parsedAlpn,
             echConfigList = profileItem.echConfigList.nullIfBlank(),
             echForceQuery = profileItem.echForceQuery.nullIfBlank(),
             pinnedPeerCertSha256 = profileItem.pinnedCA256.nullIfBlank(),

@@ -265,6 +265,7 @@ data class V2rayConfig(
 
             data class TlsSettingsBean(
                 var serverName: String? = null,
+                val allowInsecure: Boolean? = null,
                 val alpn: List<String>? = null,
                 val minVersion: String? = null,
                 val maxVersion: String? = null,
