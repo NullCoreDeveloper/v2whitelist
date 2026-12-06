@@ -173,6 +173,12 @@
             android:title="@string/title_pref_smart_failover_stall" />
 
         <CheckBoxPreference
+            android:key="pref_vpn_killswitch"
+            android:defaultValue="false"
+            android:summary="@string/summary_pref_vpn_killswitch"
+            android:title="@string/title_pref_vpn_killswitch" />
+
+        <CheckBoxPreference
             android:key="pref_network_check_enabled"
             android:defaultValue="true"
             android:summary="@string/summary_pref_network_check_enabled"

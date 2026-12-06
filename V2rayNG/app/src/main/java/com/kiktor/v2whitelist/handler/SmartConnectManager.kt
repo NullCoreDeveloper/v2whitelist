@@ -338,7 +338,7 @@ object SmartConnectManager {
         isScanning.set(false)
         NotificationManager.cancelScanningNotification(context)
 
-        val isRunning = V2RayServiceManager.isRunning()
+        val isRunning = V2RayServiceManager.isRunning() || V2RayServiceManager.isKillswitchHoldActive()
         if (isRunning) {
             MessageUtil.sendMsg2Service(context, AppConfig.MSG_STATE_SWITCH_SERVER, "")
         } else {
@@ -605,10 +605,13 @@ object SmartConnectManager {
             val currentProfile = currentGuid?.let { MmkvManager.decodeServerConfig(it) }
             val isCurrentPersonal = currentProfile != null && com.kiktor.v2whitelist.core.model.PersonalServersConfig.isPersonalServer(currentProfile.subscriptionId)
 
-            // Останавливаем активный VPN перед поиском следующего сервера, чтобы трафик сканирования
-            // не уходил в текущий туннель и не блокировался мёртвым/перегруженным соединением.
-            if (V2RayServiceManager.isRunning()) {
-                GeekModeLogger.log("SmartConnect", "switchServer: stopping active VPN before scanning to prevent routing scan traffic through VPN")
+            // В обычном режиме само приложение уже исключено через addDisallowedApplication(selfPackageName),
+            // поэтому сканируем в фоне без остановки активного VPN (hot-swap после выбора нового узла).
+            // Останавливаем VPN до сканирования только при Android Lockdown без Killswitch.
+            val isLockdown = MmkvManager.decodeSettingsBool(AppConfig.PREF_VPN_LOCKDOWN_ACTIVE, false)
+            val isKillswitch = MmkvManager.decodeSettingsBool(AppConfig.PREF_VPN_KILLSWITCH, false)
+            if (isLockdown && !isKillswitch && V2RayServiceManager.isRunning()) {
+                GeekModeLogger.log("SmartConnect", "switchServer: stopping Lockdown VPN before scanning")
                 V2RayServiceManager.stopVService(context.applicationContext)
                 delay(300L)
             }

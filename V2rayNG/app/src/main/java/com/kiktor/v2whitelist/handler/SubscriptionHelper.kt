@@ -615,7 +615,7 @@ object SubscriptionHelper {
             val onlyViaVpn = MmkvManager.decodeSettingsBool(AppConfig.PREF_UPDATE_SUB_ONLY_VIA_VPN, false)
 
             // Если обнаружен висящий tun-интерфейс, но сервис не работает и системного VPN нет — это зомби!
-            if (NetworkManager.hasTunInterface() && !V2RayServiceManager.isRunning() && !NetworkManager.isSystemVpnTransport(context)) {
+            if (NetworkManager.hasTunInterface() && !V2RayServiceManager.isRunning() && !NetworkManager.isSystemVpnTransport(context) && !V2RayServiceManager.isKillswitchHoldActive()) {
                 Log.w(AppConfig.TAG, "updateSubscription: Detected lingering zombie TUN interface before update, cleaning up...")
                 V2RayServiceManager.forceCleanupZombieVpn(context)
             }

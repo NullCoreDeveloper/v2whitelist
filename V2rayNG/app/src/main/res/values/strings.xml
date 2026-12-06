@@ -320,6 +320,10 @@
     <string name="summary_pref_smart_failover_threshold">Triggers probe when incoming throughput is below this threshold during requests. Default: 3 KB/s</string>
     <string name="title_pref_smart_failover_stall">Stall Detection Time (seconds)</string>
     <string name="summary_pref_smart_failover_stall">How many seconds traffic must stall before express probe triggers. Default: 3s</string>
+    <string name="title_pref_vpn_killswitch">Killswitch (hold TUN on disconnect)</string>
+    <string name="summary_pref_vpn_killswitch">Keep an empty VPN interface when servers fail so traffic does not leak directly (excluded apps continue bypassing VPN)</string>
+    <string name="notification_killswitch_title">Killswitch active</string>
+    <string name="notification_killswitch_content">Server lost — traffic blocked, searching for a working server…</string>
     <string name="failover_notification_title">Server connection lost</string>
     <string name="failover_notification_content">Searching for a new server...</string>
     <string name="title_v2whitelist_settings">ПроБел Features</string>

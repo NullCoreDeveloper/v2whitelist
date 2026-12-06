@@ -46,6 +46,9 @@ object NotificationManager {
     @Volatile
     private var isNetworkOffline: Boolean = false
 
+    @Volatile
+    private var isKillswitchHold: Boolean = false
+
     /** Live speed in bytes/sec: Pair(rx, tx). Collected by GeekModeViewModel. */
     val speedFlow = kotlinx.coroutines.flow.MutableSharedFlow<Pair<Double, Double>>(replay = 1, extraBufferCapacity = 8)
 
@@ -284,7 +287,29 @@ object NotificationManager {
         speedNotificationJob = null
         mNotificationManager = null
         isNetworkOffline = false
+        isKillswitchHold = false
         currentServerRemarks = ""
+    }
+
+    /**
+     * Обновляет постоянное уведомление VPN при активном Killswitch (удержание пустого TUN).
+     */
+    fun setKillswitchHoldState(active: Boolean) {
+        isKillswitchHold = active
+        if (!active) return
+        val service = getService() ?: return
+        speedNotificationJob?.cancel()
+        speedNotificationJob = null
+        if (mBuilder == null) {
+            showNotification(null, service)
+        }
+        val builder = mBuilder ?: return
+        val title = service.getString(R.string.notification_killswitch_title)
+        val content = service.getString(R.string.notification_killswitch_content)
+        builder.setContentTitle(title)
+        builder.setContentText(content)
+        builder.setStyle(NotificationCompat.BigTextStyle().bigText(content))
+        getNotificationManager(service)?.notify(NOTIFICATION_ID, builder.build())
     }
 
     private fun applyOfflineStyleToBuilder(service: Service, builder: NotificationCompat.Builder) {
@@ -308,6 +333,10 @@ object NotificationManager {
         val builder = mBuilder ?: return
         if (!V2RayServiceManager.isRunning()) return
 
+        if (isKillswitchHold) {
+            setKillswitchHoldState(true)
+            return
+        }
         if (offline) {
             applyOfflineStyleToBuilder(service, builder)
         } else {

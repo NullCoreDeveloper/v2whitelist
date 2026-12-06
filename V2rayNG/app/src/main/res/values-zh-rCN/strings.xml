@@ -634,6 +634,10 @@
     <string name="summary_pref_smart_failover_threshold">判定为卡顿的最低速率</string>
     <string name="title_pref_smart_failover_stall">低速持续时间 (秒)</string>
     <string name="summary_pref_smart_failover_stall">低速状态持续达到此时长则触发切换</string>
+    <string name="title_pref_vpn_killswitch">断网保护 (Killswitch)</string>
+    <string name="summary_pref_vpn_killswitch">节点断开时保持空 VPN 接口以防止流量直连泄漏（分流排除的应用仍正常直连）</string>
+    <string name="notification_killswitch_title">断网保护已激活</string>
+    <string name="notification_killswitch_content">当前节点不可用 — 已拦截直连流量，正在寻找可用节点…</string>
     <string name="failover_notification_title">已自动切换节点</string>
     <string name="failover_notification_content">原节点不可用，已自动连接至: %s</string>
     <string name="title_v2whitelist_settings">ПроБел 专属功能设置</string>

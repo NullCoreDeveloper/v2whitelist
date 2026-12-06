@@ -641,6 +641,10 @@
     <string name="summary_pref_smart_failover_threshold">سرعتی که کمتر از آن اتصال کند تلقی می‌شود</string>
     <string name="title_pref_smart_failover_stall">مدت زمان توقف ترافیک (ثانیه)</string>
     <string name="summary_pref_smart_failover_stall">اگر سرعت کمتر از آستانه برای این مدت باقی بماند، سرور تعویض می‌شود</string>
+    <string name="title_pref_vpn_killswitch">کیل‌سوئیچ (نگه داشتن TUN هنگام قطع شدن)</string>
+    <string name="summary_pref_vpn_killswitch">در صورت از کار افتادن سرور، رابط VPN را باز نگه می‌دارد تا ترافیک به صورت مستقیم نشت نکند (برنامه‌های مستثنی همچنان بدون VPN کار می‌کنند)</string>
+    <string name="notification_killswitch_title">کیل‌سوئیچ فعال است</string>
+    <string name="notification_killswitch_content">سرور قطع شد — ترافیک مسدود است، در حال جستجوی سرور فعال…</string>
     <string name="failover_notification_title">تغییر خودکار سرور انجام شد</string>
     <string name="failover_notification_content">اتصال به دلیل قطعی به سرور جدید منتقل شد: %s</string>
     <string name="title_v2whitelist_settings">تنظیمات اختصاصی ПроБел</string>

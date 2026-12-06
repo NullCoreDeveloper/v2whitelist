@@ -1130,7 +1130,7 @@ class MainActivity : HelperBaseActivity() {
                 val hasZombieTun = withContext(Dispatchers.IO) {
                     com.kiktor.v2whitelist.handler.NetworkManager.hasTunInterface()
                 }
-                if (hasZombieTun) {
+                if (hasZombieTun && !V2RayServiceManager.isKillswitchHoldActive()) {
                     Log.w(AppConfig.TAG, "onResume: Detected lingering zombie TUN interface! Cleaning up to restore internet...")
                     V2RayServiceManager.forceCleanupZombieVpn(this@MainActivity)
                 }

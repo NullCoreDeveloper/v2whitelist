@@ -507,9 +507,11 @@ class V2RayVpnService : VpnService(), ServiceControl {
                     isRunningProvider = { isRunning },
                     restartCallback = { runTun2socks() },
                     onFailure = {
-                        Log.e(AppConfig.TAG, "tun2socks failed — stopping VPN service")
-                        MessageUtil.sendMsg2UI(this@V2RayVpnService, AppConfig.MSG_STATE_START_FAILURE, "")
-                        stopAllService()
+                        if (isRunning) {
+                            Log.e(AppConfig.TAG, "tun2socks failed — stopping VPN service")
+                            MessageUtil.sendMsg2UI(this@V2RayVpnService, AppConfig.MSG_STATE_START_FAILURE, "")
+                            stopAllService()
+                        }
                     }
                 )
             } else {
@@ -527,6 +529,7 @@ class V2RayVpnService : VpnService(), ServiceControl {
         Log.i(AppConfig.TAG, "V2RayVpnService: stopAllService(isForced=$isForced)")
         isRunning = false
         MmkvManager.encodeSettings(AppConfig.PREF_VPN_LOCKDOWN_ACTIVE, false)
+        MmkvManager.encodeSettings(AppConfig.PREF_VPN_KILLSWITCH_HOLD, false)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             try {
                 connectivity.unregisterNetworkCallback(defaultNetworkCallback)

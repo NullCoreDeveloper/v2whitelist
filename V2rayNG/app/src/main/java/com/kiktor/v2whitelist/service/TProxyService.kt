@@ -21,6 +21,10 @@ class TProxyService(
     private val onFailure: (() -> Unit)? = null
 ) : Tun2SocksControl {
     companion object {
+        private const val MAX_RESTARTS = 3
+        private const val STABLE_RUN_RESET_MS = 30_000L
+        private val RESTART_BACKOFF_MS = longArrayOf(500L, 1500L, 3000L)
+
         @JvmStatic
         @Suppress("FunctionName")
         private external fun TProxyStartService(configPath: String, fd: Int)
@@ -39,11 +43,14 @@ class TProxyService(
         }
     }
 
+    @Volatile
+    private var stopped = false
+
     /**
      * Starts the tun2socks process with the appropriate parameters.
      */
     override fun startTun2Socks() {
-        val configContent = buildConfig()
+        stopped = false
         // Удаляем устаревший файл конфига, если остался от прошлых версий
         runCatching {
             val legacyFile = File(context.filesDir, "hev-socks5-tunnel.yaml")
@@ -51,18 +58,44 @@ class TProxyService(
         }
 
         Thread {
-            try {
-                // Конфигурация (включая временные SOCKS5-учётные данные) передаётся только в память
-                TProxyStartServiceFromStr(configContent, vpnInterface.fd)
-                if (isRunningProvider()) {
-                    Log.e(AppConfig.TAG, "HevSocks5Tunnel неожиданно завершился при работающем VPN")
+            var attempt = 0
+            while (!stopped && isRunningProvider()) {
+                val startedAt = android.os.SystemClock.elapsedRealtime()
+                try {
+                    // Конфигурация (включая временные SOCKS5-учётные данные) передаётся только в память
+                    TProxyStartServiceFromStr(buildConfig(), vpnInterface.fd)
+                } catch (err: Error) {
+                    // UnsatisfiedLinkError и прочие фатальные Error не повторяем
+                    Log.e(AppConfig.TAG, "HevSocks5Tunnel fatal error: ${err.message}", err)
                     onFailure?.invoke()
+                    return@Thread
+                } catch (e: Exception) {
+                    Log.e(AppConfig.TAG, "HevSocks5Tunnel exception: ${e.message}", e)
                 }
-            } catch (t: Throwable) {
-                // Throwable (а не Exception): UnsatisfiedLinkError и т.п. раньше глотались молча,
-                // и UI показывал «подключено» без рабочего туннеля
-                Log.e(AppConfig.TAG, "HevSocks5Tunnel exception: ${t.message}", t)
-                onFailure?.invoke()
+
+                if (stopped || !isRunningProvider()) {
+                    return@Thread
+                }
+
+                val elapsed = android.os.SystemClock.elapsedRealtime() - startedAt
+                if (elapsed >= STABLE_RUN_RESET_MS) {
+                    attempt = 0
+                }
+
+                if (attempt >= MAX_RESTARTS) {
+                    Log.e(AppConfig.TAG, "HevSocks5Tunnel неожиданно завершился после $MAX_RESTARTS попыток перезапуска")
+                    onFailure?.invoke()
+                    return@Thread
+                }
+
+                val backoffMs = RESTART_BACKOFF_MS[attempt.coerceAtMost(RESTART_BACKOFF_MS.lastIndex)]
+                attempt++
+                Log.w(AppConfig.TAG, "HevSocks5Tunnel завершился при работающем VPN, перезапуск #$attempt через ${backoffMs}мс...")
+                try {
+                    Thread.sleep(backoffMs)
+                } catch (_: InterruptedException) {
+                    return@Thread
+                }
             }
         }.start()
     }
@@ -109,6 +142,7 @@ class TProxyService(
      * Stops the tun2socks process
      */
     override fun stopTun2Socks() {
+        stopped = true
         try {
             Log.i(AppConfig.TAG, "TProxyStopService...")
             TProxyStopService()

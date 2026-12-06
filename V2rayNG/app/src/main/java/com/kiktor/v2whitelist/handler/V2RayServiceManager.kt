@@ -35,6 +35,24 @@ object V2RayServiceManager {
     private val mMsgReceive = ReceiveMessageHandler()
     private var currentConfig: ProfileItem? = null
 
+    @Volatile
+    private var isHotSwapping = false
+
+    fun isKillswitchHoldActive(): Boolean =
+        MmkvManager.decodeSettingsBool(AppConfig.PREF_VPN_KILLSWITCH_HOLD, false)
+
+    private fun stopCoreLoopForHotSwap() {
+        if (!coreController.isRunning) return
+        isHotSwapping = true
+        try {
+            coreController.stopLoop()
+        } catch (e: Exception) {
+            Log.e(AppConfig.TAG, "stopCoreLoopForHotSwap: failed to stop core", e)
+        } finally {
+            isHotSwapping = false
+        }
+    }
+
     var serviceControl: SoftReference<ServiceControl>? = null
         set(value) {
             field = value
@@ -91,8 +109,10 @@ object V2RayServiceManager {
         // Немедленно синхронизируем состояние в MMKV, скрываем уведомления и оповещаем UI,
         // чтобы кнопка "Стоп" гарантированно сработала даже если сервис в фоне уже был убит ОС
         MmkvManager.encodeSettings(AppConfig.PREF_IS_SERVICE_RUNNING, false)
+        MmkvManager.encodeSettings(AppConfig.PREF_VPN_KILLSWITCH_HOLD, false)
         MmkvManager.encodeRunningServerConfig(null)
         MmkvManager.encodeCoreDelayResult(-1L)
+        NotificationManager.setKillswitchHoldState(false)
         NotificationManager.cancelNotification()
         MessageUtil.sendMsg2UI(context, AppConfig.MSG_STATE_STOP_SUCCESS, "")
 
@@ -338,14 +358,9 @@ object V2RayServiceManager {
         // VPN т.к. startService() → stopAllService() при false.
         if (coreController.isRunning) {
             Log.w(AppConfig.TAG, "startCoreLoop: core is already running, stopping it first...")
-            try {
-                coreController.stopLoop()
-                Thread.sleep(300L)
-                Log.i(AppConfig.TAG, "startCoreLoop: old core stopped successfully")
-            } catch (e: Exception) {
-                Log.e(AppConfig.TAG, "startCoreLoop: failed to stop existing core", e)
-                // Продолжаем попытку запуска даже если не смогли остановить
-            }
+            stopCoreLoopForHotSwap()
+            Thread.sleep(200L)
+            Log.i(AppConfig.TAG, "startCoreLoop: old core stopped successfully")
         }
 
         val service = getService() ?: run {
@@ -383,6 +398,9 @@ object V2RayServiceManager {
             mFilter.addAction(Intent.ACTION_SCREEN_ON)
             mFilter.addAction(Intent.ACTION_SCREEN_OFF)
             mFilter.addAction(Intent.ACTION_USER_PRESENT)
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
+                mFilter.addAction(android.os.PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED)
+            }
             ContextCompat.registerReceiver(service, mMsgReceive, mFilter, Utils.receiverFlags())
         } catch (e: Exception) {
             Log.d(AppConfig.TAG, "startCoreLoop: Failed to register broadcast receiver (may already be registered)", e)
@@ -417,6 +435,8 @@ object V2RayServiceManager {
             return false
         }
 
+        MmkvManager.encodeSettings(AppConfig.PREF_VPN_KILLSWITCH_HOLD, false)
+        NotificationManager.setKillswitchHoldState(false)
         MmkvManager.encodeSettings(AppConfig.PREF_IS_SERVICE_RUNNING, true)
         Log.i(AppConfig.TAG, "startCoreLoop: core started successfully for '${config.remarks}'")
         try {
@@ -436,12 +456,28 @@ object V2RayServiceManager {
      * Unregisters broadcast receivers, stops notifications, and shuts down plugins.
      * @return True if the core was stopped successfully, false otherwise.
      */
+    /**
+     * Переводит VPN в режим удержания пустого TUN (Killswitch):
+     * останавливает только Xray-ядро, не закрывая mInterface и сервис,
+     * чтобы трафик не утекал напрямую до восстановления рабочего сервера.
+     */
+    fun enterKillswitchHold(service: Service) {
+        Log.w(AppConfig.TAG, "enterKillswitchHold: holding TUN interface without active core")
+        MmkvManager.encodeSettings(AppConfig.PREF_VPN_KILLSWITCH_HOLD, true)
+        MmkvManager.encodeSettings(AppConfig.PREF_IS_SERVICE_RUNNING, true)
+        stopCoreLoopForHotSwap()
+        NotificationManager.setKillswitchHoldState(true)
+        SmartFailoverManager.startKillswitchRecoveryLoop(service)
+    }
+
     fun stopCoreLoop(): Boolean {
         Log.i(AppConfig.TAG, "stopCoreLoop: called, coreController.isRunning=${coreController.isRunning}")
         MmkvManager.encodeSettings(AppConfig.PREF_IS_SERVICE_RUNNING, false)
+        MmkvManager.encodeSettings(AppConfig.PREF_VPN_KILLSWITCH_HOLD, false)
         MmkvManager.encodeRunningServerConfig(null)
         MmkvManager.encodeCoreDelayResult(-1L)
         currentConfig = null
+        NotificationManager.setKillswitchHoldState(false)
         
         SmartFailoverManager.stopFailoverMonitor()
 
@@ -622,6 +658,10 @@ object V2RayServiceManager {
          * @return 0 for success, any other value for failure.
          */
         override fun shutdown(): Long {
+            if (isHotSwapping) {
+                Log.i(AppConfig.TAG, "CoreCallback: shutdown ignored during hot-swap / killswitch hold")
+                return 0
+            }
             Log.i(AppConfig.TAG, "CoreCallback: shutdown invoked")
             val serviceControl = serviceControl?.get()
             if (serviceControl == null) {
@@ -735,24 +775,34 @@ object V2RayServiceManager {
                     Log.i(AppConfig.TAG, "MSG_STATE_SWITCH_SERVER: target guid=$guid")
                     SmartFailoverManager.stopFailoverMonitor()
                     if (coreController.isRunning) {
-                        try {
-                            coreController.stopLoop()
-                            Log.i(AppConfig.TAG, "MSG_STATE_SWITCH_SERVER: old core stopped")
-                        } catch (e: Exception) {
-                            Log.e(AppConfig.TAG, "MSG_STATE_SWITCH_SERVER: failed to stop existing core", e)
-                        }
+                        stopCoreLoopForHotSwap()
+                        Log.i(AppConfig.TAG, "MSG_STATE_SWITCH_SERVER: old core stopped")
                     }
                     android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                        val currentControl = V2RayServiceManager.serviceControl?.get()
+                        if (currentControl == null) {
+                            Log.w(AppConfig.TAG, "MSG_STATE_SWITCH_SERVER: serviceControl became null before restart")
+                            return@postDelayed
+                        }
+                        val activeVpnInterface = currentControl.getVpnInterface() ?: vpnInterface
                         Log.i(AppConfig.TAG, "MSG_STATE_SWITCH_SERVER: starting core loop after switch")
-                        val success = startCoreLoop(vpnInterface)
+                        val success = startCoreLoop(activeVpnInterface)
                         Log.i(AppConfig.TAG, "MSG_STATE_SWITCH_SERVER: startCoreLoop result=$success")
                         if (!success) {
-                            Log.e(AppConfig.TAG, "MSG_STATE_SWITCH_SERVER: startCoreLoop failed, stopping service to prevent dead TUN interface")
-                            serviceControl.stopService()
+                            val killswitchOn = SettingsManager.isVpnMode() &&
+                                activeVpnInterface != null &&
+                                MmkvManager.decodeSettingsBool(AppConfig.PREF_VPN_KILLSWITCH, false)
+                            if (killswitchOn) {
+                                Log.w(AppConfig.TAG, "MSG_STATE_SWITCH_SERVER: startCoreLoop failed with Killswitch enabled, entering hold mode")
+                                enterKillswitchHold(currentControl.getService())
+                            } else {
+                                Log.e(AppConfig.TAG, "MSG_STATE_SWITCH_SERVER: startCoreLoop failed, stopping service to prevent dead TUN interface")
+                                currentControl.stopService()
+                            }
                         } else {
-                            notifyLanSharingIfEnabled(serviceControl.getService(), force = true)
+                            notifyLanSharingIfEnabled(currentControl.getService(), force = true)
                         }
-                    }, 500L) // Wait for core to fully release resources
+                    }, 300L) // Wait for core to fully release resources
                 }
 
                 AppConfig.MSG_MEASURE_DELAY -> {
@@ -770,6 +820,24 @@ object V2RayServiceManager {
                 Intent.ACTION_SCREEN_ON -> {
                     Log.i(AppConfig.TAG, "SCREEN_ON, start querying stats")
                     NotificationManager.startSpeedNotification(currentConfig)
+                    SmartFailoverManager.triggerWakeupCheck(serviceControl.getService(), "SCREEN_ON")
+                }
+
+                Intent.ACTION_USER_PRESENT -> {
+                    Log.i(AppConfig.TAG, "USER_PRESENT, triggering wakeup check")
+                    SmartFailoverManager.triggerWakeupCheck(serviceControl.getService(), "USER_PRESENT")
+                }
+
+                else -> {
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M &&
+                        intent?.action == android.os.PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED
+                    ) {
+                        val pm = serviceControl.getService().getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
+                        if (pm != null && !pm.isDeviceIdleMode) {
+                            Log.i(AppConfig.TAG, "DOZE_EXIT, triggering wakeup check")
+                            SmartFailoverManager.triggerWakeupCheck(serviceControl.getService(), "DOZE_EXIT")
+                        }
+                    }
                 }
             }
         }

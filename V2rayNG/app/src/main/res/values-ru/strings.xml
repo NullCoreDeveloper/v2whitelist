@@ -295,6 +295,10 @@
     <string name="summary_pref_smart_failover_threshold">Запускает экспресс-проверку если входящий трафик упал ниже порога при наличии исходящего. По умолчанию: 3 КБ/с</string>
     <string name="title_pref_smart_failover_stall">Время фиксации затыка (секунд)</string>
     <string name="summary_pref_smart_failover_stall">Сколько секунд должен длиться затык трафика перед запуском проверки. По умолчанию: 3с</string>
+    <string name="title_pref_vpn_killswitch">Killswitch (удерживать TUN при обрыве)</string>
+    <string name="summary_pref_vpn_killswitch">При сбое сервера не закрывает VPN-интерфейс, блокируя утечку трафика напрямую (исключённые приложения продолжают идти мимо VPN)</string>
+    <string name="notification_killswitch_title">Killswitch активен</string>
+    <string name="notification_killswitch_content">Сервер недоступен — трафик заблокирован, поиск рабочего сервера…</string>
     <string name="failover_notification_title">Связь с сервером потеряна</string>
     <string name="failover_notification_content">Ищем новый сервер и переподключаемся...</string>
     <string name="title_v2whitelist_settings">Фишки ПроБел</string>

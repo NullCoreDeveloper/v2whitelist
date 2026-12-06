@@ -42,12 +42,20 @@ object SmartFailoverManager {
 
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private var monitorJob: Job? = null
+    private var killswitchRecoveryJob: Job? = null
 
     private val isProbing = AtomicBoolean(false)
+    private val isSwitching = AtomicBoolean(false)
     private var stallDetector: com.kiktor.v2whitelist.core.domain.failover.TrafficStallDetector? = null
 
     @Volatile
     private var isMonitoring = false
+
+    @Volatile
+    private var activeService: Service? = null
+
+    @Volatile
+    private var lastWakeupCheckMs = 0L
 
     private val _isPhysicalNetworkOffline = MutableStateFlow(false)
     val isPhysicalNetworkOffline: StateFlow<Boolean> = _isPhysicalNetworkOffline
@@ -84,19 +92,25 @@ object SmartFailoverManager {
                 if (state != PhysicalNetworkState.NO_INTERNET) {
                     GeekModeLogger.log("Failover", "Offline recovery poller: physical network restored ($state)")
                     updatePhysicalOfflineState(false)
+                    triggerWakeupCheck(activeService, "OFFLINE_RECOVERED")
                     break
                 }
             }
         }
     }
 
-    private fun schedulePhysicalNetworkCheck(context: Context, delayMs: Long = 600L) {
+    private fun schedulePhysicalNetworkCheck(context: Context, delayMs: Long = 600L, triggerWakeupOnOnline: Boolean = false) {
         networkCheckJob?.cancel()
         networkCheckJob = scope.launch {
             delay(delayMs)
-            if (!isActive || !V2RayServiceManager.isRunning()) return@launch
+            if (!isActive || (!V2RayServiceManager.isRunning() && !V2RayServiceManager.isKillswitchHoldActive())) return@launch
+            val wasOffline = _isPhysicalNetworkOffline.value
             val state = arbitratePhysicalNetwork(context)
-            updatePhysicalOfflineState(state == PhysicalNetworkState.NO_INTERNET)
+            val isOffline = state == PhysicalNetworkState.NO_INTERNET
+            updatePhysicalOfflineState(isOffline)
+            if (!isOffline && (wasOffline || triggerWakeupOnOnline)) {
+                triggerWakeupCheck(activeService, "NETWORK_AVAILABLE")
+            }
         }
     }
 
@@ -110,11 +124,11 @@ object SmartFailoverManager {
             override fun onAvailable(network: Network) {
                 val caps = cm.getNetworkCapabilities(network)
                 if (caps?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true) return
-                schedulePhysicalNetworkCheck(context, 600L)
+                schedulePhysicalNetworkCheck(context, 600L, triggerWakeupOnOnline = true)
             }
 
             override fun onLost(network: Network) {
-                schedulePhysicalNetworkCheck(context, 600L)
+                schedulePhysicalNetworkCheck(context, 600L, triggerWakeupOnOnline = false)
             }
         }
         runCatching {
@@ -156,6 +170,7 @@ object SmartFailoverManager {
      */
     fun startFailoverMonitor(service: Service) {
         stopFailoverMonitor()
+        activeService = service
         appContext = service.applicationContext
         updatePhysicalOfflineState(false)
         startPhysicalNetworkObserver(service.applicationContext)
@@ -198,13 +213,80 @@ object SmartFailoverManager {
      */
     fun stopFailoverMonitor() {
         isMonitoring = false
+        activeService = null
         monitorJob?.cancel()
         monitorJob = null
+        killswitchRecoveryJob?.cancel()
+        killswitchRecoveryJob = null
         stallDetector?.reset()
         isProbing.set(false)
         stopPhysicalNetworkObserver()
         updatePhysicalOfflineState(false)
         Log.d(AppConfig.TAG, "Failover monitor stopped")
+    }
+
+    /**
+     * Запускает быструю проверку туннеля (или восстановление Killswitch) при пробуждении экрана,
+     * выходе из Doze или смене/восстановлении физической сети.
+     */
+    fun triggerWakeupCheck(service: Service?, source: String) {
+        val svc = service ?: activeService ?: return
+        val killswitchHold = V2RayServiceManager.isKillswitchHoldActive()
+        if (!MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_FAILOVER, true) && !killswitchHold) {
+            return
+        }
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - lastWakeupCheckMs < 5_000L) return
+        lastWakeupCheckMs = now
+
+        if (killswitchHold) {
+            GeekModeLogger.log("Failover", "Wakeup ($source): Killswitch hold active, attempting recovery")
+            scope.launch { attemptKillswitchRecovery(svc) }
+            return
+        }
+
+        if (isMonitoring && V2RayServiceManager.isRunning() && !isProbing.get() && !isSwitching.get()) {
+            scope.launch {
+                delay(800L)
+                if (isMonitoring && V2RayServiceManager.isRunning() && !isProbing.get() && !isSwitching.get()) {
+                    triggerExpressProbe(svc, "Wakeup ($source)")
+                }
+            }
+        }
+    }
+
+    /**
+     * Периодически проверяет физическую сеть и пытается переподключиться при активном Killswitch Hold.
+     */
+    fun startKillswitchRecoveryLoop(service: Service) {
+        activeService = service
+        appContext = service.applicationContext
+        startPhysicalNetworkObserver(service.applicationContext)
+        killswitchRecoveryJob?.cancel()
+        killswitchRecoveryJob = scope.launch {
+            while (isActive && V2RayServiceManager.isKillswitchHoldActive()) {
+                delay(15_000L)
+                if (!isActive || !V2RayServiceManager.isKillswitchHoldActive()) break
+                attemptKillswitchRecovery(service)
+            }
+        }
+    }
+
+    private suspend fun attemptKillswitchRecovery(service: Service) {
+        if (!V2RayServiceManager.isKillswitchHoldActive()) return
+        if (!isSwitching.compareAndSet(false, true)) return
+        try {
+            val state = arbitratePhysicalNetwork(service)
+            if (!com.kiktor.v2whitelist.core.domain.failover.FailoverServerSelector.shouldProceedWithFailover(state)) {
+                updatePhysicalOfflineState(true)
+                return
+            }
+            updatePhysicalOfflineState(false)
+            GeekModeLogger.log("Failover", "Killswitch recovery: physical network available ($state), searching for server...")
+            SmartConnectManager.switchServer(service.applicationContext)
+        } finally {
+            isSwitching.set(false)
+        }
     }
 
     /**
@@ -286,19 +368,23 @@ object SmartFailoverManager {
     }
 
     /**
-     * Тестирует задержку через активный туннель xray с жестким таймаутом и fallback на мульти-URL SOCKS пробу.
+     * Тестирует задержку через активный туннель: сначала через прерываемый локальный SOCKS5
+     * (чтобы не зависать на 12с блокирующем JNI measureDelay), и через coreController только когда SOCKS5 недоступен.
      */
     private suspend fun testTunnelDelay(context: Context, timeoutMs: Long): Long = withContext(Dispatchers.IO) {
         try {
             withTimeoutOrNull(timeoutMs) {
+                val socksPort = SettingsManager.getSocksPort()
+                val canUseLocalSocks = socksPort > 0 &&
+                    (!SettingsManager.isHideTunnelEnabled() || SettingsManager.isUsingHevTun())
+                if (canUseLocalSocks) {
+                    val (socksDelay, _) = SpeedtestManager.testConnection(context, socksPort, timeoutMs.toInt())
+                    if (socksDelay > 0) return@withTimeoutOrNull socksDelay
+                    return@withTimeoutOrNull -1L
+                }
                 val delayUrl = SettingsManager.getDelayTestUrl()
                 val res = V2RayServiceManager.measureDelay(delayUrl)
                 if (res > 0) return@withTimeoutOrNull res
-                val socksPort = SettingsManager.getSocksPort()
-                if (socksPort > 0) {
-                    val (fallbackDelay, _) = SpeedtestManager.testConnection(context, socksPort, timeoutMs.toInt())
-                    if (fallbackDelay > 0) return@withTimeoutOrNull fallbackDelay
-                }
                 -1L
             } ?: -1L
         } catch (_: Exception) {
@@ -311,52 +397,58 @@ object SmartFailoverManager {
      * Проводит арбитраж физической сети и переключает сервер если интернет есть.
      */
     private suspend fun handleServerFailure(service: Service, reason: String) {
-        val physicalState = arbitratePhysicalNetwork(service)
-        GeekModeLogger.log("Failover", "Physical network arbitration result: $physicalState (Trigger: $reason)")
-
-        if (!com.kiktor.v2whitelist.core.domain.failover.FailoverServerSelector.shouldProceedWithFailover(physicalState)) {
-            updatePhysicalOfflineState(true)
-            GeekModeLogger.log("Failover", "Physical network is down. Aborting failover, staying on current node.")
+        if (!isSwitching.compareAndSet(false, true)) {
+            GeekModeLogger.log("Failover", "handleServerFailure: already switching, skipping ($reason)")
             return
         }
-        updatePhysicalOfflineState(false)
+        try {
+            val physicalState = arbitratePhysicalNetwork(service)
+            GeekModeLogger.log("Failover", "Physical network arbitration result: $physicalState (Trigger: $reason)")
 
-        val personalCfg = PersonalServersManager.getConfig()
-        var alreadyRechecked = false
-        if (personalCfg.enabled) {
-            val currentGuid = MmkvManager.getSelectServer()
-            val currentProfile = currentGuid?.let { MmkvManager.decodeServerConfig(it) }
-            val isCurrentPersonal = currentProfile != null && com.kiktor.v2whitelist.core.model.PersonalServersConfig.isPersonalServer(currentProfile.subscriptionId)
-
-            if (isCurrentPersonal && currentGuid != null) {
-                if (!personalCfg.selectedServerGuid.isNullOrBlank() && !personalCfg.fallbackToPublicOnFailure) {
-                    GeekModeLogger.log("Failover", "Personal server statically selected and fallback to public is disabled. Aborting failover, staying on personal node.")
-                    return
-                }
-                // Дополнительная проверка перед уходом с доверенного сервера (защита от ложных срабатываний)
-                alreadyRechecked = true
-                val recheckDelay = testTunnelDelay(service, 5000L)
-                if (recheckDelay > 0L) {
-                    stallDetector?.reset()
-                    GeekModeLogger.log("Failover", "Personal server ${currentProfile?.remarks} responded on recheck (${recheckDelay}ms). Staying on personal node.")
-                    return
-                }
-            }
-        }
-
-        if (!alreadyRechecked) {
-            val finalRecheckDelay = testTunnelDelay(service, 4500L)
-            if (finalRecheckDelay > 0L) {
-                stallDetector?.reset()
-                GeekModeLogger.log("Failover", "Tunnel responded on post-arbitration recheck (${finalRecheckDelay}ms). Aborting failover.")
+            if (!com.kiktor.v2whitelist.core.domain.failover.FailoverServerSelector.shouldProceedWithFailover(physicalState)) {
+                updatePhysicalOfflineState(true)
+                GeekModeLogger.log("Failover", "Physical network is down. Aborting failover, staying on current node.")
                 return
             }
-        }
+            updatePhysicalOfflineState(false)
 
-        GeekModeLogger.log("Failover", "Triggering SmartConnectManager.switchServer due to: $reason")
-        NotificationManager.showFailoverNotification()
-        stopFailoverMonitor()
-        SmartConnectManager.switchServer(service.applicationContext)
+            val personalCfg = PersonalServersManager.getConfig()
+            if (personalCfg.enabled) {
+                val currentGuid = MmkvManager.getSelectServer()
+                val currentProfile = currentGuid?.let { MmkvManager.decodeServerConfig(it) }
+                val isCurrentPersonal = currentProfile != null && com.kiktor.v2whitelist.core.model.PersonalServersConfig.isPersonalServer(currentProfile.subscriptionId)
+
+                if (isCurrentPersonal && currentGuid != null) {
+                    if (!personalCfg.selectedServerGuid.isNullOrBlank() && !personalCfg.fallbackToPublicOnFailure) {
+                        GeekModeLogger.log("Failover", "Personal server statically selected and fallback to public is disabled. Aborting failover, staying on personal node.")
+                        return
+                    }
+                    // Дополнительная проверка перед уходом с доверенного сервера (защита от ложных срабатываний)
+                    val recheckDelay = testTunnelDelay(service, 5000L)
+                    if (recheckDelay > 0L) {
+                        stallDetector?.reset()
+                        GeekModeLogger.log("Failover", "Personal server ${currentProfile?.remarks} responded on recheck (${recheckDelay}ms). Staying on personal node.")
+                        return
+                    }
+                }
+            }
+
+            GeekModeLogger.log("Failover", "Triggering SmartConnectManager.switchServer due to: $reason")
+            NotificationManager.showFailoverNotification()
+            val switched = SmartConnectManager.switchServer(service.applicationContext)
+            if (!switched) {
+                val killswitchOn = SettingsManager.isVpnMode() &&
+                    MmkvManager.decodeSettingsBool(AppConfig.PREF_VPN_KILLSWITCH, false)
+                if (killswitchOn) {
+                    GeekModeLogger.log("Failover", "switchServer failed and Killswitch is enabled — holding empty TUN")
+                    V2RayServiceManager.enterKillswitchHold(service)
+                } else {
+                    GeekModeLogger.log("Failover", "switchServer failed, keeping failover monitor active for next retry")
+                }
+            }
+        } finally {
+            isSwitching.set(false)
+        }
     }
 
     /**
@@ -391,14 +483,42 @@ object SmartFailoverManager {
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
             ?: return PhysicalNetworkState.NO_INTERNET
 
-        val networks = cm.allNetworks
-        var physicalNet: android.net.Network? = null
-        for (net in networks) {
-            val caps = cm.getNetworkCapabilities(net) ?: continue
-            if (caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
-                !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) {
-                physicalNet = net
-                break
+        val active = cm.activeNetwork
+        val activeCaps = active?.let { cm.getNetworkCapabilities(it) }
+        var physicalNet: android.net.Network? = if (
+            active != null &&
+            activeCaps != null &&
+            activeCaps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+            !activeCaps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
+            activeCaps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        ) {
+            active
+        } else {
+            null
+        }
+
+        if (physicalNet == null) {
+            var bestScore = -1
+            for (net in cm.allNetworks) {
+                val caps = cm.getNetworkCapabilities(net) ?: continue
+                if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) ||
+                    caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+                ) {
+                    continue
+                }
+                val validated = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                val notSuspended = android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.P ||
+                    caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_SUSPENDED)
+                val score = when {
+                    validated && notSuspended -> 3
+                    notSuspended -> 2
+                    else -> 1
+                }
+                if (score > bestScore) {
+                    bestScore = score
+                    physicalNet = net
+                    if (score == 3) break
+                }
             }
         }
 
