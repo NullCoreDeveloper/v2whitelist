@@ -649,6 +649,17 @@ object SmartConnectManager {
             val currentProfile = currentGuid?.let { MmkvManager.decodeServerConfig(it) }
             val isCurrentPersonal = currentProfile != null && com.kiktor.v2whitelist.core.model.PersonalServersConfig.isPersonalServer(currentProfile.subscriptionId)
 
+            if (!isCurrentPersonal && AndroidMultiTunnelManager.isActive()) {
+                val instantSlot = AndroidMultiTunnelManager.tryInstantFailover("manual_switch")
+                if (instantSlot != null) {
+                    AndroidEsapManager.onSessionEnded(context, endedByFailure = false)
+                    V2RayServiceManager.updateActiveServerForMultiTunnel(instantSlot.serverGuid)
+                    sendStatus(context, context.getString(R.string.status_connecting_to, instantSlot.serverRemarks))
+                    NotificationManager.cancelFailoverNotification()
+                    return@withContext true
+                }
+            }
+
             // В обычном режиме само приложение уже исключено через addDisallowedApplication(selfPackageName),
             // поэтому сканируем в фоне без остановки активного VPN (hot-swap после выбора нового узла).
             // Останавливаем VPN до сканирования только при Android Lockdown без Killswitch.
