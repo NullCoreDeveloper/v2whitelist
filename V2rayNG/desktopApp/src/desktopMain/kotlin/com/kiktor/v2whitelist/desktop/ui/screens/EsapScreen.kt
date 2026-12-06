@@ -47,6 +47,7 @@ fun EsapScreen(state: DesktopAppState) {
     val strings = LocalAppStrings.current
     val esapState by state.esapState.collectAsState()
     val appLanguage by state.appLanguage.collectAsState()
+    val meshEnabled by state.meshGradientEnabled.collectAsState()
     val esapLocale = remember(appLanguage) {
         val tag = if (appLanguage.equals("SYSTEM", ignoreCase = true)) {
             Locale.getDefault().language
@@ -97,6 +98,7 @@ fun EsapScreen(state: DesktopAppState) {
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .background(if (meshEnabled) Color.Transparent else MaterialTheme.colorScheme.background)
             .padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
@@ -438,6 +440,7 @@ private fun EsapEntityBarRow(
                 text = title,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f).padding(end = 8.dp)
