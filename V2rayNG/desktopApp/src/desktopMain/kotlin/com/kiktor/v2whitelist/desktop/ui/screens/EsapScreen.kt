@@ -413,7 +413,7 @@ private fun EsapEntityBarRow(
         scoreInt >= 45 -> AccentAmber
         else -> AccentRed
     }
-    val alivePct = (breakdown.aliveRate * 100.0).roundToInt()
+    val alivePart = breakdown.aliveRate?.let { " • ${(it * 100.0).roundToInt()}%" } ?: ""
     val extraBadge = when {
         mode == EsapMode.SERVICES && breakdown.serviceRate != null ->
             " | SVC ${(breakdown.serviceRate!! * 100.0).roundToInt()}%"
@@ -439,7 +439,7 @@ private fun EsapEntityBarRow(
                 modifier = Modifier.weight(1f).padding(end = 8.dp)
             )
             Text(
-                text = "$scoreInt/100 • ${alivePct}%$extraBadge • $samplesLabel: ${stats.totalSamplesSeen}",
+                text = "$scoreInt/100$alivePart$extraBadge • $samplesLabel: ${stats.totalSamplesSeen}",
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
                 color = barColor

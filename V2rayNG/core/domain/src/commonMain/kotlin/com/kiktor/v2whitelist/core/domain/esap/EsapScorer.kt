@@ -21,15 +21,21 @@ object EsapScorer {
      * Вычисляет комплексный рейтинг сущности под выбранный режим работы.
      */
     fun score(stats: EsapEntityStats, mode: EsapMode): EsapScoreBreakdown {
-        val rawAliveRate = if (stats.weightedChecked > 0.01) {
+        val rawAliveRate: Double? = if (stats.weightedChecked > 0.01) {
             (stats.weightedAlive / stats.weightedChecked).coerceIn(0.0, 1.0)
         } else {
-            0.5
+            null
         }
-        // Байесовское сглаживание: подписка 45/50 обгоняет подписку 1/1
-        val smoothedAlive = (stats.weightedAlive + PRIOR_ALIVE) / (stats.weightedChecked + PRIOR_TOTAL)
+        // Байесовское сглаживание: подписка 45/50 обгоняет подписку 1/1.
+        // Если были только быстрые отклики SmartConnect (без Full Scan), плавно поощряем частоту откликов без ложных 100%.
+        val smoothedAlive = if (stats.weightedChecked > 0.01) {
+            (stats.weightedAlive + PRIOR_ALIVE) / (stats.weightedChecked + PRIOR_TOTAL)
+        } else {
+            0.5 + 0.28 * (stats.weightedSmartHits / (stats.weightedSmartHits + 8.0))
+        }
         // Лёгкий бонус за статистическую уверенность выборки
-        val confidence = (stats.weightedChecked / (stats.weightedChecked + 12.0)).coerceIn(0.0, 1.0)
+        val evidence = stats.weightedChecked + 0.5 * stats.weightedSmartHits + stats.weightedSpeedCount * 1.5 + stats.weightedSessions * 2.0
+        val confidence = (evidence / (evidence + 12.0)).coerceIn(0.0, 1.0)
 
         val hasServices = stats.weightedServiceChecked > 0.05
         val rawServiceMajorityRate = if (hasServices) {

@@ -162,7 +162,7 @@ class EsapDashboardActivity : BaseActivity() {
 
         items.forEachIndexed { idx, (stats, breakdown) ->
             val scoreInt = breakdown.totalScore.roundToInt().coerceIn(0, 100)
-            val alivePct = (breakdown.aliveRate * 100.0).roundToInt()
+            val alivePart = breakdown.aliveRate?.let { " • ${(it * 100.0).roundToInt()}%" } ?: ""
             val barColor = when {
                 scoreInt >= 70 -> Color.parseColor("#2E7D32")
                 scoreInt >= 45 -> Color.parseColor("#EF6C00")
@@ -194,7 +194,7 @@ class EsapDashboardActivity : BaseActivity() {
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             }
             val metricTv = TextView(this).apply {
-                text = "$scoreInt/100 • ${alivePct}%$extra • $samplesLabel: ${stats.totalSamplesSeen}"
+                text = "$scoreInt/100$alivePart$extra • $samplesLabel: ${stats.totalSamplesSeen}"
                 textSize = 12f
                 setTextColor(barColor)
             }

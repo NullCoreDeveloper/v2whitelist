@@ -1346,10 +1346,10 @@ class DesktopSmartConnectManager(
             tag = tag,
             sni = sni,
             alive = success,
-            servicesChecked = serviceCheckCount,
-            servicesPassed = if (success) serviceCheckCount else 0,
-            exitNodeChecked = isExitNode,
-            exitNodeOk = isExitNode && success,
+            servicesChecked = 0,
+            servicesPassed = 0,
+            exitNodeChecked = false,
+            exitNodeOk = false,
             speedMbps = speedMbps?.takeIf { it >= 0.0 },
             latencyMs = latencyMs?.takeIf { it > 0L }
         )

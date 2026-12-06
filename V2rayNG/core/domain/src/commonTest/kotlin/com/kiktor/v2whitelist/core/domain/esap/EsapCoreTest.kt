@@ -193,4 +193,51 @@ class EsapCoreTest {
             assertFalse(reportText.isBlank(), "Report explanation blank for $locale")
         }
     }
+
+    @Test
+    fun smartConnectSamplesDoNotProduceFakeHundredPercentAliveOrExit() {
+        val now = 7_000_000L
+        val samples = (1..5).map { idx ->
+            EsapServerSample(
+                subscriptionId = "smartSub",
+                subscriptionName = "SmartSub",
+                tag = "🇩🇪",
+                sni = "smart.example.org",
+                alive = true,
+                servicesChecked = 5,
+                servicesPassed = 5,
+                exitNodeChecked = true,
+                exitNodeOk = true,
+                speedMbps = if (idx == 1) 20.0 else null,
+                latencyMs = 200L
+            )
+        }
+        val (state, report) = EsapAggregator.recordSamples(
+            EsapStoreState(),
+            EsapNetworkContext.BLACKLIST,
+            EsapMode.EXIT_NODE,
+            EsapReportSource.SMART_CONNECT,
+            samples,
+            now
+        )
+        val stats = state.bucketFor(EsapNetworkContext.BLACKLIST).subscriptions.getValue("smartSub")
+        val breakdownExit = EsapScorer.score(stats, EsapMode.EXIT_NODE)
+        val breakdownSvc = EsapScorer.score(stats, EsapMode.SERVICES)
+
+        assertEquals(null, breakdownExit.aliveRate, "SmartConnect must not produce fake aliveRate 100%")
+        assertEquals(null, breakdownExit.exitNodeRate, "SmartConnect must not produce fake exitNodeRate 100%")
+        assertEquals(null, breakdownSvc.serviceRate, "SmartConnect must not produce fake serviceRate 100%")
+        assertEquals(0, report.serviceCheckedCount, "SmartConnect report must not record survivor-only service checks")
+        assertEquals(0, report.exitNodeCheckedCount, "SmartConnect report must not record survivor-only exit checks")
+        assertEquals(0.0, stats.weightedChecked)
+        assertTrue(stats.weightedSmartHits >= 5.0)
+        assertTrue(breakdownExit.totalScore > 50.0, "Speed and SmartConnect hits should raise score above 50")
+
+        for (locale in EsapLocale.entries) {
+            val entityText = EsapExplainer.explainEntity(stats, breakdownExit, EsapMode.EXIT_NODE, locale)
+            val reportText = EsapExplainer.explainReport(report, locale)
+            assertFalse(entityText.contains("100%"), "Entity text must not claim 100% on SmartConnect only ($locale): $entityText")
+            assertFalse(reportText.contains("100%"), "Report text must not claim 100% on SmartConnect ($locale): $reportText")
+        }
+    }
 }

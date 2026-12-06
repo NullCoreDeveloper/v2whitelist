@@ -15,7 +15,6 @@ object EsapExplainer {
         mode: EsapMode,
         locale: EsapLocale
     ): String {
-        val alivePct = (breakdown.aliveRate * 100.0).roundToInt()
         val parts = mutableListOf<String>()
 
         val tier = when {
@@ -40,14 +39,27 @@ object EsapExplainer {
         }
         parts.add(tier)
 
-        parts.add(
-            when (locale) {
-                EsapLocale.RU -> "рабочих ${alivePct}%"
-                EsapLocale.EN -> "alive ${alivePct}%"
-                EsapLocale.FA -> "فعال ${alivePct}%"
-                EsapLocale.ZH -> "可用率 ${alivePct}%"
-            }
-        )
+        if (breakdown.aliveRate != null) {
+            val alivePct = (breakdown.aliveRate * 100.0).roundToInt()
+            parts.add(
+                when (locale) {
+                    EsapLocale.RU -> "рабочих ${alivePct}%"
+                    EsapLocale.EN -> "alive ${alivePct}%"
+                    EsapLocale.FA -> "فعال ${alivePct}%"
+                    EsapLocale.ZH -> "可用率 ${alivePct}%"
+                }
+            )
+        } else if (stats.weightedSmartHits > 0.05) {
+            val hits = stats.weightedSmartHits.roundToInt().coerceAtLeast(1)
+            parts.add(
+                when (locale) {
+                    EsapLocale.RU -> "быстрых откликов ~$hits (без полного скана)"
+                    EsapLocale.EN -> "~$hits quick hits (no full scan yet)"
+                    EsapLocale.FA -> "~$hits پاسخ سریع (بدون اسکن کامل)"
+                    EsapLocale.ZH -> "约 $hits 次快速命中（尚无完整扫描）"
+                }
+            )
+        }
 
         if (mode == EsapMode.SERVICES && breakdown.serviceRate != null) {
             val svcPct = (breakdown.serviceRate * 100.0).roundToInt()
@@ -108,7 +120,7 @@ object EsapExplainer {
             )
         }
 
-        if (stats.weightedChecked < 3.0) {
+        if ((stats.weightedChecked + stats.weightedSmartHits) < 3.0) {
             parts.add(
                 when (locale) {
                     EsapLocale.RU -> "мало замеров — рейтинг сглажен"
@@ -194,6 +206,15 @@ object EsapExplainer {
 
         val extraPart = if (extra.isNotBlank()) " ($extra)" else ""
         val deltaText = formatAdjustments(report.adjustments, locale)
+
+        if (report.source == EsapReportSource.SMART_CONNECT) {
+            return when (locale) {
+                EsapLocale.RU -> "$sourceLabel [$ctxLabel • $modeLabel]: откликнулось ${report.totalAlive}$extraPart. $deltaText"
+                EsapLocale.EN -> "$sourceLabel [$ctxLabel • $modeLabel]: responded ${report.totalAlive}$extraPart. $deltaText"
+                EsapLocale.FA -> "$sourceLabel [$ctxLabel • $modeLabel]: پاسخ‌داده ${report.totalAlive}$extraPart. $deltaText"
+                EsapLocale.ZH -> "$sourceLabel [$ctxLabel • $modeLabel]: 已响应 ${report.totalAlive}$extraPart。$deltaText"
+            }.trim()
+        }
 
         return when (locale) {
             EsapLocale.RU -> "$sourceLabel [$ctxLabel • $modeLabel]: проверено ${report.totalChecked}, рабочих ${report.totalAlive} (${alivePct}%)$extraPart. $deltaText"

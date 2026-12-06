@@ -53,15 +53,17 @@ object EsapAggregator {
             val sni = sample.sni.trim().lowercase()
 
             if (sample.alive) aliveCount++
-            if (sample.servicesChecked > 0) {
-                serviceCheckedCount++
-                if (isServiceMajorityOk(sample.servicesPassed, sample.servicesChecked)) {
-                    serviceMajorityOkCount++
+            if (source != EsapReportSource.SMART_CONNECT) {
+                if (sample.servicesChecked > 0) {
+                    serviceCheckedCount++
+                    if (isServiceMajorityOk(sample.servicesPassed, sample.servicesChecked)) {
+                        serviceMajorityOkCount++
+                    }
                 }
-            }
-            if (sample.exitNodeChecked) {
-                exitCheckedCount++
-                if (sample.exitNodeOk) exitOkCount++
+                if (sample.exitNodeChecked) {
+                    exitCheckedCount++
+                    if (sample.exitNodeOk) exitOkCount++
+                }
             }
             val spd = sample.speedMbps
             if (spd != null && spd >= 0.0 && spd.isFinite()) {
@@ -75,6 +77,7 @@ object EsapAggregator {
                 displayName = subName,
                 subscriptionId = sid,
                 sample = sample,
+                source = source,
                 nowMs = nowMs
             )
 
@@ -85,6 +88,7 @@ object EsapAggregator {
                 displayName = tag,
                 subscriptionId = sid,
                 sample = sample,
+                source = source,
                 nowMs = nowMs
             )
 
@@ -94,6 +98,7 @@ object EsapAggregator {
                 displayName = tag,
                 subscriptionId = "",
                 sample = sample,
+                source = source,
                 nowMs = nowMs
             )
 
@@ -104,6 +109,7 @@ object EsapAggregator {
                     displayName = sni,
                     subscriptionId = "",
                     sample = sample,
+                    source = source,
                     nowMs = nowMs
                 )
             }
@@ -129,7 +135,7 @@ object EsapAggregator {
         }.sortedByDescending { abs(it.scoreAfter - it.scoreBefore) }.take(5)
 
         val topSubName = subs.values
-            .filter { it.weightedChecked >= 1.0 }
+            .filter { it.weightedChecked >= 1.0 || it.weightedSmartHits >= 1.0 }
             .maxByOrNull { EsapScorer.score(it, mode).totalScore }
             ?.displayName
 
@@ -230,11 +236,24 @@ object EsapAggregator {
         displayName: String,
         subscriptionId: String,
         sample: EsapServerSample,
+        source: EsapReportSource,
         nowMs: Long
     ): EsapEntityStats {
         val decayed = applyDecay(existing, id, displayName, subscriptionId, nowMs)
         val spd = sample.speedMbps?.takeIf { it >= 0.0 && it.isFinite() }
         val lat = sample.latencyMs?.takeIf { it > 0L }
+        if (source == EsapReportSource.SMART_CONNECT) {
+            return decayed.copy(
+                displayName = displayName,
+                lastUpdatedMs = nowMs,
+                weightedSmartHits = decayed.weightedSmartHits + if (sample.alive) 1.0 else 0.0,
+                weightedSpeedCount = decayed.weightedSpeedCount + if (spd != null) 1.0 else 0.0,
+                weightedSpeedSumMbps = decayed.weightedSpeedSumMbps + (spd ?: 0.0),
+                weightedLatencyCount = decayed.weightedLatencyCount + if (lat != null) 1.0 else 0.0,
+                weightedLatencySumMs = decayed.weightedLatencySumMs + (lat?.toDouble() ?: 0.0),
+                totalSamplesSeen = decayed.totalSamplesSeen + 1
+            )
+        }
         val hasSvc = sample.servicesChecked > 0
         val svcMajority = hasSvc && isServiceMajorityOk(sample.servicesPassed, sample.servicesChecked)
         val svcRatio = if (hasSvc) {
@@ -310,7 +329,8 @@ object EsapAggregator {
             weightedLatencySumMs = existing.weightedLatencySumMs * factor,
             weightedSessions = existing.weightedSessions * factor,
             weightedUptimeSec = existing.weightedUptimeSec * factor,
-            weightedFailures = existing.weightedFailures * factor
+            weightedFailures = existing.weightedFailures * factor,
+            weightedSmartHits = existing.weightedSmartHits * factor
         )
     }
 

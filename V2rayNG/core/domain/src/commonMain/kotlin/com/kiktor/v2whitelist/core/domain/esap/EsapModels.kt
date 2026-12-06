@@ -121,6 +121,7 @@ data class EsapEntityStats(
     val weightedSessions: Double = 0.0,
     val weightedUptimeSec: Double = 0.0,
     val weightedFailures: Double = 0.0,
+    val weightedSmartHits: Double = 0.0,
     val totalSamplesSeen: Int = 0
 )
 
@@ -129,7 +130,7 @@ data class EsapEntityStats(
  */
 data class EsapScoreBreakdown(
     val totalScore: Double,
-    val aliveRate: Double,
+    val aliveRate: Double?,
     val serviceRate: Double?,
     val exitNodeRate: Double?,
     val avgSpeedMbps: Double?,

@@ -311,10 +311,10 @@ object AndroidEsapManager {
             tag = tag,
             sni = sni,
             alive = alive,
-            servicesChecked = serviceCount,
-            servicesPassed = if (alive) serviceCount else 0,
-            exitNodeChecked = isExitNode,
-            exitNodeOk = isExitNode && alive,
+            servicesChecked = 0,
+            servicesPassed = 0,
+            exitNodeChecked = false,
+            exitNodeOk = false,
             speedMbps = if (includeRecentSpeed) recentSpeedByGuid[guid] else null,
             latencyMs = latencyMs?.takeIf { it > 0L && it < Long.MAX_VALUE }
         )
