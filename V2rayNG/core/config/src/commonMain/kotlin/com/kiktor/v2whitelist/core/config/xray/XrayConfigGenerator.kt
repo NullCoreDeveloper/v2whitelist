@@ -148,7 +148,7 @@ object XrayConfigGenerator {
             UniversalConfigParser.parse(options.customEndpointUrl)
         } else null
 
-        val isMultiTunnel = options.multiTunnelEnabled && endpointProfile != null
+        val isMultiTunnel = options.multiTunnelEnabled
         val outbounds = mutableListOf<XrayOutbound>()
 
         val isTlsOrReality = profile.security?.lowercase().let { it == "tls" || it == "reality" }
@@ -194,16 +194,17 @@ object XrayConfigGenerator {
                 hasUpstream -> upstreamTag
                 else -> null
             }
+            val taggedProxy = if (isMultiTunnel) rawProxyOutbound.copy(tag = "chain-0") else rawProxyOutbound
             val proxyOutbound = if (nextHopTag != null) {
-                val currentStream = rawProxyOutbound.streamSettings ?: XrayStreamSettings()
+                val currentStream = taggedProxy.streamSettings ?: XrayStreamSettings()
                 val chainedStream = currentStream.copy(
                     sockopt = (currentStream.sockopt ?: SockoptSettings()).copy(dialerProxy = nextHopTag)
                 )
-                rawProxyOutbound.copy(
+                taggedProxy.copy(
                     streamSettings = chainedStream
                 )
             } else {
-                rawProxyOutbound
+                taggedProxy
             }
             outbounds.add(proxyOutbound)
             if (hasUpstream) {
@@ -542,15 +543,17 @@ object XrayConfigGenerator {
     }
 
     /**
-     * Генерирует JSON вида `{"outbounds": [chain-N, transit-N]}` для динамического добавления слота в работающий Xray.
+     * Генерирует JSON вида `{"outbounds": [transit-N, chain-N]}` (при активном Конечном узле)
+     * или `{"outbounds": [chain-N]}` (без Конечного узла) для динамического добавления слота в работающий Xray.
      */
     fun generateMultiTunnelSlotOutboundsJson(
         transitProfile: ProfileItem,
         slotIndex: Int,
         options: XrayGeneratorOptions = XrayGeneratorOptions()
     ): String? {
-        val endpointUrl = options.customEndpointUrl?.takeIf { it.isNotBlank() } ?: return null
-        val endpointProfile = UniversalConfigParser.parse(endpointUrl) ?: return null
+        val endpointUrl = options.customEndpointUrl?.takeIf { it.isNotBlank() }
+        val endpointProfile = endpointUrl?.let { UniversalConfigParser.parse(it) }
+        if (endpointUrl != null && endpointProfile == null) return null
 
         val rawTransitOutbound = buildProxyOutbound(transitProfile, options)
         val isTlsOrReality = transitProfile.security?.lowercase().let { it == "tls" || it == "reality" }
@@ -563,16 +566,32 @@ object XrayConfigGenerator {
             else -> null
         }
 
-        val (endpointOutbound, sanitizedTransitOutbound) = buildChainedPair(
-            rawTransitOutbound = rawTransitOutbound,
-            endpointProfile = endpointProfile,
-            transitTag = "transit-$slotIndex",
-            chainTag = "chain-$slotIndex",
-            nextHopTag = nextHopTag,
-            options = options
-        )
+        val rawSlotOutbounds = if (endpointProfile != null) {
+            val (endpointOutbound, sanitizedTransitOutbound) = buildChainedPair(
+                rawTransitOutbound = rawTransitOutbound,
+                endpointProfile = endpointProfile,
+                transitTag = "transit-$slotIndex",
+                chainTag = "chain-$slotIndex",
+                nextHopTag = nextHopTag,
+                options = options
+            )
+            listOf(sanitizedTransitOutbound, endpointOutbound)
+        } else {
+            val baseSlot = rawTransitOutbound.copy(tag = "chain-$slotIndex")
+            val slotOutbound = if (nextHopTag != null) {
+                val ss = baseSlot.streamSettings ?: XrayStreamSettings()
+                baseSlot.copy(
+                    streamSettings = ss.copy(
+                        sockopt = (ss.sockopt ?: SockoptSettings()).copy(dialerProxy = nextHopTag)
+                    )
+                )
+            } else {
+                baseSlot
+            }
+            listOf(slotOutbound)
+        }
 
-        val pair = listOf(sanitizedTransitOutbound, endpointOutbound).map { ob ->
+        val outbounds = rawSlotOutbounds.map { ob ->
             if (!options.bindInterface.isNullOrBlank()) {
                 val ss = ob.streamSettings ?: XrayStreamSettings()
                 val sk = (ss.sockopt ?: SockoptSettings()).copy(bindInterface = options.bindInterface)
@@ -583,7 +602,7 @@ object XrayConfigGenerator {
         }
         return json.encodeToString(
             MultiTunnelOutboundsPayload.serializer(),
-            MultiTunnelOutboundsPayload(outbounds = pair)
+            MultiTunnelOutboundsPayload(outbounds = outbounds)
         )
     }
 

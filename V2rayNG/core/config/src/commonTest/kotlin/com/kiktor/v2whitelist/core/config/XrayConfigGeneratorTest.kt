@@ -288,7 +288,7 @@ class XrayConfigGeneratorTest {
     }
 
     @Test
-    fun testMultiTunnelIgnoredWithoutCustomEndpoint() {
+    fun testMultiTunnelWorksWithoutCustomEndpoint() {
         val baseNodeUri = "vless://a1b2c3d4-e5f6-7890-abcd-ef1234567890@198.51.100.1:443?security=reality&sni=dl.google.com&fp=chrome&pbk=AbCdEfGhIjKlMnOpQrStUvWxYz0123456789&sid=1234abcd&type=tcp#BaseNode"
         val profile = UniversalConfigParser.parse(baseNodeUri)!!
         val options = XrayGeneratorOptions(
@@ -298,10 +298,11 @@ class XrayConfigGeneratorTest {
         )
 
         val jsonStr = XrayConfigGenerator.generateJson(profile, options)
-        assertTrue(jsonStr.contains("\"tag\": \"proxy\""))
-        assertFalse(jsonStr.contains("\"balancerTag\": \"multi-tunnel\""))
-        assertFalse(jsonStr.contains("\"chain-0\""))
-        assertFalse(jsonStr.contains("\"dokodemo-door\""))
+        assertTrue(jsonStr.contains("\"tag\": \"chain-0\""))
+        assertTrue(jsonStr.contains("\"balancerTag\": \"multi-tunnel\""))
+        assertTrue(jsonStr.contains("\"tag\": \"api\""))
+        assertTrue(jsonStr.contains("\"dokodemo-door\""))
+        assertFalse(jsonStr.contains("\"tag\": \"transit-0\""))
     }
 
     @Test
@@ -318,6 +319,19 @@ class XrayConfigGeneratorTest {
         assertTrue(slotJson.contains("\"tag\": \"transit-1\""))
         assertTrue(slotJson.contains("\"tag\": \"chain-1\""))
         assertTrue(slotJson.contains("\"dialerProxy\": \"transit-1\""))
+        assertTrue(slotJson.contains("\"xtls-rprx-vision\""))
+    }
+
+    @Test
+    fun testGenerateMultiTunnelSlotOutboundsJsonWithoutCustomEndpoint() {
+        val transitUri = "vless://a1b2c3d4-e5f6-7890-abcd-ef1234567890@198.51.100.2:443?security=reality&sni=dl.google.com&fp=chrome&pbk=AbCdEfGhIjKlMnOpQrStUvWxYz0123456789&sid=1234abcd&flow=xtls-rprx-vision&type=tcp#StandbyNode"
+        val transitProfile = UniversalConfigParser.parse(transitUri)!!
+
+        val slotJson = XrayConfigGenerator.generateMultiTunnelSlotOutboundsJson(transitProfile, 2, XrayGeneratorOptions())
+        assertNotNull(slotJson)
+        assertTrue(slotJson.contains("\"outbounds\""))
+        assertTrue(slotJson.contains("\"tag\": \"chain-2\""))
+        assertFalse(slotJson.contains("\"transit-2\""))
         assertTrue(slotJson.contains("\"xtls-rprx-vision\""))
     }
 }

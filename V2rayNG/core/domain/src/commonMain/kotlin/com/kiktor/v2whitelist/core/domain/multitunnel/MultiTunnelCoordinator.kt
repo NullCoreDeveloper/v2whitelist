@@ -71,10 +71,15 @@ class MultiTunnelCoordinator(
             sessionGeneration
         }
 
-        bridge.overrideBalancerTarget(
+        val pinned = bridge.overrideBalancerTarget(
             MultiTunnelConstants.BALANCER_TAG,
             MultiTunnelConstants.chainTag(0)
         )
+        if (!pinned) {
+            GeekModeLogger.log("MultiTunnel", "Failed to pin balancer to chain-0, aborting pool start")
+            stop()
+            return
+        }
         GeekModeLogger.log(
             "MultiTunnel",
             "Started hot-standby pool: target=${config.effectiveTunnelCount}, autoReplenish=${config.autoReplenish}, primary=$primaryRemarks"
@@ -90,6 +95,7 @@ class MultiTunnelCoordinator(
      */
     suspend fun failoverToStandby(reason: String = ""): TunnelSlot? {
         while (true) {
+            var emptyStandbySearching: Boolean? = null
             val selection = mutex.withLock {
                 val snap = _snapshot.value
                 if (!snap.isActive) return@withLock null
@@ -98,9 +104,22 @@ class MultiTunnelCoordinator(
                     .sortedWith(compareBy<TunnelSlot> {
                         if (it.lastDelayMs > 0L) 0 else 1
                     }.thenBy { it.lastDelayMs }.thenBy { it.slotIndex })
-                    .firstOrNull() ?: return@withLock null
+                    .firstOrNull()
+                if (candidate == null) {
+                    emptyStandbySearching = snap.isSearchingStandby
+                    return@withLock null
+                }
                 Triple(sessionGeneration, primary, candidate)
-            } ?: return null
+            }
+            if (selection == null) {
+                emptyStandbySearching?.let { searching ->
+                    GeekModeLogger.log(
+                        "MultiTunnel",
+                        "Instant failover unavailable (${reason.ifBlank { "auto" }}): no ready standby slots (searching=$searching)"
+                    )
+                }
+                return null
+            }
 
             val (generation, oldPrimary, candidate) = selection
             val switched = bridge.overrideBalancerTarget(
@@ -229,7 +248,11 @@ class MultiTunnelCoordinator(
 
                 val candidate = runCatching {
                     candidateFinder.findStandbyServer(excludeGuids)
-                }.getOrNull() ?: break
+                }.getOrNull()
+                if (candidate == null) {
+                    GeekModeLogger.log("MultiTunnel", "Standby search finished: no working candidate found, will retry later")
+                    break
+                }
 
                 val (guid, remarks) = candidate
                 val slotIndex = mutex.withLock {
