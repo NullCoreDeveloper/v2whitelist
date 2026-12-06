@@ -53,6 +53,9 @@
 -keep class com.google.gson.** { *; }
 -keep class com.kiktor.v2whitelist.dto.** { *; }
 -keep class com.kiktor.v2whitelist.core.model.** { *; }
+-keep class com.kiktor.v2whitelist.core.subscription.model.** { *; }
+-keep class com.kiktor.v2whitelist.ui.CustomSubscriptionsActivity$CustomSubItem { *; }
+-keep class com.kiktor.v2whitelist.handler.DeepLinkManager$* { *; }
 -keepclassmembers class * {
     @com.google.gson.annotations.SerializedName <fields>;
 }
