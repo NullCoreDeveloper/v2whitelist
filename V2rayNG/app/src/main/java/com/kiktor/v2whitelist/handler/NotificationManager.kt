@@ -446,14 +446,26 @@ object NotificationManager {
     }
 
     /**
-     * Shows a failover notification with sound.
+     * Shows a silent failover notification without sound or vibration.
      */
     fun showFailoverNotification() {
         val service = getService() ?: return
+        val nm = getNotificationManager()
         val channelId = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val id = "failover_channel_id"
-            val chan = NotificationChannel(id, "Failover Alerts", NotificationManager.IMPORTANCE_DEFAULT)
-            getNotificationManager()?.createNotificationChannel(chan)
+            val id = "failover_channel_silent_id"
+            runCatching { nm?.deleteNotificationChannel("failover_channel_id") }
+            if (nm?.getNotificationChannel(id) == null) {
+                val chan = NotificationChannel(
+                    id,
+                    "Failover Alerts",
+                    android.app.NotificationManager.IMPORTANCE_LOW
+                ).apply {
+                    setSound(null, null)
+                    enableVibration(false)
+                    setShowBadge(false)
+                }
+                nm?.createNotificationChannel(chan)
+            }
             id
         } else {
             ""
@@ -463,11 +475,14 @@ object NotificationManager {
             .setSmallIcon(R.drawable.ic_stat_name)
             .setContentTitle(service.getString(R.string.failover_notification_title))
             .setContentText(service.getString(R.string.failover_notification_content))
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setSilent(true)
+            .setSound(null)
+            .setVibrate(null)
             .setAutoCancel(true)
             .setTimeoutAfter(10000) // Автоматически убирать через 10 секунд
 
-        getNotificationManager()?.notify(NOTIFICATION_ID + 1, builder.build())
+        nm?.notify(NOTIFICATION_ID + 1, builder.build())
     }
 
     /**
