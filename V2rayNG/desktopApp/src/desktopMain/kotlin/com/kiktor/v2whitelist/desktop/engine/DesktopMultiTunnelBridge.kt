@@ -51,7 +51,11 @@ class DesktopMultiTunnelBridge(
         withContext(Dispatchers.IO) {
             slotEndpoints.remove(chainTag)
             if (!xrayRunner.isApiReady()) return@withContext false
-            xrayRunner.removeOutbounds(chainTag, transitTag)
+            val ok = xrayRunner.removeOutbounds(chainTag)
+            if (transitTag.isNotBlank()) {
+                xrayRunner.removeOutbounds(transitTag)
+            }
+            ok
         }
 
     override suspend fun overrideBalancerTarget(balancerTag: String, targetTag: String): Boolean =

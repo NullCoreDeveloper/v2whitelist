@@ -132,6 +132,9 @@ fun SettingsScreen(
     var smartFailover by remember { mutableStateOf(state.smartFailover.value) }
     var degradationKb by remember { mutableStateOf(state.failoverDegradationThresholdKb.value.toString()) }
     var stuckSec by remember { mutableStateOf(state.failoverStuckDurationSeconds.value.toString()) }
+    var multiTunnelEnabled by remember { mutableStateOf(state.multiTunnelEnabled.value) }
+    var multiTunnelCount by remember { mutableStateOf(state.multiTunnelCount.value) }
+    var multiTunnelAutoReplenish by remember { mutableStateOf(state.multiTunnelAutoReplenish.value) }
 
     // Проверка статуса сети
     var netCheckEnabled by remember { mutableStateOf(state.networkCheckEnabled.value) }
@@ -306,6 +309,9 @@ fun SettingsScreen(
             tunSelfTestUrlVal = tunSelfTestUrl
         )
         state.settingsRepo.runBatch {
+            state.setMultiTunnelEnabled(multiTunnelEnabled)
+            state.setMultiTunnelCount(multiTunnelCount)
+            state.setMultiTunnelAutoReplenish(multiTunnelAutoReplenish)
             state.setMinimizeToTray(minimizeToTray)
             state.setStopServiceOnExit(stopServiceOnExit)
             state.setAllowLan(allowLan)
@@ -355,6 +361,9 @@ fun SettingsScreen(
         smartFailover = state.smartFailover.value
         degradationKb = state.failoverDegradationThresholdKb.value.toString()
         stuckSec = state.failoverStuckDurationSeconds.value.toString()
+        multiTunnelEnabled = state.multiTunnelEnabled.value
+        multiTunnelCount = state.multiTunnelCount.value
+        multiTunnelAutoReplenish = state.multiTunnelAutoReplenish.value
         netCheckEnabled = state.networkCheckEnabled.value
         primaryDomain = state.networkCheckPrimaryDomain.value
         fallbackDomain = state.networkCheckFallbackDomain.value
@@ -451,6 +460,9 @@ fun SettingsScreen(
         smartFailover != state.smartFailover.value ||
         degradationKb != state.failoverDegradationThresholdKb.value.toString() ||
         stuckSec != state.failoverStuckDurationSeconds.value.toString() ||
+        multiTunnelEnabled != state.multiTunnelEnabled.value ||
+        multiTunnelCount != state.multiTunnelCount.value ||
+        multiTunnelAutoReplenish != state.multiTunnelAutoReplenish.value ||
         netCheckEnabled != state.networkCheckEnabled.value ||
         primaryDomain != state.networkCheckPrimaryDomain.value ||
         fallbackDomain != state.networkCheckFallbackDomain.value ||
@@ -898,6 +910,50 @@ fun SettingsScreen(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
+                }
+
+                Spacer(Modifier.height(14.dp))
+
+                // 4.1. Мульти-туннель (Hot-Standby), независим от авто-failover
+                SettingsCard(
+                    title = strings.modeSectionMultiTunnel,
+                    icon = Icons.Default.SwapHoriz,
+                    description = strings.modeMultiTunnelToggleDesc
+                ) {
+                    SettingSwitchRow(
+                        title = strings.modeMultiTunnelToggleTitle,
+                        desc = strings.modeMultiTunnelToggleDesc,
+                        checked = multiTunnelEnabled,
+                        onCheckedChange = { multiTunnelEnabled = it }
+                    )
+                    if (multiTunnelEnabled) {
+                        Spacer(Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = strings.modeMultiTunnelCountLabel,
+                                fontSize = 13.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            listOf(2, 3).forEach { count ->
+                                FilterChip(
+                                    selected = multiTunnelCount == count,
+                                    onClick = { multiTunnelCount = count },
+                                    label = { Text(count.toString()) }
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        SettingSwitchRow(
+                            title = strings.modeMultiTunnelAutoReplenish,
+                            desc = strings.modeMultiTunnelToggleDesc,
+                            checked = multiTunnelAutoReplenish,
+                            onCheckedChange = { multiTunnelAutoReplenish = it }
+                        )
+                    }
                 }
 
                 Spacer(Modifier.height(14.dp))

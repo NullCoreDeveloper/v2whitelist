@@ -199,6 +199,9 @@ object DesktopLogExporter {
 
         sb.appendLine("--- Settings ---")
         sb.appendLine("smartFailover=${state.smartFailover.value}, autoFailover=${state.autoFailover.value}")
+        val mtSnap = state.multiTunnelSnapshot.value
+        val mtSlots = mtSnap.slots.joinToString(",") { "${it.chainTag}:${it.status}" }.ifBlank { "none" }
+        sb.appendLine("multiTunnelEnabled=${state.multiTunnelEnabled.value}, active=${mtSnap.isActive}, slots=[$mtSlots]")
         sb.appendLine("v2wCoreEnabled=${state.useV2WCore.value}, fallback=${state.useFallbackScanner.value}, batchSize=${state.smartConnectBatchSize.value}, sockets=${state.v2wCoreSockets.value}")
         sb.appendLine("subAutoUpdate=${state.subscriptionAutoUpdate.value}, intervalMin=${state.subscriptionUpdateIntervalMinutes.value}, onStartup=${state.subscriptionUpdateOnStartup.value}, onlyViaProxy=${state.subscriptionUpdateOnlyViaProxy.value}, yandexBs=${state.yandexTranslateUpdateEnabled.value}")
         sb.appendLine("allowInsecure=${state.allowInsecure.value}, fragmentEnabled=${state.fragmentEnabled.value}, domainSplit=${state.domainSplitTunnelingEnabled.value}, domainWhitelist=${state.domainWhitelistMode.value}")

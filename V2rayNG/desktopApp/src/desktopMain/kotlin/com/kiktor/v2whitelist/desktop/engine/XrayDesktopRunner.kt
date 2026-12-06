@@ -142,7 +142,7 @@ class XrayDesktopRunner(
                 GeekModeLogger.log("DesktopRunner", "Активирована цепочка прокси: конечный узел $customEndpointUrl")
             }
 
-            val useMultiTunnel = multiTunnelEnabled && !customEndpointUrl.isNullOrBlank()
+            val useMultiTunnel = multiTunnelEnabled
             val chosenApiPort = if (useMultiTunnel) allocateLoopbackPort() else null
             activeApiPort = chosenApiPort
             activeBinaryFile = binary

@@ -37,9 +37,6 @@ fun ModeSettingsDialog(state: DesktopAppState) {
     val services by state.servicesList.collectAsState()
     val useCustomEndpoint by state.useCustomEndpoint.collectAsState()
     val customEndpointUrl by state.customEndpointUrl.collectAsState()
-    val multiTunnelEnabled by state.multiTunnelEnabled.collectAsState()
-    val multiTunnelCount by state.multiTunnelCount.collectAsState()
-    val multiTunnelAutoReplenish by state.multiTunnelAutoReplenish.collectAsState()
 
     val isExitNodeActive = useCustomEndpoint && customEndpointUrl.isNotBlank()
     val effectiveScenario = when (scenario) {
@@ -326,107 +323,6 @@ fun ModeSettingsDialog(state: DesktopAppState) {
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold
                                 )
-                            }
-                        }
-                    }
-                }
-
-                // 4. Мульти-туннель (Hot-Standby, только при активном Конечном узле)
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = strings.modeSectionMultiTunnel,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .alpha(if (isExitNodeActive) 1f else 0.5f),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                                    Text(
-                                        text = strings.modeMultiTunnelToggleTitle,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Spacer(Modifier.height(2.dp))
-                                    Text(
-                                        text = strings.modeMultiTunnelToggleDesc,
-                                        fontSize = 11.sp,
-                                        lineHeight = 14.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                Switch(
-                                    checked = multiTunnelEnabled && isExitNodeActive,
-                                    enabled = isExitNodeActive,
-                                    onCheckedChange = { state.setMultiTunnelEnabled(it) }
-                                )
-                            }
-
-                            if (!isExitNodeActive) {
-                                Text(
-                                    text = strings.modeMultiTunnelRequiresEndpoint,
-                                    fontSize = 11.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            } else if (multiTunnelEnabled) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Text(
-                                        text = strings.modeMultiTunnelCountLabel,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        listOf(2, 3).forEach { count ->
-                                            ModeOptionButton(
-                                                label = count.toString(),
-                                                selected = multiTunnelCount == count,
-                                                modifier = Modifier.width(44.dp),
-                                                onClick = { state.setMultiTunnelCount(count) }
-                                            )
-                                        }
-                                    }
-                                    Spacer(Modifier.weight(1f))
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .clickable { state.setMultiTunnelAutoReplenish(!multiTunnelAutoReplenish) }
-                                            .padding(horizontal = 4.dp, vertical = 2.dp)
-                                    ) {
-                                        Text(
-                                            text = strings.modeMultiTunnelAutoReplenish,
-                                            fontSize = 11.sp,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                        Switch(
-                                            checked = multiTunnelAutoReplenish,
-                                            onCheckedChange = { state.setMultiTunnelAutoReplenish(it) }
-                                        )
-                                    }
-                                }
                             }
                         }
                     }

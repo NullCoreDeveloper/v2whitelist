@@ -2651,7 +2651,8 @@ class DesktopAppState(
             syncLoopbackProxyAuthenticator()
             multiTunnelCoordinator.stop()
             multiTunnelBridge.clearTrackedSlots()
-            val canMultiTunnel = multiTunnelEnabled.value && !endpoint.isNullOrBlank()
+            val canMultiTunnel = multiTunnelEnabled.value &&
+                !com.kiktor.v2whitelist.core.model.PersonalServersConfig.isPersonalServer(profile.subscriptionId)
             val started = xrayRunner.start(
                 profile = profile,
                 scenario = _scenario.value,
