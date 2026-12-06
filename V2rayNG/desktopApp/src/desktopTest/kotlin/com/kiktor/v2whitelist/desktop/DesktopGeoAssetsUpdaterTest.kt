@@ -4,6 +4,7 @@ import com.kiktor.v2whitelist.desktop.engine.DesktopGeoAssetsUpdater
 import org.junit.Rule
 import org.junit.rules.TemporaryFolder
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -37,5 +38,31 @@ class DesktopGeoAssetsUpdaterTest {
         val validFile = tempFolder.newFile("valid.dat")
         validFile.writeBytes(ByteArray(120_000) { 0x0A })
         assertTrue(DesktopGeoAssetsUpdater.isValidGeoFile(validFile))
+    }
+
+    @Test
+    fun testMaxSizeLimitAndSourceNormalization() {
+        assertEquals(256L * 1024 * 1024, DesktopGeoAssetsUpdater.MAX_GEO_FILE_BYTES)
+        assertEquals("runetfreedom/russia-v2ray-rules-dat", DesktopGeoAssetsUpdater.DEFAULT_GEO_SOURCE)
+        assertEquals(
+            "runetfreedom/russia-v2ray-rules-dat",
+            DesktopGeoAssetsUpdater.normalizeSource("unknown/repo")
+        )
+        assertEquals(
+            "runetfreedom/russia-v2ray-rules-dat",
+            DesktopGeoAssetsUpdater.normalizeSource("   ")
+        )
+        assertEquals(
+            "Loyalsoldier/v2ray-rules-dat",
+            DesktopGeoAssetsUpdater.normalizeSource("  Loyalsoldier/v2ray-rules-dat  ")
+        )
+        assertEquals(
+            "https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geosite.dat",
+            DesktopGeoAssetsUpdater.buildDownloadUrl("Loyalsoldier/v2ray-rules-dat", "geosite.dat")
+        )
+        assertEquals(
+            "https://github.com/runetfreedom/russia-v2ray-rules-dat/releases/latest/download/geoip.dat",
+            DesktopGeoAssetsUpdater.buildDownloadUrl(null, "geoip.dat")
+        )
     }
 }

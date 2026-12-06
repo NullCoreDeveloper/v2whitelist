@@ -1364,6 +1364,7 @@ fun SettingsScreen(
 
                 // Автообновление geoip.dat / geosite.dat
                 val geoIntervalDays by state.geoAutoUpdateIntervalDays.collectAsState()
+                val geoSource by state.geoAssetsSource.collectAsState()
                 val geoLastUpdatedMs by state.geoAssetsLastUpdatedMs.collectAsState()
                 val isUpdatingGeo by state.isUpdatingGeoAssets.collectAsState()
                 val geoMessage by state.geoUpdateMessage.collectAsState()
@@ -1387,6 +1388,32 @@ fun SettingsScreen(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = "Источник баз:",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        com.kiktor.v2whitelist.desktop.engine.DesktopGeoAssetsUpdater.GEO_SOURCES.forEach { src ->
+                            val label = when (src) {
+                                "runetfreedom/russia-v2ray-rules-dat" -> "runetfreedom (по умолч., ru-blocked)"
+                                "Loyalsoldier/v2ray-rules-dat" -> "Loyalsoldier"
+                                "Chocolate4U/Iran-v2ray-rules" -> "Chocolate4U (Iran)"
+                                else -> src
+                            }
+                            SettingsChip(
+                                label = label,
+                                selected = geoSource == src,
+                                onClick = { state.setGeoAssetsSource(src) }
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
                     Text(
                         text = "Автообновление по расписанию:",
                         fontSize = 12.sp,

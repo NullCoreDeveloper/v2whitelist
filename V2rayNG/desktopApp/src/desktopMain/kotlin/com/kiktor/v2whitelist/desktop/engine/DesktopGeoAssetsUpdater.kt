@@ -30,13 +30,24 @@ data class GeoAssetsUpdateResult(
 object DesktopGeoAssetsUpdater {
 
     const val MIN_VALID_GEO_SIZE_BYTES = 100_000L
-    const val MAX_GEO_FILE_BYTES = 64L * 1024 * 1024
-    private val SHA256_REGEX = Regex("^[0-9a-fA-F]{64}$")
-
-    private val GEO_FILES = listOf(
-        "geosite.dat" to "https://github.com/runetfreedom/russia-v2ray-rules-dat/releases/latest/download/geosite.dat",
-        "geoip.dat" to "https://github.com/runetfreedom/russia-v2ray-rules-dat/releases/latest/download/geoip.dat"
+    const val MAX_GEO_FILE_BYTES = 256L * 1024 * 1024
+    const val DEFAULT_GEO_SOURCE = "runetfreedom/russia-v2ray-rules-dat"
+    val GEO_SOURCES = listOf(
+        "runetfreedom/russia-v2ray-rules-dat",
+        "Loyalsoldier/v2ray-rules-dat",
+        "Chocolate4U/Iran-v2ray-rules"
     )
+    private val SHA256_REGEX = Regex("^[0-9a-fA-F]{64}$")
+    private val GEO_FILE_NAMES = listOf("geosite.dat", "geoip.dat")
+
+    fun normalizeSource(source: String?): String {
+        val candidate = source?.trim().orEmpty()
+        return if (candidate in GEO_SOURCES) candidate else DEFAULT_GEO_SOURCE
+    }
+
+    fun buildDownloadUrl(source: String?, fileName: String): String {
+        return "https://github.com/${normalizeSource(source)}/releases/latest/download/$fileName"
+    }
 
     fun isUpdateDue(intervalDays: Int, lastUpdatedMs: Long, nowMs: Long = System.currentTimeMillis()): Boolean {
         if (intervalDays <= 0) return false
@@ -69,7 +80,8 @@ object DesktopGeoAssetsUpdater {
     fun updateNow(
         httpProxyPort: Int? = null,
         proxyUser: String? = null,
-        proxyPass: String? = null
+        proxyPass: String? = null,
+        source: String = DEFAULT_GEO_SOURCE
     ): GeoAssetsUpdateResult {
         val targetDir = DesktopBinaryResolver.getUserAssetsDir()
         if (!targetDir.exists() && !targetDir.mkdirs()) {
@@ -79,10 +91,12 @@ object DesktopGeoAssetsUpdater {
             )
         }
 
+        val effectiveSource = normalizeSource(source)
         val updated = mutableListOf<String>()
         val failed = mutableListOf<String>()
 
-        for ((fileName, url) in GEO_FILES) {
+        for (fileName in GEO_FILE_NAMES) {
+            val url = buildDownloadUrl(effectiveSource, fileName)
             val portsToTry = buildList<Int?> {
                 if (httpProxyPort != null && httpProxyPort > 0) add(httpProxyPort)
                 add(null)
@@ -99,7 +113,7 @@ object DesktopGeoAssetsUpdater {
 
         return if (failed.isEmpty()) {
             val now = System.currentTimeMillis()
-            GeekModeLogger.log("GeoAssets", "Базы geoip.dat и geosite.dat успешно обновлены в ${targetDir.absolutePath}")
+            GeekModeLogger.log("GeoAssets", "Базы geoip.dat и geosite.dat ($effectiveSource) успешно обновлены в ${targetDir.absolutePath}")
             GeoAssetsUpdateResult(
                 success = true,
                 message = "Базы geoip.dat и geosite.dat обновлены",
@@ -107,7 +121,7 @@ object DesktopGeoAssetsUpdater {
                 updatedAtMs = now
             )
         } else {
-            GeekModeLogger.log("GeoAssets", "Ошибка обновления гео-баз: не удалось скачать ${failed.joinToString(", ")}")
+            GeekModeLogger.log("GeoAssets", "Ошибка обновления гео-баз ($effectiveSource): не удалось скачать ${failed.joinToString(", ")}")
             GeoAssetsUpdateResult(
                 success = false,
                 message = "Не удалось скачать: ${failed.joinToString(", ")}",
@@ -126,7 +140,7 @@ object DesktopGeoAssetsUpdater {
         val tempFile = File(target.parentFile, "${target.name}.tmp")
         return try {
             val builder = HttpClient.newBuilder()
-                .connectTimeout(Duration.ofSeconds(12))
+                .connectTimeout(Duration.ofSeconds(20))
                 .followRedirects(HttpClient.Redirect.NORMAL)
             if (httpProxyPort != null && httpProxyPort > 0) {
                 builder.proxy(ProxySelector.of(InetSocketAddress("127.0.0.1", httpProxyPort)))
@@ -148,7 +162,7 @@ object DesktopGeoAssetsUpdater {
             val client = builder.build()
             val request = HttpRequest.newBuilder()
                 .uri(URI.create(url))
-                .timeout(Duration.ofSeconds(60))
+                .timeout(Duration.ofSeconds(180))
                 .header("User-Agent", "v2whitelist-desktop")
                 .GET()
                 .build()
@@ -217,7 +231,7 @@ object DesktopGeoAssetsUpdater {
         return runCatching {
             val req = HttpRequest.newBuilder()
                 .uri(URI.create(shaUrl))
-                .timeout(Duration.ofSeconds(15))
+                .timeout(Duration.ofSeconds(25))
                 .header("User-Agent", "v2whitelist-desktop")
                 .GET()
                 .build()

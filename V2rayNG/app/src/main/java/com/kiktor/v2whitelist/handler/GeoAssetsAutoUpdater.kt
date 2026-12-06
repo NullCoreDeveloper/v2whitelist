@@ -127,7 +127,7 @@ object GeoAssetsAutoUpdater {
     private fun tryDownload(fileName: String, url: String, extDir: File, httpPort: Int): Boolean {
         val tempFile = File(extDir, "${fileName}_temp")
         val targetFile = File(extDir, fileName)
-        val conn = HttpUtil.createProxyConnection(url, httpPort, 15000, 30000, needStream = true) ?: return false
+        val conn = HttpUtil.createProxyConnection(url, httpPort, 20000, 120000, needStream = true) ?: return false
         return try {
             if (conn.responseCode != HttpURLConnection.HTTP_OK) {
                 return false

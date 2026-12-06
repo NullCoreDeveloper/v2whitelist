@@ -441,6 +441,14 @@ class DesktopAppState(
 
     // Автообновление geoip.dat / geosite.dat
     val geoAutoUpdateIntervalDays = MutableStateFlow(settingsRepo.getInt("pref_geo_auto_update_days", 7).coerceIn(0, 30))
+    val geoAssetsSource = MutableStateFlow(
+        com.kiktor.v2whitelist.desktop.engine.DesktopGeoAssetsUpdater.normalizeSource(
+            settingsRepo.getString(
+                "pref_geo_files_sources",
+                com.kiktor.v2whitelist.desktop.engine.DesktopGeoAssetsUpdater.DEFAULT_GEO_SOURCE
+            )
+        )
+    )
     val geoAssetsLastUpdatedMs = MutableStateFlow(
         com.kiktor.v2whitelist.desktop.engine.DesktopGeoAssetsUpdater.getEffectiveLastUpdatedMillis(
             settingsRepo.getString("pref_geo_assets_last_update_ms", "").toLongOrNull() ?: 0L
@@ -3564,6 +3572,11 @@ class DesktopAppState(
         fragmentLength.value = "50-100"
         fragmentInterval.value = "10-20"
         fragmentPackets.value = "tlshello"
+        geoAssetsSource.value = com.kiktor.v2whitelist.desktop.engine.DesktopGeoAssetsUpdater.DEFAULT_GEO_SOURCE
+        settingsRepo.setString(
+            "pref_geo_files_sources",
+            com.kiktor.v2whitelist.desktop.engine.DesktopGeoAssetsUpdater.DEFAULT_GEO_SOURCE
+        )
 
         settingsRevision.value++
         restartPeriodicSubscriptionUpdates()
@@ -3610,6 +3623,12 @@ class DesktopAppState(
         }
     }
 
+    fun setGeoAssetsSource(source: String) {
+        val normalized = com.kiktor.v2whitelist.desktop.engine.DesktopGeoAssetsUpdater.normalizeSource(source)
+        geoAssetsSource.value = normalized
+        settingsRepo.setString("pref_geo_files_sources", normalized)
+    }
+
     fun updateGeoAssetsNow(manual: Boolean = true) {
         if (isUpdatingGeoAssets.value) return
         isUpdatingGeoAssets.value = true
@@ -3622,7 +3641,8 @@ class DesktopAppState(
             val res = com.kiktor.v2whitelist.desktop.engine.DesktopGeoAssetsUpdater.updateNow(
                 httpProxyPort = proxyPort,
                 proxyUser = creds?.first,
-                proxyPass = creds?.second
+                proxyPass = creds?.second,
+                source = geoAssetsSource.value
             )
             res.updatedAtMs?.let { ts ->
                 geoAssetsLastUpdatedMs.value = ts
@@ -4104,6 +4124,12 @@ class DesktopAppState(
         fragmentInterval.value = settingsRepo.getString("pref_fragment_interval", "10-20")
         fragmentPackets.value = settingsRepo.getString("pref_fragment_packets", "tlshello")
         geoAutoUpdateIntervalDays.value = settingsRepo.getInt("pref_geo_auto_update_days", 7).coerceIn(0, 30)
+        geoAssetsSource.value = com.kiktor.v2whitelist.desktop.engine.DesktopGeoAssetsUpdater.normalizeSource(
+            settingsRepo.getString(
+                "pref_geo_files_sources",
+                com.kiktor.v2whitelist.desktop.engine.DesktopGeoAssetsUpdater.DEFAULT_GEO_SOURCE
+            )
+        )
         geoAssetsLastUpdatedMs.value = com.kiktor.v2whitelist.desktop.engine.DesktopGeoAssetsUpdater.getEffectiveLastUpdatedMillis(
             settingsRepo.getString("pref_geo_assets_last_update_ms", "").toLongOrNull() ?: 0L
         )
