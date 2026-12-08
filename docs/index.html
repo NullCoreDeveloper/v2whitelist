@@ -1,15 +1,20 @@
 <!DOCTYPE html>
 <html lang="ru">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>ПроБел — Бесплатный VPN для обхода белых списков (БС) на Android</title>
-    <meta name="description" content="ПроБел — быстрый бесплатный VPN для обхода белых списков (БС) и ТСПУ на Android. Умное подключение SmartConnect, автоматический подбор серверов и раздельный туннель для банков.">
-    <meta name="keywords" content="пробел впн, пробел, впн для обхода белых списков, бесплатный впн для обхода бс, бесплатный впн, впн для бс, v2whitelist, xray vpn android, обход тспу">
+    <title>ПроБел (v2whitelist) — Бесплатный VPN для обхода белых списков (БС) на Android и ПК</title>
+    <meta name="description"
+        content="ПроБел (v2whitelist) — бесплатный кроссплатформенный VPN-клиент для Android и ПК (Windows, Linux, macOS) на базе Xray и v2w-core для работы при БС и блокировках ТСПУ.">
+    <meta name="keywords"
+        content="пробел впн, пробел, впн для обхода белых списков, бесплатный впн для обхода бс, бесплатный впн, впн для бс, v2whitelist, xray vpn android, обход тспу">
     <meta name="author" content="NullCoreDeveloper">
 
-    <meta property="og:title" content="ПроБел — Бесплатный VPN для обхода белых списков (БС) на Android">
-    <meta property="og:description" content="Бесплатный VPN-клиент ПроБел: обход белых списков (БС) и блокировок ТСПУ в один клик. Без рекламы и подписок.">
+    <meta property="og:title"
+        content="ПроБел (v2whitelist) — Бесплатный VPN для обхода белых списков (БС) на Android и ПК">
+    <meta property="og:description"
+        content="Бесплатный Open-Source клиент ПроБел для Android и ПК: сканер v2w-core, горячий резерв Multi-Tunnel, анализатор подписок ЭСАП и обход БС.">
     <meta property="og:image" content="https://nullcoredeveloper.github.io/v2whitelist/icon.png">
     <meta property="og:type" content="website">
     <meta property="og:url" content="https://nullcoredeveloper.github.io/v2whitelist/">
@@ -19,14 +24,14 @@
       "@context": "https://schema.org",
       "@type": "SoftwareApplication",
       "name": "ПроБел (v2whitelist)",
-      "operatingSystem": "Android",
+      "operatingSystem": "Android, Windows, Linux, macOS",
       "applicationCategory": "UtilitiesApplication",
       "offers": {
         "@type": "Offer",
         "price": "0",
         "priceCurrency": "RUB"
       },
-      "description": "Бесплатный VPN для обхода белых списков (БС) и блокировок ТСПУ на Android"
+      "description": "Бесплатный кроссплатформенный VPN-клиент для обхода белых списков (БС) и блокировок ТСПУ на Android и ПК"
     }
     </script>
     <script type="application/ld+json">
@@ -36,10 +41,10 @@
       "mainEntity": [
         {
           "@type": "Question",
-          "name": "Что такое ПроБел и почему это лучший бесплатный VPN для обхода белых списков (БС)?",
+          "name": "Что такое ПроБел и почему это эффективный VPN для обхода белых списков (БС)?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "ПроБел (v2whitelist) — это бесплатный VPN-клиент для Android на базе ядра Xray, спроектированный для стабильной работы в условиях жестких блокировок и обхода белых списков (БС)."
+            "text": "ПроБел (v2whitelist) — это бесплатный Open-Source VPN-клиент для Android и ПК (Windows, Linux, macOS) на базе ядра Xray и Go-сканера v2w-core, спроектированный для стабильной работы в условиях жестких блокировок и обхода белых списков (БС)."
           }
         },
         {
@@ -52,10 +57,10 @@
         },
         {
           "@type": "Question",
-          "name": "Как работает VPN для БС и обхода ТСПУ?",
+          "name": "Как работают SmartConnect, Multi-Tunnel и ЭСАП?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Приложение маскирует трафик с помощью протоколов VLESS Reality и алгоритма SmartConnect с честной HTTP 204 проверкой, отсекая заблокированные узлы."
+            "text": "Нативный сканер v2w-core проверяет серверы реальным HTTP 204 и проверкой целевых сервисов, Multi-Tunnel держит 1–2 резервных слота для мгновенного переключения, а ЭСАП накапливает статистику подписок, локаций и SNI раздельно для БС и ЧС."
           }
         },
         {
@@ -63,7 +68,7 @@
           "name": "Работают ли российские банки и Госуслуги при включенном VPN?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Да, встроенный раздельный туннель (сплит-туннелинг) автоматически пускает банковские приложения и сервисы Госуслуг в обход VPN."
+            "text": "Да, встроенный раздельный туннель (сплит-туннелинг) автоматически пускает банковские приложения, маркетплейсы и сервисы Госуслуг напрямую в обход VPN."
           }
         }
       ]
@@ -73,7 +78,9 @@
     <link rel="icon" type="image/png" href="icon.png">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link
+        href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap"
+        rel="stylesheet">
 
     <style>
         :root {
@@ -91,7 +98,11 @@
             --success: #10b981;
         }
 
-        * { margin: 0; padding: 0; box-sizing: border-box; }
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
 
         body {
             font-family: 'Outfit', sans-serif;
@@ -113,19 +124,25 @@
             pointer-events: none;
             opacity: 0.35;
         }
+
         .glow-1 {
             top: -100px;
             left: 50%;
             transform: translateX(-50%);
             background: radial-gradient(circle, #6366f1, #4338ca 70%);
         }
+
         .glow-2 {
             bottom: -150px;
             right: 10%;
             background: radial-gradient(circle, #8b5cf6, #3b82f6 70%);
         }
 
-        .container { max-width: 1100px; margin: 0 auto; padding: 0 24px; }
+        .container {
+            max-width: 1100px;
+            margin: 0 auto;
+            padding: 0 24px;
+        }
 
         header {
             padding: 24px 0;
@@ -138,6 +155,7 @@
             top: 0;
             z-index: 100;
         }
+
         .brand {
             display: flex;
             align-items: center;
@@ -145,13 +163,15 @@
             text-decoration: none;
             color: var(--text-primary);
         }
+
         .brand img {
             width: 42px;
             height: 42px;
             border-radius: 12px;
-            box-shadow: 0 4px 16px rgba(0,0,0,0.4);
-            border: 1px solid rgba(255,255,255,0.1);
+            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+            border: 1px solid rgba(255, 255, 255, 0.1);
         }
+
         .brand-title {
             font-weight: 800;
             font-size: 1.3rem;
@@ -159,9 +179,19 @@
             -webkit-background-clip: text;
             -webkit-text-fill-color: transparent;
         }
-        .brand-subtitle { font-size: 0.75rem; color: var(--text-muted); font-weight: 500; }
 
-        .nav-links { display: flex; gap: 16px; align-items: center; }
+        .brand-subtitle {
+            font-size: 0.75rem;
+            color: var(--text-muted);
+            font-weight: 500;
+        }
+
+        .nav-links {
+            display: flex;
+            gap: 16px;
+            align-items: center;
+        }
+
         .nav-btn {
             display: inline-flex;
             align-items: center;
@@ -176,6 +206,7 @@
             background: rgba(255, 255, 255, 0.03);
             transition: all 0.2s ease;
         }
+
         .nav-btn:hover {
             color: var(--text-primary);
             border-color: rgba(255, 255, 255, 0.2);
@@ -183,7 +214,11 @@
             transform: translateY(-1px);
         }
 
-        .hero { padding: 80px 0 60px; text-align: center; }
+        .hero {
+            padding: 80px 0 60px;
+            text-align: center;
+        }
+
         .badge {
             display: inline-flex;
             align-items: center;
@@ -197,6 +232,7 @@
             font-weight: 600;
             margin-bottom: 24px;
         }
+
         .badge-dot {
             width: 8px;
             height: 8px;
@@ -205,10 +241,21 @@
             box-shadow: 0 0 8px var(--success);
             animation: pulse-dot 2s infinite ease-in-out;
         }
+
         @keyframes pulse-dot {
-            0%, 100% { opacity: 1; transform: scale(1); }
-            50% { opacity: 0.4; transform: scale(0.85); }
+
+            0%,
+            100% {
+                opacity: 1;
+                transform: scale(1);
+            }
+
+            50% {
+                opacity: 0.4;
+                transform: scale(0.85);
+            }
         }
+
         h1 {
             font-size: clamp(2.5rem, 6vw, 4.2rem);
             font-weight: 800;
@@ -216,11 +263,13 @@
             letter-spacing: -1.5px;
             margin-bottom: 20px;
         }
+
         .gradient-text {
             background: linear-gradient(135deg, #a5b4fc 0%, #6366f1 50%, #c084fc 100%);
             -webkit-background-clip: text;
             -webkit-text-fill-color: transparent;
         }
+
         .hero-desc {
             font-size: clamp(1.05rem, 2vw, 1.25rem);
             color: var(--text-secondary);
@@ -236,6 +285,7 @@
             justify-content: center;
             margin-bottom: 30px;
         }
+
         .btn-primary {
             display: inline-flex;
             align-items: center;
@@ -251,11 +301,13 @@
             transition: all 0.25s ease;
             border: 1px solid rgba(255, 255, 255, 0.2);
         }
+
         .btn-primary:hover {
             transform: translateY(-2px);
             box-shadow: 0 12px 32px rgba(99, 102, 241, 0.4);
             filter: brightness(1.08);
         }
+
         .btn-telegram {
             display: inline-flex;
             align-items: center;
@@ -270,12 +322,14 @@
             text-decoration: none;
             transition: all 0.25s ease;
         }
+
         .btn-telegram:hover {
             background: rgba(40, 167, 237, 0.22);
             border-color: #38bdf8;
             transform: translateY(-2px);
             color: #ffffff;
         }
+
         .btn-donate {
             display: inline-flex;
             align-items: center;
@@ -290,6 +344,7 @@
             text-decoration: none;
             transition: all 0.25s ease;
         }
+
         .btn-donate:hover {
             background: rgba(245, 158, 11, 0.22);
             border-color: #fbbf24;
@@ -305,6 +360,7 @@
             color: var(--text-muted);
             font-family: 'JetBrains Mono', monospace;
         }
+
         .version-tag {
             color: #a5b4fc;
             background: rgba(99, 102, 241, 0.1);
@@ -312,14 +368,27 @@
             border-radius: 6px;
         }
 
-        .features { padding: 50px 0 80px; }
-        .section-header { text-align: center; margin-bottom: 48px; }
-        .section-title { font-size: 2rem; font-weight: 700; margin-bottom: 12px; }
+        .features {
+            padding: 50px 0 80px;
+        }
+
+        .section-header {
+            text-align: center;
+            margin-bottom: 48px;
+        }
+
+        .section-title {
+            font-size: 2rem;
+            font-weight: 700;
+            margin-bottom: 12px;
+        }
+
         .features-grid {
             display: grid;
             grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
             gap: 24px;
         }
+
         .feature-card {
             background: var(--bg-card);
             border: 1px solid var(--border-card);
@@ -328,15 +397,32 @@
             backdrop-filter: blur(16px);
             transition: all 0.3s ease;
         }
+
         .feature-card:hover {
             transform: translateY(-4px);
             border-color: var(--border-card-hover);
             background: var(--bg-card-hover);
             box-shadow: 0 16px 36px rgba(0, 0, 0, 0.3);
         }
-        .card-icon { font-size: 2.2rem; margin-bottom: 20px; display: inline-block; }
-        .card-title { font-size: 1.3rem; font-weight: 700; margin-bottom: 12px; color: #f1f5f9; }
-        .card-desc { font-size: 0.95rem; color: var(--text-secondary); line-height: 1.6; }
+
+        .card-icon {
+            font-size: 2.2rem;
+            margin-bottom: 20px;
+            display: inline-block;
+        }
+
+        .card-title {
+            font-size: 1.3rem;
+            font-weight: 700;
+            margin-bottom: 12px;
+            color: #f1f5f9;
+        }
+
+        .card-desc {
+            font-size: 0.95rem;
+            color: var(--text-secondary);
+            line-height: 1.6;
+        }
 
         .download-box {
             background: linear-gradient(145deg, rgba(26, 32, 46, 0.8), rgba(15, 23, 42, 0.9));
@@ -345,13 +431,24 @@
             padding: 40px;
             margin-bottom: 80px;
         }
-        .download-title { font-size: 1.6rem; font-weight: 700; margin-bottom: 8px; }
-        .download-subtitle { color: var(--text-secondary); margin-bottom: 28px; }
+
+        .download-title {
+            font-size: 1.6rem;
+            font-weight: 700;
+            margin-bottom: 8px;
+        }
+
+        .download-subtitle {
+            color: var(--text-secondary);
+            margin-bottom: 28px;
+        }
+
         .apk-list {
             display: grid;
             grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
             gap: 16px;
         }
+
         .apk-item {
             display: flex;
             flex-direction: column;
@@ -363,11 +460,13 @@
             color: var(--text-primary);
             transition: all 0.2s ease;
         }
+
         .apk-item:hover {
             background: rgba(99, 102, 241, 0.1);
             border-color: var(--accent-primary);
             transform: translateY(-2px);
         }
+
         .apk-arch {
             font-weight: 700;
             font-size: 1.1rem;
@@ -376,6 +475,7 @@
             justify-content: space-between;
             align-items: center;
         }
+
         .apk-badge {
             font-size: 0.75rem;
             background: rgba(16, 185, 129, 0.15);
@@ -384,7 +484,11 @@
             border-radius: 999px;
             font-weight: 600;
         }
-        .apk-desc { font-size: 0.85rem; color: var(--text-muted); }
+
+        .apk-desc {
+            font-size: 0.85rem;
+            color: var(--text-muted);
+        }
 
         .download-notice {
             display: flex;
@@ -399,6 +503,7 @@
             margin-bottom: 24px;
             line-height: 1.5;
         }
+
         .download-notice code {
             color: #a5b4fc;
             background: rgba(255, 255, 255, 0.06);
@@ -411,6 +516,7 @@
         .faq-section {
             padding: 20px 0 80px;
         }
+
         .faq-list {
             max-width: 860px;
             margin: 0 auto;
@@ -418,6 +524,7 @@
             flex-direction: column;
             gap: 16px;
         }
+
         .faq-item {
             background: var(--bg-card);
             border: 1px solid var(--border-card);
@@ -426,11 +533,13 @@
             overflow: hidden;
             transition: all 0.25s ease;
         }
+
         .faq-item[open] {
             border-color: var(--border-card-hover);
             background: var(--bg-card-hover);
             box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
         }
+
         .faq-question {
             padding: 20px 24px;
             font-size: 1.05rem;
@@ -444,18 +553,22 @@
             color: #f1f5f9;
             user-select: none;
         }
+
         .faq-question::-webkit-details-marker {
             display: none;
         }
+
         .faq-arrow {
             font-size: 0.8rem;
             color: var(--accent-primary);
             transition: transform 0.25s ease;
             flex-shrink: 0;
         }
+
         .faq-item[open] .faq-arrow {
             transform: rotate(180deg);
         }
+
         .faq-answer {
             padding: 0 24px 22px;
             color: var(--text-secondary);
@@ -464,6 +577,7 @@
             border-top: 1px solid rgba(255, 255, 255, 0.04);
             padding-top: 16px;
         }
+
         .faq-answer strong {
             color: #f8fafc;
         }
@@ -475,6 +589,7 @@
             color: var(--text-muted);
             font-size: 0.9rem;
         }
+
         .footer-links {
             display: flex;
             justify-content: center;
@@ -482,22 +597,46 @@
             margin-bottom: 20px;
             flex-wrap: wrap;
         }
+
         .footer-link {
             color: var(--text-secondary);
             text-decoration: none;
             transition: color 0.2s ease;
         }
-        .footer-link:hover { color: #a5b4fc; }
+
+        .footer-link:hover {
+            color: #a5b4fc;
+        }
 
         @media (max-width: 640px) {
-            header { flex-direction: column; gap: 16px; }
-            .hero { padding: 40px 0; }
-            .cta-group { flex-direction: column; width: 100%; }
-            .btn-primary, .btn-telegram, .btn-donate { width: 100%; justify-content: center; }
-            .download-box { padding: 24px 16px; }
+            header {
+                flex-direction: column;
+                gap: 16px;
+            }
+
+            .hero {
+                padding: 40px 0;
+            }
+
+            .cta-group {
+                flex-direction: column;
+                width: 100%;
+            }
+
+            .btn-primary,
+            .btn-telegram,
+            .btn-donate {
+                width: 100%;
+                justify-content: center;
+            }
+
+            .download-box {
+                padding: 24px 16px;
+            }
         }
     </style>
 </head>
+
 <body>
     <div class="bg-glow glow-1"></div>
     <div class="bg-glow glow-2"></div>
@@ -525,15 +664,20 @@
             </div>
             <h1>Свободный интернет в <br><span class="gradient-text">одно нажатие</span></h1>
             <p class="hero-desc">
-                Кроссплатформенный клиент для Android и ПК (Windows, Linux, macOS) на базе ядра Xray с честной проверкой узлов по HTTP 204 и горячим кэшем топ-серверов. Автоматически находит живые серверы в подписках, отсекает заблокированные ТСПУ узлы и пускает российские сервисы напрямую.
+                Кроссплатформенный клиент для Android и ПК (Windows, Linux, macOS) на базе ядра Xray и Kotlin
+                Multiplatform. Автоматически проверяет узлы Go-сканером v2w-core, держит резервные слоты в Multi-Tunnel,
+                обучается на статистике ЭСАП и пускает российские сервисы напрямую.
             </p>
 
             <div class="cta-group">
                 <a href="#downloads" class="btn-primary" id="download-btn">
-                    <span id="hero-download-text">⚡ Скачать (<span class="version-tag">v1.2.8</span>)</span>
+                    <span id="hero-download-text">⚡ Скачать (<span class="version-tag">v1.3.3</span>)</span>
                 </a>
                 <a href="https://t.me/NullCoreDeveloper" class="btn-telegram" target="_blank">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69.01-.03.01-.14-.07-.19-.08-.05-.19-.02-.27 0-.12.03-1.99 1.27-5.63 3.72-.53.36-1.02.54-1.45.53-.48-.01-1.4-.27-2.09-.49-.84-.27-1.51-.42-1.45-.88.03-.24.37-.49 1.02-.75 3.99-1.74 6.66-2.89 8.01-3.46 3.82-1.61 4.62-1.89 5.14-1.9.11 0 .37.03.54.17.14.12.18.28.2.45-.02.07-.02.13-.03.22z"/></svg>
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+                        <path
+                            d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69.01-.03.01-.14-.07-.19-.08-.05-.19-.02-.27 0-.12.03-1.99 1.27-5.63 3.72-.53.36-1.02.54-1.45.53-.48-.01-1.4-.27-2.09-.49-.84-.27-1.51-.42-1.45-.88.03-.24.37-.49 1.02-.75 3.99-1.74 6.66-2.89 8.01-3.46 3.82-1.61 4.62-1.89 5.14-1.9.11 0 .37.03.54.17.14.12.18.28.2.45-.02.07-.02.13-.03.22z" />
+                    </svg>
                     <span>Канал разработчика</span>
                 </a>
                 <a href="https://pay.cloudtips.ru/p/798a4196" class="btn-donate" target="_blank">
@@ -542,7 +686,7 @@
             </div>
 
             <div class="version-info">
-                <span>Последняя версия: <strong class="version-tag">v1.2.8</strong></span>
+                <span>Последняя версия: <strong class="version-tag">v1.3.3</strong></span>
                 <span>•</span>
                 <span>Лицензия: <strong>GPL-3.0</strong></span>
                 <span>•</span>
@@ -553,63 +697,73 @@
         <section class="features">
             <div class="section-header">
                 <h2 class="section-title">Честная архитектура под жесткие блокировки</h2>
-                <p style="color: var(--text-secondary);">Без маркетинговых обещаний: прозрачные алгоритмы, два движка сканирования и полный контроль</p>
+                <p style="color: var(--text-secondary);">Без маркетинговых обещаний: прозрачные алгоритмы, нативное
+                    Go-ядро сканирования и полный контроль</p>
             </div>
 
             <div class="features-grid">
                 <div class="feature-card">
                     <div class="card-icon">🎯</div>
-                    <h3 class="card-title">Честная проверка доступности</h3>
+                    <h3 class="card-title">Сканер v2w-core и проверка сервисов</h3>
                     <p class="card-desc">
-                        Реальный HTTP-запрос (код 204) через прокси вместо неинформативного TCP-пинга. Если сервер заблокирован ТСПУ/DPI или не пропускает трафик, он гарантированно отсекается.
+                        Потоковый TCP pre-check, честный сквозной HTTP 204, полная инспекция (--full-scan) с Exit IP и
+                        тестом сервисов, а также режим проверки «только живые» без повторного сканирования мёртвых
+                        узлов.
                     </p>
                 </div>
 
                 <div class="feature-card">
                     <div class="card-icon">⚡</div>
-                    <h3 class="card-title">Топ-серверы и мгновенный Failover</h3>
+                    <h3 class="card-title">Multi-Tunnel и Smart Failover</h3>
                     <p class="card-desc">
-                        Приложение сохраняет проверенные быстрые серверы в горячий кэш топ-серверов. При обрыве связи или по кнопке «Сменить сервер» переключение происходит моментально (~1 сек) из кэша без ожидания полного сканирования.
+                        Двойной и тройной туннель в горячем резерве (1–2 запасных слота, работает и без личного
+                        сервера), сетевой арбитраж БС/ЧС/оффлайн и кулдаун от зацикливания переключений («пинг-понга»).
                     </p>
                 </div>
 
                 <div class="feature-card">
-                    <div class="card-icon">⚙️</div>
-                    <h3 class="card-title">Два режима сканирования</h3>
+                    <div class="card-icon">📊</div>
+                    <h3 class="card-title">Анализатор качества ЭСАП</h3>
                     <p class="card-desc">
-                        Стандартный сканер на Kotlin по умолчанию (проверка пакетами по 20 узлов с балансировкой квот) или опциональный движок v2w-core на Go (массовая параллельная проверка с предварительным 800-мс TCP-фильтром).
+                        Накопительный рейтинг подписок, локаций/тегов и SNI раздельно для БС и ЧС по сглаженному
+                        проценту живых узлов, скорости и времени жизни сессии (ручное отключение не штрафует).
                     </p>
                 </div>
 
                 <div class="feature-card">
                     <div class="card-icon">🏦</div>
-                    <h3 class="card-title">Сплит-туннель для банков</h3>
+                    <h3 class="card-title">Сплит-туннель на Android и ПК</h3>
                     <p class="card-desc">
-                        Сбер, Т-Банк, ВТБ, Госуслуги, маркетплейсы, сервисы Яндекса и VK автоматически идут в обход VPN во избежание блокировок. Также можно выбрать любые приложения вручную (Per-App Proxy).
+                        Российские банки, Госуслуги, маркетплейсы, Яндекс и VK по умолчанию идут напрямую.
+                        Поддерживаются Per-App Proxy на Android и собственный TUN-драйвер v2w-tun + системный прокси на
+                        ПК.
                     </p>
                 </div>
 
                 <div class="feature-card">
                     <div class="card-icon">🔄</div>
-                    <h3 class="card-title">Аварийные пулы (Mirror Pools)</h3>
+                    <h3 class="card-title">Mirror Racing, автосинхронизация и бэкапы</h3>
                     <p class="card-desc">
-                        Каталог проверенных подписок (ЭтоНеЯ, КIЗЯК и др.) и пулы зеркал через «|» (GitLab, Codeberg, CDN). Если GitHub заблокирован, клиент заберёт конфиги из доступного зеркала или через аварийный узел.
+                        Зеркала через «|», ежедневная синхронизация стандартных подписок с GitHub без затирания ручных
+                        правок, загрузка через Яндекс.Переводчик (SmartCaptcha) и защита от дублей при импорте.
                     </p>
                 </div>
 
                 <div class="feature-card">
-                    <div class="card-icon">⚖️</div>
-                    <h3 class="card-title">Квоты источников и гео-фильтры</h3>
+                    <div class="card-icon">🔗</div>
+                    <h3 class="card-title">Личные серверы и Proxy-каскад</h3>
                     <p class="card-desc">
-                        Настройка процентных долей для подписок (Smart Quotas) с передачей квот работающим источникам, автоопределение стран и флагов, исключение регионов в 1 клик и группировка спец-маршрутов (White List, Cloudflare, LTE).
+                        Изоляция собственных VPS от автоочистки и режим Exit Node: трафик идёт через публичный узел для
+                        пробития БС/DPI и выходит в интернет со стабильного IP вашего личного сервера.
                     </p>
                 </div>
 
                 <div class="feature-card">
                     <div class="card-icon">🛠️</div>
-                    <h3 class="card-title">Дашборд Geek Mode</h3>
+                    <h3 class="card-title">Geek Mode и диагностика</h3>
                     <p class="card-desc">
-                        Специальная панель для опытных пользователей: просмотр и редактирование горячего кэша топ-серверов с замерами задержек, принудительный тест узлов, определение внешнего IP и просмотр сырых логов проверок в реальном времени.
+                        Топ-серверы с таймингами, внешний IP, дашборд ЭСАП, настройка DPI-параметров (SNI, Fragment) и
+                        экспорт диагностического ZIP-архива с автоматической маскировкой ключей и токенов.
                     </p>
                 </div>
 
@@ -617,7 +771,8 @@
                     <div class="card-icon">🛡️</div>
                     <h3 class="card-title">Zero Telemetry и чистый FOSS</h3>
                     <p class="card-desc">
-                        Полный отказ от аналитических трекеров, рекламы и Google Play Services. Встроенные OTA-обновления с проверкой хешей SHA-256. Обычная и F-Droid сборки на 100% идентичны по чистоте кода.
+                        Ноль рекламы и трекеров, исходники подписаны аппаратным ключом YubiKey, шифрование локальных
+                        данных (KeyStore / Argon2id+AES-GCM) и OTA-обновления с проверкой подписи и SHA-256.
                     </p>
                 </div>
             </div>
@@ -629,91 +784,113 @@
 
             <div class="download-notice">
                 <span>💡</span>
-                <span><strong>Android-сборки (Обычная и F-Droid) полностью идентичны</strong> по коду и функциям: на 100% отсутствуют сервисы Google Play, трекеры и аналитика. Также доступны нативные клиенты для <strong>Windows</strong>, <strong>Linux</strong> и <strong>macOS</strong>.</span>
+                <span><strong>Android-сборки (Обычная и F-Droid) полностью идентичны</strong> по коду и функциям: на
+                    100% отсутствуют сервисы Google Play, трекеры и аналитика. Также доступны нативные клиенты для
+                    <strong>Windows</strong>, <strong>Linux</strong> и <strong>macOS</strong>.</span>
             </div>
 
-            <h3 style="font-size: 1.2rem; font-weight: 700; margin: 24px 0 12px; color: #f1f5f9; display: flex; align-items: center; gap: 8px;">
+            <h3
+                style="font-size: 1.2rem; font-weight: 700; margin: 24px 0 12px; color: #f1f5f9; display: flex; align-items: center; gap: 8px;">
                 <span>📱 Android</span>
             </h3>
             <div class="apk-list">
-                <a href="https://github.com/NullCoreDeveloper/v2whitelist/releases/download/v1.2.8/v2whitelist_1.2.8_arm64-v8a.apk" class="apk-item" id="apk-arm64">
+                <a href="https://github.com/NullCoreDeveloper/v2whitelist/releases/download/v1.3.3/v2whitelist_1.3.3_arm64-v8a.apk"
+                    class="apk-item" id="apk-arm64">
                     <div class="apk-arch">
                         <span>arm64-v8a.apk</span>
                         <span class="apk-badge">Рекомендуется</span>
                     </div>
-                    <span class="apk-desc" id="apk-arm64-desc">Для 95% современных смартфонов (~35 МБ)</span>
+                    <span class="apk-desc" id="apk-arm64-desc">Для современных смартфонов</span>
                 </a>
 
-                <a href="https://github.com/NullCoreDeveloper/v2whitelist/releases/download/v1.2.8/v2whitelist_1.2.8_universal.apk" class="apk-item" id="apk-universal">
+                <a href="https://github.com/NullCoreDeveloper/v2whitelist/releases/download/v1.3.3/v2whitelist_1.3.3_universal.apk"
+                    class="apk-item" id="apk-universal">
                     <div class="apk-arch">
                         <span>universal.apk</span>
                     </div>
-                    <span class="apk-desc" id="apk-universal-desc">Универсальная сборка под все архитектуры (~106 МБ)</span>
+                    <span class="apk-desc" id="apk-universal-desc">Универсальная сборка под все архитектуры</span>
                 </a>
 
-                <a href="https://github.com/NullCoreDeveloper/v2whitelist/releases/download/v1.2.8/v2whitelist_1.2.8-fdroid_arm64-v8a.apk" class="apk-item" id="apk-fdroid-arm64">
+                <a href="https://github.com/NullCoreDeveloper/v2whitelist/releases/download/v1.3.3/v2whitelist_1.3.3-fdroid_arm64-v8a.apk"
+                    class="apk-item" id="apk-fdroid-arm64">
                     <div class="apk-arch">
                         <span>fdroid_arm64.apk</span>
-                        <span class="apk-badge" style="background: rgba(148, 163, 184, 0.15); color: #cbd5e1;">F-Droid</span>
+                        <span class="apk-badge"
+                            style="background: rgba(148, 163, 184, 0.15); color: #cbd5e1;">F-Droid</span>
                     </div>
-                    <span class="apk-desc" id="apk-fdroid-arm64-desc">То же самое, что arm64-v8a (другой id пакета) (~35 МБ)</span>
+                    <span class="apk-desc" id="apk-fdroid-arm64-desc">То же самое, что arm64-v8a (другой id
+                        пакета)</span>
                 </a>
 
-                <a href="https://github.com/NullCoreDeveloper/v2whitelist/releases/download/v1.2.8/v2whitelist_1.2.8-fdroid_universal.apk" class="apk-item" id="apk-fdroid-universal">
+                <a href="https://github.com/NullCoreDeveloper/v2whitelist/releases/download/v1.3.3/v2whitelist_1.3.3-fdroid_universal.apk"
+                    class="apk-item" id="apk-fdroid-universal">
                     <div class="apk-arch">
                         <span>fdroid_universal.apk</span>
-                        <span class="apk-badge" style="background: rgba(148, 163, 184, 0.15); color: #cbd5e1;">F-Droid</span>
+                        <span class="apk-badge"
+                            style="background: rgba(148, 163, 184, 0.15); color: #cbd5e1;">F-Droid</span>
                     </div>
-                    <span class="apk-desc" id="apk-fdroid-universal-desc">То же самое, что universal (другой id пакета) (~106 МБ)</span>
+                    <span class="apk-desc" id="apk-fdroid-universal-desc">То же самое, что universal (другой id
+                        пакета)</span>
                 </a>
             </div>
 
-            <h3 style="font-size: 1.2rem; font-weight: 700; margin: 32px 0 12px; color: #f1f5f9; display: flex; align-items: center; gap: 8px;">
+            <h3
+                style="font-size: 1.2rem; font-weight: 700; margin: 32px 0 12px; color: #f1f5f9; display: flex; align-items: center; gap: 8px;">
                 <span>💻 ПК (Windows, Linux, macOS)</span>
             </h3>
             <div class="apk-list">
-                <a href="https://github.com/NullCoreDeveloper/v2whitelist/releases/download/v1.2.8/v2whitelist-1.2.8.msi" class="apk-item" id="pc-win-msi">
+                <a href="https://github.com/NullCoreDeveloper/v2whitelist/releases/download/v1.3.3/v2whitelist-1.3.3.msi"
+                    class="apk-item" id="pc-win-msi">
                     <div class="apk-arch">
                         <span>Windows MSI</span>
                         <span class="apk-badge">Установщик</span>
                     </div>
-                    <span class="apk-desc" id="pc-win-msi-desc">Установщик со встроенной службой TUN (~128 МБ)</span>
+                    <span class="apk-desc" id="pc-win-msi-desc">Установщик со встроенной службой TUN</span>
                 </a>
 
-                <a href="https://github.com/NullCoreDeveloper/v2whitelist/releases/download/v1.2.8/v2whitelist-1.2.8-windows-x64-portable.zip" class="apk-item" id="pc-win-zip">
+                <a href="https://github.com/NullCoreDeveloper/v2whitelist/releases/download/v1.3.3/v2whitelist-1.3.3-windows-x64-portable.zip"
+                    class="apk-item" id="pc-win-zip">
                     <div class="apk-arch">
                         <span>Windows Portable</span>
-                        <span class="apk-badge" style="background: rgba(148, 163, 184, 0.15); color: #cbd5e1;">ZIP</span>
+                        <span class="apk-badge"
+                            style="background: rgba(148, 163, 184, 0.15); color: #cbd5e1;">ZIP</span>
                     </div>
-                    <span class="apk-desc" id="pc-win-zip-desc">Портативная версия без установки (~190 МБ)</span>
+                    <span class="apk-desc" id="pc-win-zip-desc">Портативная версия без установки</span>
                 </a>
 
-                <a href="https://github.com/NullCoreDeveloper/v2whitelist/releases/download/v1.2.8/v2whitelist-1.2.8-linux-x86_64.AppImage" class="apk-item" id="pc-linux-appimage">
+                <a href="https://github.com/NullCoreDeveloper/v2whitelist/releases/download/v1.3.3/v2whitelist-1.3.3-linux-x86_64.AppImage"
+                    class="apk-item" id="pc-linux-appimage">
                     <div class="apk-arch">
                         <span>Linux AppImage</span>
-                        <span class="apk-badge" style="background: rgba(148, 163, 184, 0.15); color: #cbd5e1;">Любой Linux</span>
+                        <span class="apk-badge" style="background: rgba(148, 163, 184, 0.15); color: #cbd5e1;">Любой
+                            Linux</span>
                     </div>
-                    <span class="apk-desc" id="pc-linux-appimage-desc">Универсальный запуск без установки (~124 МБ)</span>
+                    <span class="apk-desc" id="pc-linux-appimage-desc">Универсальный запуск без установки</span>
                 </a>
 
-                <a href="https://github.com/NullCoreDeveloper/v2whitelist/releases/download/v1.2.8/v2whitelist_1.2.8-1_amd64.deb" class="apk-item" id="pc-linux-deb">
+                <a href="https://github.com/NullCoreDeveloper/v2whitelist/releases/download/v1.3.3/v2whitelist_1.3.3-1_amd64.deb"
+                    class="apk-item" id="pc-linux-deb">
                     <div class="apk-arch">
                         <span>Linux DEB</span>
-                        <span class="apk-badge" style="background: rgba(148, 163, 184, 0.15); color: #cbd5e1;">Debian / Ubuntu</span>
+                        <span class="apk-badge" style="background: rgba(148, 163, 184, 0.15); color: #cbd5e1;">Debian /
+                            Ubuntu</span>
                     </div>
-                    <span class="apk-desc" id="pc-linux-deb-desc">Пакет для Ubuntu, Debian, Mint (~112 МБ)</span>
+                    <span class="apk-desc" id="pc-linux-deb-desc">Пакет для Ubuntu, Debian, Linux Mint</span>
                 </a>
 
-                <a href="https://github.com/NullCoreDeveloper/v2whitelist/releases/download/v1.2.8/v2whitelist-1.2.8.dmg" class="apk-item" id="pc-macos-dmg">
+                <a href="https://github.com/NullCoreDeveloper/v2whitelist/releases/download/v1.3.3/v2whitelist-1.3.3.dmg"
+                    class="apk-item" id="pc-macos-dmg">
                     <div class="apk-arch">
                         <span>macOS Apple Silicon</span>
-                        <span class="apk-badge" style="background: rgba(148, 163, 184, 0.15); color: #cbd5e1;">DMG</span>
+                        <span class="apk-badge"
+                            style="background: rgba(148, 163, 184, 0.15); color: #cbd5e1;">DMG</span>
                     </div>
-                    <span class="apk-desc" id="pc-macos-dmg-desc">Образ для macOS (M1/M2/M3/M4) (~262 МБ)</span>
+                    <span class="apk-desc" id="pc-macos-dmg-desc">Образ для macOS (M1/M2/M3/M4)</span>
                 </a>
             </div>
             <div style="margin-top: 24px; text-align: center;">
-                <a href="https://github.com/NullCoreDeveloper/v2whitelist/releases/latest" target="_blank" style="color: #a5b4fc; text-decoration: none; font-size: 0.9rem; font-weight: 500; display: inline-flex; align-items: center; gap: 6px;">
+                <a href="https://github.com/NullCoreDeveloper/v2whitelist/releases/latest" target="_blank"
+                    style="color: #a5b4fc; text-decoration: none; font-size: 0.9rem; font-weight: 500; display: inline-flex; align-items: center; gap: 6px;">
                     <span>Все релизы и исходные коды на GitHub →</span>
                 </a>
             </div>
@@ -732,7 +909,12 @@
                         <span class="faq-arrow">▼</span>
                     </summary>
                     <div class="faq-answer">
-                        <p><strong>ПроБел (v2whitelist)</strong> — это бесплатный Open-Source VPN-клиент для Android и ПК (Windows, Linux, macOS) на базе актуального ядра Xray и сканирующего движка v2w-core. В отличие от обычных сервисов, приложение изначально оптимизировано для работы в условиях жестких сетевых ограничений и блокировок, включая доступ только к доверенным адресам («белые списки» / БС). Клиент автоматически отбирает проверенные конфигурации, обходящие фильтрацию мобильных операторов и провайдеров.</p>
+                        <p><strong>ПроБел (v2whitelist)</strong> — это бесплатный Open-Source VPN-клиент для Android и
+                            ПК (Windows, Linux, macOS) на базе актуального ядра Xray и сканирующего движка v2w-core. В
+                            отличие от обычных сервисов, приложение изначально оптимизировано для работы в условиях
+                            жестких сетевых ограничений и блокировок, включая доступ только к доверенным адресам («белые
+                            списки» / БС). Клиент автоматически отбирает проверенные конфигурации, обходящие фильтрацию
+                            мобильных операторов и провайдеров.</p>
                     </div>
                 </details>
 
@@ -742,17 +924,25 @@
                         <span class="faq-arrow">▼</span>
                     </summary>
                     <div class="faq-answer">
-                        <p>Да. ПроБел — полностью бесплатный проект, распространяемый по свободной лицензии GPL-3.0. Здесь нет платных премиум-тарифов, ограничений по скорости, рекламы или сбора персональных данных (Zero Telemetry). Проект развивается сообществом энтузиастов и существует благодаря добровольным донатам «на чай».</p>
+                        <p>Да. ПроБел — полностью бесплатный проект, распространяемый по свободной лицензии GPL-3.0.
+                            Здесь нет платных премиум-тарифов, ограничений по скорости, рекламы или сбора персональных
+                            данных (Zero Telemetry). Проект развивается сообществом энтузиастов и существует благодаря
+                            добровольным донатам «на чай».</p>
                     </div>
                 </details>
 
                 <details class="faq-item">
                     <summary class="faq-question">
-                        <span>Как работает этот VPN для БС и обхода ТСПУ на техническом уровне?</span>
+                        <span>Как работают SmartConnect, Multi-Tunnel и ЭСАП на техническом уровне?</span>
                         <span class="faq-arrow">▼</span>
                     </summary>
                     <div class="faq-answer">
-                        <p>Приложение использует актуальное ядро <strong>Xray</strong> и передовые протоколы маскировки (VLESS Reality, Vision, Hysteria 2, Shadowsocks 2022, фрагментацию TLS ClientHello). Собственный нативный механизм <strong>SmartConnect</strong> на Go проверяет каждый сервер реальным HTTP 204 запросом, а системы <strong>Auto Failover</strong> и <strong>Smart Failover</strong> реагируют на DPI-глушение и мгновенно переключают вас на рабочий узел из горячего кэша топ-серверов.</p>
+                        <p>Приложение использует актуальное ядро <strong>Xray</strong> (VLESS Reality/Vision/xhttp,
+                            Hysteria 2, VMess, Trojan, Shadowsocks 2022, WireGuard). Нативный сканер
+                            <strong>v2w-core</strong> на Go проверяет серверы сквозным HTTP 204 и проверкой сервисов,
+                            <strong>Multi-Tunnel</strong> держит 1–2 готовых резервных слота с защитой от «пинг-понга»,
+                            а анализатор <strong>ЭСАП</strong> накапливает статистику подписок, локаций и SNI раздельно
+                            для БС и ЧС.</p>
                     </div>
                 </details>
 
@@ -762,7 +952,9 @@
                         <span class="faq-arrow">▼</span>
                     </summary>
                     <div class="faq-answer">
-                        <p>Да, без проблем. В ПроБел внедрен умный раздельный туннель (сплит-туннелинг): приложения Сбера, Т-Банка, ВТБ, Госуслуг, маркетплейсов, а также сервисы Яндекса и VK по умолчанию идут мимо VPN напрямую через вашего провайдера. Вам больше не придется отключать VPN каждый раз, когда нужно оплатить покупку или проверить баланс.</p>
+                        <p>Да, без проблем. В ПроБел внедрен умный раздельный туннель (сплит-туннелинг): приложения
+                            Сбера, Т-Банка, ВТБ, Госуслуг, маркетплейсов, а также сервисы Яндекса и VK по умолчанию идут
+                            мимо VPN напрямую через вашего провайдера.</p>
                     </div>
                 </details>
 
@@ -772,7 +964,11 @@
                         <span class="faq-arrow">▼</span>
                     </summary>
                     <div class="faq-answer">
-                        <p>Да! Начиная с версии 1.2.x выпущен нативный мультиплатформенный клиент. На <strong>Windows</strong> используется прозрачный TUN-режим (Wintun) с системной фоновой службой v2w-service без постоянных всплывающих окон UAC (есть установщик MSI и Portable ZIP). На <strong>Linux</strong> доступен универсальный AppImage и .deb, а на <strong>macOS</strong> — образ DMG под процессоры Apple Silicon.</p>
+                        <p>Да! Выпущен нативный клиент на базе Kotlin/Compose Multiplatform и v2w-core. На
+                            <strong>Windows</strong> доступны системный TUN (Wintun / v2w-tun) со службой
+                            <code>v2w-service</code> без постоянных окон UAC и тумблер системного прокси (установщик MSI
+                            и Portable ZIP). На <strong>Linux</strong> доступны AppImage, .deb и tar.gz, а на
+                            <strong>macOS</strong> — экспериментальный образ DMG под Apple Silicon.</p>
                     </div>
                 </details>
 
@@ -782,8 +978,16 @@
                         <span class="faq-arrow">▼</span>
                     </summary>
                     <div class="faq-answer">
-                        <p>В обычном v2rayNG пользователю нужно вручную искать ключи, вставлять подписки, пинговать сотни неработающих узлов и терпеть частые обрывы. <strong>ПроБел</strong> автоматизирует всю рутину: он сам забирает свежие конфигурации из пулов зеркал (даже если GitHub заблокирован), отсекает нерабочие серверы, кэширует лучшие узлы в «горячий» кэш топ-серверов и переключается за 1 секунду при сбоях.</p>
-                        <p style="margin-top: 10px;">Подробную техническую документацию по настройке регулярных выражений, каскадного проксирования и серверов можно прочитать в <a href="https://github.com/NullCoreDeveloper/v2whitelist/blob/master/FAQ.md" target="_blank" style="color: #a5b4fc; text-decoration: underline;">полной базе знаний FAQ на GitHub</a>.</p>
+                        <p>В обычном v2rayNG пользователю нужно вручную искать ключи, вставлять подписки, пинговать
+                            сотни неработающих узлов и терпеть частые обрывы. <strong>ПроБел</strong> автоматизирует всю
+                            рутину: он сам забирает свежие конфигурации из пулов зеркал (даже если GitHub заблокирован),
+                            отсекает нерабочие серверы, кэширует лучшие узлы в «горячий» кэш топ-серверов и
+                            переключается за 1 секунду при сбоях.</p>
+                        <p style="margin-top: 10px;">Подробную техническую документацию по настройке регулярных
+                            выражений, каскадного проксирования и серверов можно прочитать в <a
+                                href="https://github.com/NullCoreDeveloper/v2whitelist/blob/master/FAQ.md"
+                                target="_blank" style="color: #a5b4fc; text-decoration: underline;">полной базе знаний
+                                FAQ на GitHub</a>.</p>
                     </div>
                 </details>
             </div>
@@ -792,9 +996,12 @@
         <footer>
             <div class="footer-links">
                 <a href="https://t.me/NullCoreDeveloper" class="footer-link" target="_blank">Telegram-канал</a>
-                <a href="https://pay.cloudtips.ru/p/798a4196" class="footer-link" target="_blank">Поддержать проект (На чай)</a>
-                <a href="https://github.com/NullCoreDeveloper/v2whitelist/blob/master/FAQ.md" class="footer-link" target="_blank">База знаний (FAQ)</a>
-                <a href="https://github.com/NullCoreDeveloper/v2whitelist" class="footer-link" target="_blank">Исходный код на GitHub</a>
+                <a href="https://pay.cloudtips.ru/p/798a4196" class="footer-link" target="_blank">Поддержать проект (На
+                    чай)</a>
+                <a href="https://github.com/NullCoreDeveloper/v2whitelist/blob/master/FAQ.md" class="footer-link"
+                    target="_blank">База знаний (FAQ)</a>
+                <a href="https://github.com/NullCoreDeveloper/v2whitelist" class="footer-link" target="_blank">Исходный
+                    код на GitHub</a>
                 <a href="https://keepandroidopen.org/" class="footer-link" target="_blank">Keep Android Open</a>
             </div>
             <p>© 2026 ПроБел (v2whitelist) • Свободное ПО под лицензией GPL-3.0</p>
@@ -920,4 +1127,5 @@
         fetchLatestRelease();
     </script>
 </body>
+
 </html>
