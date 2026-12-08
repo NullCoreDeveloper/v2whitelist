@@ -223,17 +223,6 @@
       "targetScenarios": ["BLACKLIST"]
     },
     {
-      "id": "def_theakres_all",
-      "name": "AkresVPN (All) [@AkresMC]",
-      "urls": [
-        "https://raw.githubusercontent.com/theakres/VPN/refs/heads/main/all"
-      ],
-      "filter": "",
-      "groupRegex": "(?i)\\b([A-Z]{2})\\b",
-      "enabled": true,
-      "targetScenarios": ["BLACKLIST"]
-    },
-    {
       "id": "def_scarlet_bs",
       "name": "Scarlet Devil (Белые списки) [@ScDevNetwork]",
       "urls": [

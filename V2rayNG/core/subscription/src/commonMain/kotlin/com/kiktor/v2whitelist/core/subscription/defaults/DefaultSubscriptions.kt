@@ -234,16 +234,6 @@ object DefaultSubscriptions {
             targetScenarios = listOf(CustomSubData.SCENARIO_BLACKLIST)
         ),
 
-        // --- 19. AkresVPN All ---
-        CustomSubData(
-            id = "def_theakres_all",
-            name = "AkresVPN (All) [@AkresMC]",
-            url = "https://raw.githubusercontent.com/theakres/VPN/refs/heads/main/all",
-            groupRegex = "(?i)\\b([A-Z]{2})\\b",
-            enabled = true,
-            targetScenarios = listOf(CustomSubData.SCENARIO_BLACKLIST)
-        ),
-
         // --- 20. Scarlet Devil Whitelist ---
         CustomSubData(
             id = "def_scarlet_bs",
