@@ -24,7 +24,8 @@ class PersonalServerAdapter(
     private val onShare: (String) -> Unit,
     private val onDeleteServer: (String) -> Unit,
     private val onUpdateSub: (String) -> Unit,
-    private val onDeleteSub: (String) -> Unit
+    private val onDeleteSub: (String) -> Unit,
+    private val onToggleSubHwid: (String, Boolean) -> Unit
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
     sealed class ListItem {
@@ -32,7 +33,8 @@ class PersonalServerAdapter(
             val subId: String,
             val title: String,
             val serverCount: Int,
-            val isExpanded: Boolean
+            val isExpanded: Boolean,
+            val sendHwid: Boolean
         ) : ListItem()
 
         data class DirectHeader(
@@ -93,7 +95,8 @@ class PersonalServerAdapter(
                     subId = sub.guid,
                     title = sub.subscription.remarks.ifBlank { context.getString(R.string.personal_dialog_sub_title) },
                     serverCount = subServers.size,
-                    isExpanded = isExpanded
+                    isExpanded = isExpanded,
+                    sendHwid = sub.subscription.sendHwid
                 )
             )
             if (isExpanded) {
@@ -203,7 +206,8 @@ class PersonalServerAdapter(
         fun bindSub(item: ListItem.SubHeader) {
             ivSubIcon.setImageResource(R.drawable.ic_subscriptions_24dp)
             tvSubTitle.text = item.title
-            tvSubCount.text = context.getString(R.string.personal_sub_servers_count, item.serverCount)
+            val baseCount = context.getString(R.string.personal_sub_servers_count, item.serverCount)
+            tvSubCount.text = if (item.sendHwid) "$baseCount • HWID" else baseCount
             btnUpdateSub.visibility = View.VISIBLE
             btnSubMenu.visibility = View.VISIBLE
             ivExpandArrow.rotation = if (item.isExpanded) 180f else 0f
@@ -217,7 +221,7 @@ class PersonalServerAdapter(
             }
 
             btnSubMenu.setOnClickListener { v ->
-                showSubMenu(v, item.subId)
+                showSubMenu(v, item)
             }
         }
 
@@ -234,14 +238,19 @@ class PersonalServerAdapter(
             }
         }
 
-        private fun showSubMenu(anchor: View, subId: String) {
+        private fun showSubMenu(anchor: View, item: ListItem.SubHeader) {
             val popup = PopupMenu(context, anchor)
             popup.menu.add(0, 1, 0, R.string.personal_refresh_subs)
-            popup.menu.add(0, 2, 1, R.string.personal_sub_delete_title)
+            popup.menu.add(0, 3, 1, R.string.sub_send_hwid_title).apply {
+                isCheckable = true
+                isChecked = item.sendHwid
+            }
+            popup.menu.add(0, 2, 2, R.string.personal_sub_delete_title)
             popup.setOnMenuItemClickListener { menuItem ->
                 when (menuItem.itemId) {
-                    1 -> onUpdateSub(subId)
-                    2 -> onDeleteSub(subId)
+                    1 -> onUpdateSub(item.subId)
+                    2 -> onDeleteSub(item.subId)
+                    3 -> onToggleSubHwid(item.subId, !item.sendHwid)
                 }
                 true
             }

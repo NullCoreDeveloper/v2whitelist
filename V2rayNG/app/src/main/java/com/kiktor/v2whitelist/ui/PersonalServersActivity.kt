@@ -346,6 +346,11 @@ class PersonalServersActivity : BaseActivity() {
             },
             onDeleteSub = { subId ->
                 showDeleteSubConfirmDialog(subId)
+            },
+            onToggleSubHwid = { subId, enabled ->
+                PersonalServersManager.setPersonalSubscriptionSendHwid(subId, enabled)
+                toast(R.string.toast_success)
+                loadData()
             }
         )
         rvPersonalServers.adapter = adapter
@@ -493,7 +498,16 @@ class PersonalServersActivity : BaseActivity() {
         lifecycleScope.launch {
             toast(R.string.personal_sub_updating)
             val count = PersonalServersManager.updateAllPersonalSubscriptions()
-            toast(getString(R.string.personal_sub_updated, count))
+            val hwidErrors = subs.mapNotNull { sub ->
+                AngConfigManager.consumeLastHwidErrorMessage(this@PersonalServersActivity, sub.guid)?.let { msg ->
+                    "${sub.subscription.remarks}: $msg"
+                }
+            }
+            if (hwidErrors.isNotEmpty()) {
+                toast(hwidErrors.first())
+            } else {
+                toast(getString(R.string.personal_sub_updated, count))
+            }
             loadData()
         }
     }
@@ -513,8 +527,15 @@ class PersonalServersActivity : BaseActivity() {
         if (trimmed.startsWith("http://", ignoreCase = true) || trimmed.startsWith("https://", ignoreCase = true)) {
             lifecycleScope.launch {
                 toast(R.string.personal_sub_downloading)
-                val (_, count) = PersonalServersManager.addAndFetchPersonalSubscription(trimmed, "Доверенная подписка")
-                if (count > 0) {
+                val (subId, count) = PersonalServersManager.addAndFetchPersonalSubscription(
+                    url = trimmed,
+                    remarks = "Доверенная подписка",
+                    sendHwid = true
+                )
+                val hwidErr = AngConfigManager.consumeLastHwidErrorMessage(this@PersonalServersActivity, subId)
+                if (hwidErr != null) {
+                    toast(hwidErr)
+                } else if (count > 0) {
                     toast(getString(R.string.personal_sub_imported, count))
                 } else {
                     toast(R.string.personal_sub_fetch_failed)
@@ -537,6 +558,7 @@ class PersonalServersActivity : BaseActivity() {
         val dialogView = LayoutInflater.from(this).inflate(R.layout.dialog_add_personal_subscription, null)
         val etName = dialogView.findViewById<EditText>(R.id.et_sub_name)
         val etUrl = dialogView.findViewById<EditText>(R.id.et_sub_url)
+        val cbSendHwid = dialogView.findViewById<android.widget.CheckBox>(R.id.cb_send_hwid)
 
         AlertDialog.Builder(this)
             .setTitle(R.string.personal_dialog_sub_title)
@@ -544,14 +566,18 @@ class PersonalServersActivity : BaseActivity() {
             .setPositiveButton(android.R.string.ok) { _, _ ->
                 val name = etName.text.toString().trim()
                 val url = etUrl.text.toString().trim()
+                val sendHwid = cbSendHwid.isChecked
                 if (url.isBlank() || !Utils.isValidUrl(url)) {
                     toast(R.string.toast_invalid_url)
                     return@setPositiveButton
                 }
                 lifecycleScope.launch {
                     toast(R.string.personal_sub_downloading)
-                    val (_, count) = PersonalServersManager.addAndFetchPersonalSubscription(url, name)
-                    if (count > 0) {
+                    val (subId, count) = PersonalServersManager.addAndFetchPersonalSubscription(url, name, sendHwid)
+                    val hwidErr = AngConfigManager.consumeLastHwidErrorMessage(this@PersonalServersActivity, subId)
+                    if (hwidErr != null) {
+                        toast(hwidErr)
+                    } else if (count > 0) {
                         toast(getString(R.string.personal_sub_imported, count))
                     } else {
                         toast(R.string.personal_sub_fetch_failed)
@@ -642,7 +668,12 @@ class PersonalServersActivity : BaseActivity() {
         lifecycleScope.launch {
             toast(R.string.personal_sub_updating)
             val count = PersonalServersManager.fetchSubscription(subId)
-            toast(getString(R.string.personal_sub_single_updated, name, count))
+            val hwidErr = AngConfigManager.consumeLastHwidErrorMessage(this@PersonalServersActivity, subId)
+            if (hwidErr != null) {
+                toast(hwidErr)
+            } else {
+                toast(getString(R.string.personal_sub_single_updated, name, count))
+            }
             loadData()
         }
     }

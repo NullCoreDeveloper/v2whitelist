@@ -187,6 +187,7 @@ fun SettingsScreen(
     var personalBlacklistRule by remember { mutableStateOf(state.personalBlacklistRule.value) }
     var personalWhitelistRule by remember { mutableStateOf(state.personalWhitelistRule.value) }
     var newPersonalLink by remember { mutableStateOf("") }
+    var personalSubSendHwid by remember { mutableStateOf(true) }
 
     // Базовые VPN
     var preferIpv6 by remember { mutableStateOf(state.preferIpv6.value) }
@@ -1819,7 +1820,8 @@ fun SettingsScreen(
                                             id = subId,
                                             name = "Доверенная подписка",
                                             url = trimmed,
-                                            enabled = true
+                                            enabled = true,
+                                            sendHwid = personalSubSendHwid
                                         )
                                         state.saveSubscription(newSub)
                                         state.updateSingleSubscription(newSub.id)
@@ -1839,6 +1841,33 @@ fun SettingsScreen(
                             }
                         ) {
                             Text("Добавить")
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { personalSubSendHwid = !personalSubSendHwid }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(
+                            checked = personalSubSendHwid,
+                            onCheckedChange = { personalSubSendHwid = it }
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = strings.subSendHwidLabel,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                text = strings.subSendHwidDesc,
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }
@@ -1921,7 +1950,30 @@ fun SettingsScreen(
                                     Spacer(Modifier.width(8.dp))
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(sub.name.ifBlank { "Доверенная подписка" }, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                                        Text("${subServers.size} серв.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Text("${subServers.size} серв.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            if (sub.lastUpdateFailed) {
+                                                Text(" • ${strings.subFailureBanner.trimEnd(':', ' ')}", fontSize = 11.sp, color = AccentRed)
+                                            }
+                                        }
+                                    }
+                                    Surface(
+                                        modifier = Modifier
+                                            .padding(end = 6.dp)
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .clickable {
+                                                state.saveSubscription(sub.copy(sendHwid = !sub.sendHwid))
+                                            },
+                                        color = if (sub.sendHwid) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                                        shape = RoundedCornerShape(6.dp)
+                                    ) {
+                                        Text(
+                                            text = if (sub.sendHwid) "HWID ✓" else "HWID ✕",
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (sub.sendHwid) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                                        )
                                     }
                                     IconButton(
                                         onClick = { state.updateSingleSubscription(sub.id) },

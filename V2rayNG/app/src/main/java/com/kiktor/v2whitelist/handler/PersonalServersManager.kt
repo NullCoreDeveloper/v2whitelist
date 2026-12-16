@@ -293,15 +293,27 @@ object PersonalServersManager {
     /**
      * Добавляет личную подписку по URL.
      */
-    fun addPersonalSubscription(url: String, remarks: String): String {
+    fun addPersonalSubscription(url: String, remarks: String, sendHwid: Boolean = true): String {
         val subId = "${PersonalServersConfig.SUB_ID_PERSONAL_PREFIX}${UUID.randomUUID().toString().take(8)}"
         val subItem = SubscriptionItem().apply {
             this.remarks = remarks.ifBlank { "Личная подписка" }
             this.url = url.trim()
             this.enabled = true
+            this.sendHwid = sendHwid
         }
         MmkvManager.encodeSubscription(subId, subItem)
         return subId
+    }
+
+    /**
+     * Включает или выключает отправку HWID для существующей личной подписки.
+     */
+    fun setPersonalSubscriptionSendHwid(subId: String, sendHwid: Boolean) {
+        val subItem = MmkvManager.decodeSubscription(subId) ?: return
+        if (subItem.sendHwid != sendHwid) {
+            subItem.sendHwid = sendHwid
+            MmkvManager.encodeSubscription(subId, subItem)
+        }
     }
 
     /**
@@ -354,8 +366,12 @@ object PersonalServersManager {
     /**
      * Создает доверенную подписку и сразу скачивает её серверы.
      */
-    suspend fun addAndFetchPersonalSubscription(url: String, remarks: String): Pair<String, Int> = withContext(Dispatchers.IO) {
-        val subId = addPersonalSubscription(url, remarks)
+    suspend fun addAndFetchPersonalSubscription(
+        url: String,
+        remarks: String,
+        sendHwid: Boolean = true
+    ): Pair<String, Int> = withContext(Dispatchers.IO) {
+        val subId = addPersonalSubscription(url, remarks, sendHwid)
         val count = fetchSubscription(subId)
         Pair(subId, count)
     }

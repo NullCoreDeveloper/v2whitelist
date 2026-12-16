@@ -42,6 +42,15 @@ object AngConfigManager {
         return lastHwidErrors.remove(subGuidOrId) ?: lastHwidErrors.remove("custom_sub_$subGuidOrId")
     }
 
+    fun consumeLastHwidErrorMessage(context: Context, subGuidOrId: String): String? {
+        val err = consumeLastHwidError(subGuidOrId) ?: return null
+        val msgRes = when (err) {
+            HwidResponseError.MAX_DEVICES_REACHED -> R.string.hwid_error_max_devices
+            HwidResponseError.NOT_SUPPORTED -> R.string.hwid_error_not_supported
+        }
+        return context.getString(msgRes)
+    }
+
     fun peekLastHwidError(subGuidOrId: String): HwidResponseError? {
         return lastHwidErrors[subGuidOrId] ?: lastHwidErrors["custom_sub_$subGuidOrId"]
     }
