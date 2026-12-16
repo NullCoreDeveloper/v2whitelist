@@ -82,11 +82,14 @@ object SmartFailoverManager {
     }
 
     private fun startOfflineRecoveryPoller() {
+        val policy = NetworkControlManager.getPolicy()
+        if (!policy.networkArbitrationEnabled) return
         if (offlineRecoveryJob?.isActive == true) return
         val ctx = appContext ?: return
         offlineRecoveryJob = scope.launch {
             while (isActive && _isPhysicalNetworkOffline.value && V2RayServiceManager.isRunning()) {
-                delay(6_000L)
+                val intervalMs = NetworkControlManager.getPolicy().offlineRecoveryIntervalSec.coerceAtLeast(3) * 1000L
+                delay(intervalMs)
                 if (!isActive || !_isPhysicalNetworkOffline.value || !V2RayServiceManager.isRunning()) break
                 val state = arbitratePhysicalNetwork(ctx)
                 if (state != PhysicalNetworkState.NO_INTERNET) {
@@ -153,7 +156,7 @@ object SmartFailoverManager {
 
     suspend fun refreshPhysicalNetworkState(context: Context, force: Boolean = false) {
         if (!V2RayServiceManager.isRunning() ||
-            !MmkvManager.decodeSettingsBool(AppConfig.PREF_NETWORK_CHECK_ENABLED, true)
+            !NetworkControlManager.getPolicy().networkArbitrationEnabled
         ) {
             updatePhysicalOfflineState(false)
             return
@@ -173,10 +176,16 @@ object SmartFailoverManager {
         activeService = service
         appContext = service.applicationContext
         updatePhysicalOfflineState(false)
-        startPhysicalNetworkObserver(service.applicationContext)
 
-        if (!MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_FAILOVER, true)) {
-            Log.d(AppConfig.TAG, "Failover: disabled in preferences")
+        val policy = NetworkControlManager.getPolicy()
+        if (policy.networkArbitrationEnabled &&
+            (!policy.networkCallbackOnlyWhenFailoverEnabled || policy.heartbeatEnabled)
+        ) {
+            startPhysicalNetworkObserver(service.applicationContext)
+        }
+
+        if (!policy.heartbeatEnabled) {
+            Log.d(AppConfig.TAG, "Failover: disabled in NetworkControl policy")
             return
         }
 
@@ -196,7 +205,7 @@ object SmartFailoverManager {
             delay(10_000L) // Начальный прогрев туннеля
 
             while (isActive && isMonitoring && V2RayServiceManager.isRunning()) {
-                val intervalSec = MmkvManager.decodeSettingsString(AppConfig.PREF_AUTO_FAILOVER_INTERVAL_SEC, "30")?.toLongOrNull() ?: 30L
+                val intervalSec = NetworkControlManager.getPolicy().heartbeatIntervalSec.toLong()
                 val checkIntervalMs = (intervalSec.coerceAtLeast(5L)) * 1000L
 
                 delay(checkIntervalMs)
@@ -231,8 +240,9 @@ object SmartFailoverManager {
      */
     fun triggerWakeupCheck(service: Service?, source: String) {
         val svc = service ?: activeService ?: return
+        val policy = NetworkControlManager.getPolicy()
         val killswitchHold = V2RayServiceManager.isKillswitchHoldActive()
-        if (!MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_FAILOVER, true) && !killswitchHold) {
+        if (!killswitchHold && (!policy.heartbeatEnabled || !policy.wakeupProbeEnabled)) {
             return
         }
         val now = android.os.SystemClock.elapsedRealtime()
@@ -261,11 +271,15 @@ object SmartFailoverManager {
     fun startKillswitchRecoveryLoop(service: Service) {
         activeService = service
         appContext = service.applicationContext
-        startPhysicalNetworkObserver(service.applicationContext)
+        val policy = NetworkControlManager.getPolicy()
+        if (policy.networkArbitrationEnabled) {
+            startPhysicalNetworkObserver(service.applicationContext)
+        }
         killswitchRecoveryJob?.cancel()
         killswitchRecoveryJob = scope.launch {
             while (isActive && V2RayServiceManager.isKillswitchHoldActive()) {
-                delay(15_000L)
+                val intervalMs = NetworkControlManager.getPolicy().killswitchRecoveryIntervalSec.coerceAtLeast(5) * 1000L
+                delay(intervalMs)
                 if (!isActive || !V2RayServiceManager.isKillswitchHoldActive()) break
                 attemptKillswitchRecovery(service)
             }
@@ -297,7 +311,7 @@ object SmartFailoverManager {
      */
     fun onTrafficSample(service: Service?, proxyUpRate: Double, proxyDownRate: Double) {
         if (!isMonitoring || service == null || !V2RayServiceManager.isRunning()) return
-        val smartEnabled = MmkvManager.decodeSettingsBool(AppConfig.PREF_SMART_FAILOVER_ENABLED, true)
+        val smartEnabled = NetworkControlManager.getPolicy().trafficStallEnabled
         if (!smartEnabled) return
         if (isProbing.get()) return
 
@@ -373,22 +387,47 @@ object SmartFailoverManager {
      * (чтобы не зависать на 12с блокирующем JNI measureDelay), и через coreController только когда SOCKS5 недоступен.
      */
     private suspend fun testTunnelDelay(context: Context, timeoutMs: Long): Long = withContext(Dispatchers.IO) {
+        val delayUrl = SettingsManager.getDelayTestUrl()
+        val warmDouble = NetworkControlManager.getPolicy().heartbeatWarmDoubleProbe
         try {
-            withTimeoutOrNull(timeoutMs) {
+            val result = withTimeoutOrNull(timeoutMs) {
                 val socksPort = SettingsManager.getSocksPort()
                 val canUseLocalSocks = socksPort > 0 &&
                     (!SettingsManager.isHideTunnelEnabled() || SettingsManager.isUsingHevTun())
                 if (canUseLocalSocks) {
-                    val (socksDelay, _) = SpeedtestManager.testConnection(context, socksPort, timeoutMs.toInt())
+                    val (socksDelay, _) = SpeedtestManager.testConnection(
+                        context = context,
+                        port = socksPort,
+                        timeoutMs = timeoutMs.toInt(),
+                        allowWarmDoubleProbe = warmDouble
+                    )
                     if (socksDelay > 0) return@withTimeoutOrNull socksDelay
                     return@withTimeoutOrNull -1L
                 }
-                val delayUrl = SettingsManager.getDelayTestUrl()
                 val res = V2RayServiceManager.measureDelay(delayUrl)
                 if (res > 0) return@withTimeoutOrNull res
                 -1L
             } ?: -1L
+            com.kiktor.v2whitelist.core.model.logger.ServiceNetworkAuditLog.record(
+                module = com.kiktor.v2whitelist.core.model.logger.ServiceNetworkModule.HEARTBEAT,
+                hostOrUrl = delayUrl,
+                route = com.kiktor.v2whitelist.core.model.logger.NetworkAuditRoute.VPN,
+                status = if (result > 0L) {
+                    com.kiktor.v2whitelist.core.model.logger.NetworkAuditStatus.OK
+                } else {
+                    com.kiktor.v2whitelist.core.model.logger.NetworkAuditStatus.ERROR
+                },
+                detail = if (result > 0L) "${result}ms" else "timeout/fail"
+            )
+            result
         } catch (_: Exception) {
+            com.kiktor.v2whitelist.core.model.logger.ServiceNetworkAuditLog.record(
+                module = com.kiktor.v2whitelist.core.model.logger.ServiceNetworkModule.HEARTBEAT,
+                hostOrUrl = delayUrl,
+                route = com.kiktor.v2whitelist.core.model.logger.NetworkAuditRoute.VPN,
+                status = com.kiktor.v2whitelist.core.model.logger.NetworkAuditStatus.ERROR,
+                detail = "exception"
+            )
             -1L
         }
     }
@@ -506,8 +545,8 @@ object SmartFailoverManager {
      * Проверяет ya.ru и google.com через реальные сетевые адаптеры устройства.
      */
     suspend fun arbitratePhysicalNetwork(context: Context): PhysicalNetworkState {
-        val checkEnabled = MmkvManager.decodeSettingsBool(AppConfig.PREF_NETWORK_CHECK_ENABLED, true)
-        if (!checkEnabled) return PhysicalNetworkState.FULL_INTERNET // assume full internet if check is disabled
+        val policy = NetworkControlManager.getPolicy()
+        if (!policy.networkArbitrationEnabled) return PhysicalNetworkState.FULL_INTERNET
 
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
             ?: return PhysicalNetworkState.NO_INTERNET
@@ -582,12 +621,24 @@ object SmartFailoverManager {
             }
         }
 
-        return when {
+        val state = when {
             yaOk && googleOk -> PhysicalNetworkState.FULL_INTERNET
             !yaOk && googleOk -> PhysicalNetworkState.FULL_INTERNET  // зарубежный Wi-Fi
             yaOk && !googleOk -> PhysicalNetworkState.WHITELIST_ONLY // оператор блокирует внешний интернет
             else -> PhysicalNetworkState.NO_INTERNET
         }
+        com.kiktor.v2whitelist.core.model.logger.ServiceNetworkAuditLog.record(
+            module = com.kiktor.v2whitelist.core.model.logger.ServiceNetworkModule.NETWORK_CHECK,
+            hostOrUrl = "$url1, $url2",
+            route = com.kiktor.v2whitelist.core.model.logger.NetworkAuditRoute.DIRECT,
+            status = if (state == PhysicalNetworkState.NO_INTERNET) {
+                com.kiktor.v2whitelist.core.model.logger.NetworkAuditStatus.ERROR
+            } else {
+                com.kiktor.v2whitelist.core.model.logger.NetworkAuditStatus.OK
+            },
+            detail = state.name
+        )
+        return state
     }
 
     private fun checkDirectUrl(network: android.net.Network, urlStr: String, method: String, timeoutMs: Int): Boolean {

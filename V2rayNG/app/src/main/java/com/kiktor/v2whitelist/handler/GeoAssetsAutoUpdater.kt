@@ -32,8 +32,7 @@ object GeoAssetsAutoUpdater {
     )
 
     fun getIntervalDays(): Int {
-        val raw = MmkvManager.decodeSettingsString(AppConfig.PREF_GEO_AUTO_UPDATE_DAYS)
-        return raw?.toIntOrNull()?.coerceIn(0, 30) ?: DEFAULT_INTERVAL_DAYS
+        return NetworkControlManager.getPolicy().geoAutoUpdateDays.coerceIn(0, 90)
     }
 
     fun getLastUpdatedMillis(context: Context): Long {
@@ -87,16 +86,45 @@ object GeoAssetsAutoUpdater {
             ?: AppConfig.GEO_FILES_SOURCES.first()
         val baseUrl = String.format(AppConfig.GITHUB_DOWNLOAD_URL, source)
 
+        val policy = NetworkControlManager.getPolicy()
         val vpnRunning = MmkvManager.decodeSettingsBool(AppConfig.PREF_IS_SERVICE_RUNNING, false)
         val httpPort = if (vpnRunning) SettingsManager.getHttpPort() else 0
-        val portsToTry = if (httpPort > 0) listOf(httpPort, 0) else listOf(0)
+        val portsToTry = NetworkControlManager.resolvePorts(
+            routePolicy = policy.geoRoutePolicy,
+            proxyPort = httpPort,
+            isVpnRunning = vpnRunning,
+            preferDirectInAuto = false
+        )
+        if (portsToTry.isEmpty()) {
+            NetworkControlManager.recordBlocked(
+                com.kiktor.v2whitelist.core.model.logger.ServiceNetworkModule.GEO_ASSETS,
+                baseUrl,
+                "Blocked by geoRoutePolicy=${policy.geoRoutePolicy}"
+            )
+            return UpdateResult(0, builtInGeoFiles.size, builtInGeoFiles.toList())
+        }
 
         var successCount = 0
         val failures = mutableListOf<String>()
 
         for (fileName in builtInGeoFiles) {
             val url = baseUrl.concatUrl(fileName)
-            if (portsToTry.any { port -> tryDownload(fileName, url, extDir, port) }) {
+            var downloaded = false
+            for (port in portsToTry) {
+                val ok = tryDownload(fileName, url, extDir, port)
+                NetworkControlManager.recordAttempt(
+                    com.kiktor.v2whitelist.core.model.logger.ServiceNetworkModule.GEO_ASSETS,
+                    url,
+                    port,
+                    ok,
+                    fileName
+                )
+                if (ok) {
+                    downloaded = true
+                    break
+                }
+            }
+            if (downloaded) {
                 successCount++
             } else {
                 failures.add(fileName)

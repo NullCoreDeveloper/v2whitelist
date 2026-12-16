@@ -110,13 +110,38 @@ class AngApplication : Application(), Configuration.Provider {
                 this,
                 object : android.content.BroadcastReceiver() {
                     override fun onReceive(ctx: Context?, intent: android.content.Intent?) {
-                        if (intent?.getIntExtra("key", 0) == AppConfig.MSG_GEEK_LOG) {
-                            val raw = intent.getStringExtra("content") ?: return
-                            val sep = raw.indexOf('\u0000')
-                            if (sep > 0) {
-                                val tag = raw.substring(0, sep)
-                                val msg = raw.substring(sep + 1)
-                                com.kiktor.v2whitelist.core.model.logger.GeekModeLogger.log(tag, msg)
+                        when (intent?.getIntExtra("key", 0)) {
+                            AppConfig.MSG_GEEK_LOG -> {
+                                val raw = intent.getStringExtra("content") ?: return
+                                val sep = raw.indexOf('\u0000')
+                                if (sep > 0) {
+                                    val tag = raw.substring(0, sep)
+                                    val msg = raw.substring(sep + 1)
+                                    com.kiktor.v2whitelist.core.model.logger.GeekModeLogger.log(tag, msg)
+                                }
+                            }
+                            AppConfig.MSG_NETWORK_AUDIT_LOG -> {
+                                val raw = intent.getStringExtra("content") ?: return
+                                val parts = raw.split('\u0000')
+                                if (parts.size >= 5) {
+                                    val module = runCatching {
+                                        com.kiktor.v2whitelist.core.model.logger.ServiceNetworkModule.valueOf(parts[0])
+                                    }.getOrDefault(com.kiktor.v2whitelist.core.model.logger.ServiceNetworkModule.OTHER)
+                                    val route = runCatching {
+                                        com.kiktor.v2whitelist.core.model.logger.NetworkAuditRoute.valueOf(parts[2])
+                                    }.getOrDefault(com.kiktor.v2whitelist.core.model.logger.NetworkAuditRoute.DIRECT)
+                                    val status = runCatching {
+                                        com.kiktor.v2whitelist.core.model.logger.NetworkAuditStatus.valueOf(parts[3])
+                                    }.getOrDefault(com.kiktor.v2whitelist.core.model.logger.NetworkAuditStatus.OK)
+                                    com.kiktor.v2whitelist.core.model.logger.ServiceNetworkAuditLog.record(
+                                        module = module,
+                                        hostOrUrl = parts[1],
+                                        route = route,
+                                        status = status,
+                                        detail = parts[4],
+                                        forward = false
+                                    )
+                                }
                             }
                         }
                     }
@@ -147,16 +172,21 @@ class AngApplication : Application(), Configuration.Provider {
                 .setGravity(android.view.Gravity.BOTTOM, 0, 200)
                 .apply()
 
+            val networkPolicy = com.kiktor.v2whitelist.handler.NetworkControlManager.getPolicy()
             CoroutineScope(Dispatchers.IO).launch {
                 SubscriptionHelper.checkAndSetupSubscription(this@AngApplication)
-                SubscriptionHelper.syncRemoteDefaultsIfDue(this@AngApplication)
+                if (networkPolicy.remoteDefaultsSyncEnabled) {
+                    SubscriptionHelper.syncRemoteDefaultsIfDue(this@AngApplication)
+                }
             }
 
-            // Регистрируем фоновое обновление подписки раз в час
+            // Регистрируем фоновое обновление подписки по политике Контроля сети
             SubscriptionUpdaterWorker.schedule(this)
 
             // Плановое фоновое обновление geoip.dat / geosite.dat по расписанию
-            com.kiktor.v2whitelist.handler.GeoAssetsAutoUpdater.updateIfDueAsync(this)
+            if (networkPolicy.geoAutoUpdateDays > 0) {
+                com.kiktor.v2whitelist.handler.GeoAssetsAutoUpdater.updateIfDueAsync(this)
+            }
         } else {
             com.kiktor.v2whitelist.core.model.logger.GeekModeLogger.platformLogHandler = { tag, message ->
                 Log.i(tag, message)
@@ -164,6 +194,20 @@ class AngApplication : Application(), Configuration.Provider {
                     this@AngApplication,
                     AppConfig.MSG_GEEK_LOG,
                     "$tag\u0000$message"
+                )
+            }
+            com.kiktor.v2whitelist.core.model.logger.ServiceNetworkAuditLog.forwardHandler = { entry ->
+                val payload = listOf(
+                    entry.module.name,
+                    entry.host,
+                    entry.route.name,
+                    entry.status.name,
+                    entry.detail
+                ).joinToString("\u0000")
+                com.kiktor.v2whitelist.util.MessageUtil.sendMsg2UI(
+                    this@AngApplication,
+                    AppConfig.MSG_NETWORK_AUDIT_LOG,
+                    payload
                 )
             }
             Log.i(AppConfig.TAG, "AngApplication.onCreate: service process, skipping UI/SmartConnect init")

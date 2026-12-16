@@ -74,7 +74,19 @@ object AndroidMultiTunnelManager {
         override suspend fun probeSlotDelay(chainTag: String): Long =
             withContext(Dispatchers.IO) {
                 val delayUrl = SettingsManager.getDelayTestUrl()
-                V2RayServiceManager.measureOutboundDelay(chainTag, delayUrl)
+                val res = V2RayServiceManager.measureOutboundDelay(chainTag, delayUrl)
+                com.kiktor.v2whitelist.core.model.logger.ServiceNetworkAuditLog.record(
+                    module = com.kiktor.v2whitelist.core.model.logger.ServiceNetworkModule.MULTI_TUNNEL,
+                    hostOrUrl = delayUrl,
+                    route = com.kiktor.v2whitelist.core.model.logger.NetworkAuditRoute.VPN,
+                    status = if (res > 0) {
+                        com.kiktor.v2whitelist.core.model.logger.NetworkAuditStatus.OK
+                    } else {
+                        com.kiktor.v2whitelist.core.model.logger.NetworkAuditStatus.ERROR
+                    },
+                    detail = "$chainTag ${res}ms"
+                )
+                res
             }
     }
 
@@ -168,14 +180,17 @@ object AndroidMultiTunnelManager {
         val count = (MmkvManager.decodeSettingsString(AppConfig.PREF_MULTI_TUNNEL_COUNT)?.toIntOrNull()
             ?: MmkvManager.decodeSettingsInt(AppConfig.PREF_MULTI_TUNNEL_COUNT, MultiTunnelConstants.MIN_TUNNEL_COUNT))
             .coerceIn(MultiTunnelConstants.MIN_TUNNEL_COUNT, MultiTunnelConstants.MAX_TUNNEL_COUNT)
-        val autoReplenish = MmkvManager.decodeSettingsBool(AppConfig.PREF_MULTI_TUNNEL_AUTO_REPLENISH, true)
+        val policy = NetworkControlManager.getPolicy()
+        val autoReplenish = policy.multiTunnelAutoReplenish
+        val intervalMs = policy.multiTunnelStandbyIntervalSec.coerceAtLeast(10) * 1000L
 
         scope.launch {
             coordinator.start(
                 config = MultiTunnelConfig(
                     enabled = true,
                     tunnelCount = count,
-                    autoReplenish = autoReplenish
+                    autoReplenish = autoReplenish,
+                    standbyCheckIntervalMs = intervalMs
                 ),
                 primaryGuid = primaryGuid,
                 primaryRemarks = primaryRemarks

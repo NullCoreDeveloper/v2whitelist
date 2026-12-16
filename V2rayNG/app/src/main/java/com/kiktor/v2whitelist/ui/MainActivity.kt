@@ -317,8 +317,8 @@ class MainActivity : HelperBaseActivity() {
     }
 
     private fun checkAppUpdate() {
-        val shouldCheck = com.kiktor.v2whitelist.handler.MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_CHECK_UPDATE, true)
-        if (!shouldCheck) return
+        val policy = com.kiktor.v2whitelist.handler.NetworkControlManager.getPolicy()
+        if (!policy.appUpdateCheckEnabled || !policy.appUpdateCheckOnStartup) return
         
         val includePreRelease = com.kiktor.v2whitelist.handler.MmkvManager.decodeSettingsBool(AppConfig.PREF_CHECK_UPDATE_PRE_RELEASE, false)
         

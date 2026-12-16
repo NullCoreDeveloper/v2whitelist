@@ -41,8 +41,9 @@ class SubscriptionUpdaterWorker(
     @SuppressLint("MissingPermission")
     override suspend fun doWork(): Result {
         val isManual = inputData.getBoolean(KEY_IS_MANUAL, false)
-        if (!isManual && !MmkvManager.decodeSettingsBool(AppConfig.SUBSCRIPTION_AUTO_UPDATE, true)) {
-            Log.i(AppConfig.TAG, "SubscriptionUpdaterWorker: skipped (auto-update disabled in settings)")
+        val policy = com.kiktor.v2whitelist.handler.NetworkControlManager.getPolicy()
+        if (!isManual && (!policy.subAutoUpdateEnabled || !policy.subBackgroundWhenAppClosed)) {
+            Log.i(AppConfig.TAG, "SubscriptionUpdaterWorker: skipped (disabled in NetworkControl policy)")
             return Result.success()
         }
 
@@ -62,7 +63,7 @@ class SubscriptionUpdaterWorker(
             return Result.success()
         }
 
-        val onlyViaVpn = MmkvManager.decodeSettingsBool(AppConfig.PREF_UPDATE_SUB_ONLY_VIA_VPN, false)
+        val onlyViaVpn = policy.subRoutePolicy == com.kiktor.v2whitelist.core.model.network.ServiceRoutePolicy.VPN_ONLY
         if (onlyViaVpn) {
             val isVpnActive = NetworkManager.isVpnActive(applicationContext)
             val socksPort = SettingsManager.getSocksPort()
@@ -70,6 +71,11 @@ class SubscriptionUpdaterWorker(
             val hasSystemVpn = NetworkManager.isSystemVpnTransport(applicationContext)
             val isVpnRunning = V2RayServiceManager.isRunning()
             if (!isVpnActive || (!hasActiveProxy && !hasSystemVpn && !isVpnRunning)) {
+                com.kiktor.v2whitelist.handler.NetworkControlManager.recordBlocked(
+                    com.kiktor.v2whitelist.core.model.logger.ServiceNetworkModule.SUBSCRIPTION,
+                    "background-sub-worker",
+                    "Skipped: VPN_ONLY and no active VPN"
+                )
                 Log.i(AppConfig.TAG, "SubscriptionUpdaterWorker: skipped (only-via-VPN enabled, no active VPN)")
                 return Result.success()
             }
@@ -154,10 +160,10 @@ class SubscriptionUpdaterWorker(
         fun schedule(context: Context) {
             val workManager = WorkManager.getInstance(context)
 
-            val isEnabled = com.kiktor.v2whitelist.handler.MmkvManager.decodeSettingsBool(AppConfig.SUBSCRIPTION_AUTO_UPDATE, true)
-            if (!isEnabled) {
+            val policy = com.kiktor.v2whitelist.handler.NetworkControlManager.getPolicy()
+            if (!policy.subAutoUpdateEnabled || !policy.subBackgroundWhenAppClosed) {
                 workManager.cancelUniqueWork(AppConfig.SUBSCRIPTION_UPDATE_TASK_NAME)
-                Log.i(AppConfig.TAG, "SubscriptionUpdaterWorker: cancelled (disabled in settings)")
+                Log.i(AppConfig.TAG, "SubscriptionUpdaterWorker: cancelled (disabled in NetworkControl policy)")
                 return
             }
 
@@ -180,10 +186,10 @@ class SubscriptionUpdaterWorker(
         fun reschedule(context: Context) {
             val workManager = WorkManager.getInstance(context)
 
-            val isEnabled = com.kiktor.v2whitelist.handler.MmkvManager.decodeSettingsBool(AppConfig.SUBSCRIPTION_AUTO_UPDATE, true)
-            if (!isEnabled) {
+            val policy = com.kiktor.v2whitelist.handler.NetworkControlManager.getPolicy()
+            if (!policy.subAutoUpdateEnabled || !policy.subBackgroundWhenAppClosed) {
                 workManager.cancelUniqueWork(AppConfig.SUBSCRIPTION_UPDATE_TASK_NAME)
-                Log.i(AppConfig.TAG, "SubscriptionUpdaterWorker: cancelled (disabled in settings)")
+                Log.i(AppConfig.TAG, "SubscriptionUpdaterWorker: cancelled (disabled in NetworkControl policy)")
                 return
             }
 
@@ -199,11 +205,8 @@ class SubscriptionUpdaterWorker(
         }
 
         private fun buildRequest(context: Context): androidx.work.PeriodicWorkRequest {
-            val intervalStr = com.kiktor.v2whitelist.handler.MmkvManager.decodeSettingsString(
-                AppConfig.SUBSCRIPTION_AUTO_UPDATE_INTERVAL,
-                AppConfig.SUBSCRIPTION_DEFAULT_UPDATE_INTERVAL
-            )
-            val intervalMinutes = intervalStr?.toLongOrNull() ?: 30L
+            val intervalMinutes = com.kiktor.v2whitelist.handler.NetworkControlManager.getPolicy()
+                .subUpdateIntervalMinutes.toLong()
             val finalInterval = if (intervalMinutes < 15) 15L else intervalMinutes
 
             val constraints = androidx.work.Constraints.Builder()

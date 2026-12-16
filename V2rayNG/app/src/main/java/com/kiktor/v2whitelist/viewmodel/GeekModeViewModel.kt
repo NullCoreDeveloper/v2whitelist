@@ -150,7 +150,7 @@ class GeekModeViewModel(application: Application) : AndroidViewModel(application
                             })
                             coreController.startLoop(speedtestConfig.content, 0)
                             kotlinx.coroutines.delay(500L)
-                            SpeedtestManager.getRemoteIPInfo(overrideSocksPort = ephemeralPort)
+                            SpeedtestManager.getRemoteIPInfo(overrideSocksPort = ephemeralPort, isManual = true)
                         } else {
                             null
                         }
@@ -163,7 +163,7 @@ class GeekModeViewModel(application: Application) : AndroidViewModel(application
                     null
                 }
             } else {
-                SpeedtestManager.getRemoteIPInfo()
+                SpeedtestManager.getRemoteIPInfo(isManual = true)
             }
 
             if (ip != null) {

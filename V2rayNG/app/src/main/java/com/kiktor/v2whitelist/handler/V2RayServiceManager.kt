@@ -706,7 +706,7 @@ object V2RayServiceManager {
             val hideTunnel = SettingsManager.isVpnMode() && !SettingsManager.isUsingHevTun() && SettingsManager.isHideTunnelEnabled()
             // Only fetch IP info if the delay test was successful and local SOCKS is exposed
             if (time >= 0 && !hideTunnel) {
-                SpeedtestManager.getRemoteIPInfo()?.let { ip ->
+                SpeedtestManager.getRemoteIPInfo(isManual = !silent)?.let { ip ->
                     MessageUtil.sendMsg2UI(service, AppConfig.MSG_MEASURE_DELAY_SUCCESS, "$result\n$ip")
                 }
             }

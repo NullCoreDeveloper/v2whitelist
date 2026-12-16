@@ -42,12 +42,28 @@ object UpdateCheckerManager {
         // чтобы на Android соблюдался hostname-aware checkServerTrusted при <domain-config>
         // в network_security_config.xml и поддерживался локальный прокси при активном VPN.
         var lastError: String? = null
-        for (port in getGithubConnectionPorts(preferProxy = false)) {
+        val ports = getGithubConnectionPorts(preferProxy = false)
+        if (ports.isEmpty()) {
+            NetworkControlManager.recordBlocked(
+                com.kiktor.v2whitelist.core.model.logger.ServiceNetworkModule.APP_UPDATE,
+                targetUrl,
+                "Blocked by appUpdateRoutePolicy=${NetworkControlManager.getPolicy().appUpdateRoutePolicy}"
+            )
+            return@withContext CheckUpdateResult(hasUpdate = false, error = "Blocked by Network Control policy")
+        }
+        for (port in ports) {
             var connection: HttpURLConnection? = null
             try {
                 connection = HttpUtil.createProxyConnection(targetUrl, port, 6000, 6000, false)
                 if (connection == null) {
                     lastError = "Unable to create connection (port=$port)"
+                    NetworkControlManager.recordAttempt(
+                        com.kiktor.v2whitelist.core.model.logger.ServiceNetworkModule.APP_UPDATE,
+                        targetUrl,
+                        port,
+                        false,
+                        lastError
+                    )
                     continue
                 }
                 connection.requestMethod = "GET"
@@ -62,8 +78,22 @@ object UpdateCheckerManager {
                 val code = connection.responseCode
                 if (code !in 200..299) {
                     lastError = "HTTP error: $code"
+                    NetworkControlManager.recordAttempt(
+                        com.kiktor.v2whitelist.core.model.logger.ServiceNetworkModule.APP_UPDATE,
+                        targetUrl,
+                        port,
+                        false,
+                        lastError
+                    )
                     continue
                 }
+                NetworkControlManager.recordAttempt(
+                    com.kiktor.v2whitelist.core.model.logger.ServiceNetworkModule.APP_UPDATE,
+                    targetUrl,
+                    port,
+                    true,
+                    "HTTP $code"
+                )
 
                 val responseBody = connection.inputStream.use {
                     HttpUtil.readStreamLimited(it, UpdateChecker.MAX_RELEASE_JSON_BYTES.toLong())
@@ -126,12 +156,19 @@ object UpdateCheckerManager {
     }
 
     private fun getGithubConnectionPorts(preferProxy: Boolean = false): List<Int> {
-        if (!com.kiktor.v2whitelist.handler.V2RayServiceManager.isRunning()) return listOf(0)
-        if (SettingsManager.isVpnMode() && !SettingsManager.isUsingHevTun() && SettingsManager.isHideTunnelEnabled()) {
-            return listOf(0)
-        }
-        val httpPort = SettingsManager.getHttpPort()
-        return if (preferProxy) listOf(httpPort, 0).distinct() else listOf(0, httpPort).distinct()
+        val policy = NetworkControlManager.getPolicy()
+        val isRunning = com.kiktor.v2whitelist.handler.V2RayServiceManager.isRunning()
+        val hideTunnelNoPort = isRunning &&
+            SettingsManager.isVpnMode() &&
+            !SettingsManager.isUsingHevTun() &&
+            SettingsManager.isHideTunnelEnabled()
+        val httpPort = if (isRunning && !hideTunnelNoPort) SettingsManager.getHttpPort() else 0
+        return NetworkControlManager.resolvePorts(
+            routePolicy = policy.appUpdateRoutePolicy,
+            proxyPort = httpPort,
+            isVpnRunning = isRunning && !hideTunnelNoPort,
+            preferDirectInAuto = !preferProxy
+        )
     }
 
     private fun downloadApkViaPort(

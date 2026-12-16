@@ -71,32 +71,88 @@ object AngConfigManager {
         if (socksPort > 0) {
             try {
                 result = HttpUtil.getUrlContentViaSocks(urlFixed, userAgent, timeoutMs, socksPort, extraHeaders)
+                NetworkControlManager.recordAttempt(
+                    com.kiktor.v2whitelist.core.model.logger.ServiceNetworkModule.SUBSCRIPTION,
+                    singleUrl,
+                    socksPort,
+                    result.isNotEmpty(),
+                    "SOCKS5"
+                )
             } catch (e: HwidException) {
+                NetworkControlManager.recordAttempt(
+                    com.kiktor.v2whitelist.core.model.logger.ServiceNetworkModule.SUBSCRIPTION,
+                    singleUrl,
+                    socksPort,
+                    false,
+                    "HWID error"
+                )
                 throw e
             } catch (e: Exception) {
+                NetworkControlManager.recordAttempt(
+                    com.kiktor.v2whitelist.core.model.logger.ServiceNetworkModule.SUBSCRIPTION,
+                    singleUrl,
+                    socksPort,
+                    false,
+                    e.message ?: "SOCKS5 error"
+                )
                 Log.d(AppConfig.TAG, "SOCKS5 ($socksPort) failed for $singleUrl: ${e.message}")
             }
         }
         if (result.isEmpty() && httpPort > 0) {
             try {
                 result = HttpUtil.getUrlContentWithUserAgent(urlFixed, userAgent, timeoutMs, httpPort, extraHeaders)
+                NetworkControlManager.recordAttempt(
+                    com.kiktor.v2whitelist.core.model.logger.ServiceNetworkModule.SUBSCRIPTION,
+                    singleUrl,
+                    httpPort,
+                    result.isNotEmpty(),
+                    "HTTP proxy"
+                )
             } catch (e: HwidException) {
                 throw e
             } catch (e: Exception) {
+                NetworkControlManager.recordAttempt(
+                    com.kiktor.v2whitelist.core.model.logger.ServiceNetworkModule.SUBSCRIPTION,
+                    singleUrl,
+                    httpPort,
+                    false,
+                    e.message ?: "HTTP proxy error"
+                )
                 Log.d(AppConfig.TAG, "HTTP ($httpPort) failed for $singleUrl: ${e.message}")
             }
         }
         if (result.isEmpty() && allowDirect) {
             try {
                 result = HttpUtil.getUrlContentWithUserAgent(urlFixed, userAgent, timeoutMs, extraHeaders = extraHeaders)
+                NetworkControlManager.recordAttempt(
+                    com.kiktor.v2whitelist.core.model.logger.ServiceNetworkModule.SUBSCRIPTION,
+                    singleUrl,
+                    0,
+                    result.isNotEmpty(),
+                    "DIRECT"
+                )
             } catch (e: HwidException) {
                 throw e
             } catch (e: Exception) {
+                NetworkControlManager.recordAttempt(
+                    com.kiktor.v2whitelist.core.model.logger.ServiceNetworkModule.SUBSCRIPTION,
+                    singleUrl,
+                    0,
+                    false,
+                    e.message ?: "DIRECT error"
+                )
                 Log.d(AppConfig.TAG, "Direct failed for $singleUrl: ${e.message}")
             }
             if (allowYandexFallback && result.isEmpty() && !onlyViaVpn && MmkvManager.decodeSettingsBool(AppConfig.PREF_UPDATE_VIA_YANDEX_ON_BS, false)) {
                 try {
                     result = YandexTranslateUpdater.fetchContentViaYandex(singleUrl, 8000).orEmpty()
+                    NetworkControlManager.recordAttempt(
+                        com.kiktor.v2whitelist.core.model.logger.ServiceNetworkModule.SUBSCRIPTION,
+                        "translate.yandex.ru",
+                        0,
+                        result.isNotEmpty(),
+                        "Yandex proxy"
+                    )
                 } catch (_: Exception) {}
             }
         }
@@ -728,8 +784,12 @@ object AngConfigManager {
                 emptyMap()
             }
             var configText = ""
-            val onlyViaVpn = MmkvManager.decodeSettingsBool(AppConfig.PREF_UPDATE_SUB_ONLY_VIA_VPN, false)
-            val allowDirect = SubscriptionHelper.shouldAllowDirect(onlyViaVpn, allowDirectViaSystemVpn)
+            val routePolicy = NetworkControlManager.getPolicy().subRoutePolicy
+            val onlyViaVpn = routePolicy == com.kiktor.v2whitelist.core.model.network.ServiceRoutePolicy.VPN_ONLY
+            val directOnly = routePolicy == com.kiktor.v2whitelist.core.model.network.ServiceRoutePolicy.DIRECT_ONLY
+            val effectiveSocksPort = if (directOnly) 0 else socksPort
+            val effectiveHttpPort = if (directOnly) 0 else httpPort
+            val allowDirect = directOnly || SubscriptionHelper.shouldAllowDirect(onlyViaVpn, allowDirectViaSystemVpn)
 
             if (sequential) {
                 // ── Последовательный режим (фоновый воркер) ──────────────────────────────
@@ -748,8 +808,8 @@ object AngConfigManager {
                                 urlFixed = urlFixed,
                                 userAgent = userAgent,
                                 timeoutMs = 6000,
-                                socksPort = socksPort,
-                                httpPort = httpPort,
+                                socksPort = effectiveSocksPort,
+                                httpPort = effectiveHttpPort,
                                 allowDirect = allowDirect,
                                 onlyViaVpn = onlyViaVpn,
                                 allowYandexFallback = false,
@@ -791,8 +851,8 @@ object AngConfigManager {
                                     urlFixed = urlFixed,
                                     userAgent = userAgent,
                                     timeoutMs = 7000,
-                                    socksPort = socksPort,
-                                    httpPort = httpPort,
+                                    socksPort = effectiveSocksPort,
+                                    httpPort = effectiveHttpPort,
                                     allowDirect = allowDirect,
                                     onlyViaVpn = onlyViaVpn,
                                     allowYandexFallback = true,

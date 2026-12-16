@@ -176,12 +176,14 @@ object NodeTesterManager {
         customTimeoutMs: Int? = null,
         ignoreCustomEndpoint: Boolean = true,
         speedOnlyMode: Boolean = false,
-        preMeasuredLatencyMs: Long = 0L
+        preMeasuredLatencyMs: Long = 0L,
+        allowSpeedCheck: Boolean = true
     ): Boolean {
         if (!currentCoroutineContext().isActive) return false
         AndroidEsapManager.recordVerifyOutcome(guid, false, null)
 
-        val speedCheckEnabled = customMinMbps != null || MmkvManager.decodeSettingsBool(AppConfig.PREF_PROFILE_SPEED_CHECK_ENABLED, true)
+        val speedCheckEnabled = allowSpeedCheck &&
+            (customMinMbps != null || MmkvManager.decodeSettingsBool(AppConfig.PREF_PROFILE_SPEED_CHECK_ENABLED, true))
         if (speedOnlyMode && !speedCheckEnabled) {
             if (preMeasuredLatencyMs > 0) {
                 MmkvManager.encodeServerTestDelayMillis(guid, preMeasuredLatencyMs)
@@ -347,7 +349,8 @@ object NodeTesterManager {
                 }
 
                 // --- Тест скорости (если включён) ---
-                val speedCheckEnabled = customMinMbps != null || MmkvManager.decodeSettingsBool(AppConfig.PREF_PROFILE_SPEED_CHECK_ENABLED, true)
+                val speedCheckEnabled = allowSpeedCheck &&
+                    (customMinMbps != null || MmkvManager.decodeSettingsBool(AppConfig.PREF_PROFILE_SPEED_CHECK_ENABLED, true))
                 if (speedCheckEnabled) {
                     val bytes = customBytes ?: (MmkvManager.decodeSettingsString(AppConfig.PREF_PROFILE_SPEED_CHECK_BYTES, "2000000")
                                        ?.toLongOrNull()?.takeIf { it > 0 } ?: 2_000_000L)
@@ -432,7 +435,17 @@ object NodeTesterManager {
         candidates: List<Triple<String, ProfileItem, Long>>,
         speedOnlyMode: Boolean = false
     ) {
-        val limitedCandidates = candidates.take(3)
+        val policy = NetworkControlManager.getPolicy()
+        if (!policy.vipBackgroundCacheEnabled) {
+            NetworkControlManager.recordBlocked(
+                com.kiktor.v2whitelist.core.model.logger.ServiceNetworkModule.VIP_CACHE,
+                "vip-background-cache",
+                "Disabled by NetworkControl policy"
+            )
+            return
+        }
+        val limitedCandidates = candidates.take(policy.vipBackgroundCacheMaxCount.coerceIn(1, 10))
+        val withSpeedtest = policy.vipBackgroundCacheWithSpeedtest
         CoroutineScope(Dispatchers.IO).launch {
             kotlinx.coroutines.withTimeoutOrNull(30_000L) {
                 val profileCheckEnabled = MmkvManager.decodeSettingsBool(AppConfig.PREF_PROFILE_CHECK_ENABLED, true)
@@ -440,15 +453,26 @@ object NodeTesterManager {
                     if (!isActive) break
                     if (MmkvManager.getVipCache().size >= MmkvManager.getVipCacheLimit()) break
                     if (profileCheckEnabled) {
-                        if (
-                            verifyProfile(
-                                context = context,
-                                guid = candidate.first,
-                                showStatus = false,
-                                speedOnlyMode = speedOnlyMode,
-                                preMeasuredLatencyMs = candidate.third
-                            )
-                        ) {
+                        val passed = verifyProfile(
+                            context = context,
+                            guid = candidate.first,
+                            showStatus = false,
+                            speedOnlyMode = speedOnlyMode,
+                            preMeasuredLatencyMs = candidate.third,
+                            allowSpeedCheck = withSpeedtest
+                        )
+                        com.kiktor.v2whitelist.core.model.logger.ServiceNetworkAuditLog.record(
+                            module = com.kiktor.v2whitelist.core.model.logger.ServiceNetworkModule.VIP_CACHE,
+                            hostOrUrl = candidate.second.server ?: candidate.second.remarks,
+                            route = com.kiktor.v2whitelist.core.model.logger.NetworkAuditRoute.VPN,
+                            status = if (passed) {
+                                com.kiktor.v2whitelist.core.model.logger.NetworkAuditStatus.OK
+                            } else {
+                                com.kiktor.v2whitelist.core.model.logger.NetworkAuditStatus.ERROR
+                            },
+                            detail = if (withSpeedtest) "verify+speed" else "verify-lite"
+                        )
+                        if (passed) {
                             GeekModeLogger.log("NodeTester", "Background: added ${candidate.second.remarks} to Top cache")
                             MmkvManager.addVipServer(candidate.first)
                         }

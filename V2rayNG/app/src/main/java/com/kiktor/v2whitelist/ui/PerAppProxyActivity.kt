@@ -217,10 +217,41 @@ class PerAppProxyActivity : BaseActivity() {
 
         val url = AppConfig.ANDROID_PACKAGE_NAME_LIST_URL
         lifecycleScope.launch(Dispatchers.IO) {
-            var content = HttpUtil.getUrlContent(url, 5000)
-            if (content.isNullOrEmpty()) {
-                val httpPort = SettingsManager.getHttpPort()
-                content = HttpUtil.getUrlContent(url, 5000, httpPort) ?: ""
+            val policy = com.kiktor.v2whitelist.handler.NetworkControlManager.getPolicy()
+            val isRunning = com.kiktor.v2whitelist.handler.V2RayServiceManager.isRunning()
+            val httpPort = if (isRunning) SettingsManager.getHttpPort() else 0
+            val ports = com.kiktor.v2whitelist.handler.NetworkControlManager.resolvePorts(
+                routePolicy = policy.otherServiceRoutePolicy,
+                proxyPort = httpPort,
+                isVpnRunning = isRunning,
+                preferDirectInAuto = true
+            )
+            if (ports.isEmpty()) {
+                com.kiktor.v2whitelist.handler.NetworkControlManager.recordBlocked(
+                    com.kiktor.v2whitelist.core.model.logger.ServiceNetworkModule.OTHER,
+                    url,
+                    "Blocked by otherServiceRoutePolicy=${policy.otherServiceRoutePolicy}"
+                )
+                launch(Dispatchers.Main) {
+                    hideLoading()
+                    toast(R.string.msg_network_control_blocked_vpn_only)
+                }
+                return@launch
+            }
+            var content = ""
+            for (port in ports) {
+                val res = HttpUtil.getUrlContent(url, 5000, port).orEmpty()
+                com.kiktor.v2whitelist.handler.NetworkControlManager.recordAttempt(
+                    com.kiktor.v2whitelist.core.model.logger.ServiceNetworkModule.OTHER,
+                    url,
+                    port,
+                    res.isNotEmpty(),
+                    "PerAppProxy list"
+                )
+                if (res.isNotEmpty()) {
+                    content = res
+                    break
+                }
             }
             launch(Dispatchers.Main) {
                 //Log.i(AppConfig.TAG, content)

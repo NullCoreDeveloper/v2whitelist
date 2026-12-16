@@ -210,6 +210,14 @@ object WhitelistDnsFallbackHelper {
         urlOrHost: String,
         timeoutMs: Int = 1500
     ): Boolean {
+        if (!NetworkControlManager.getPolicy().whitelistDnsFallbackEnabled) {
+            NetworkControlManager.recordBlocked(
+                com.kiktor.v2whitelist.core.model.logger.ServiceNetworkModule.NETWORK_CHECK,
+                urlOrHost,
+                "whitelistDnsFallback disabled"
+            )
+            return false
+        }
         val host = extractHost(urlOrHost)
         val isYandex = host.equals("ya.ru", ignoreCase = true) || host.equals("yandex.ru", ignoreCase = true)
 
@@ -268,6 +276,14 @@ object WhitelistDnsFallbackHelper {
      * Fallback для проверки HTTP-доступа без специфического Network объекта (для NetworkManager).
      */
     fun checkWhitelistHttpFallback(urlOrHost: String, timeoutMs: Int = 2000): Boolean {
+        if (!NetworkControlManager.getPolicy().whitelistDnsFallbackEnabled) {
+            NetworkControlManager.recordBlocked(
+                com.kiktor.v2whitelist.core.model.logger.ServiceNetworkModule.NETWORK_CHECK,
+                urlOrHost,
+                "whitelistDnsFallback disabled"
+            )
+            return false
+        }
         val host = extractHost(urlOrHost)
         val isYandex = host.equals("ya.ru", ignoreCase = true) || host.equals("yandex.ru", ignoreCase = true)
 

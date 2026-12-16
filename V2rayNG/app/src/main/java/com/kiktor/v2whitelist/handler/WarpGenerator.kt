@@ -61,46 +61,105 @@ object WarpGenerator {
      * Otherwise, attempts direct connection with a short timeout.
      */
     fun generateWarpProfile(socksPort: Int = 0, httpPort: Int = 0): ProfileItem? {
-        val activeSocksPort = if (socksPort > 0) socksPort else if (V2RayServiceManager.isRunning()) SettingsManager.getSocksPort() else 0
-        val activeHttpPort = if (httpPort > 0) httpPort else if (V2RayServiceManager.isRunning()) SettingsManager.getHttpPort() else 0
+        val policy = NetworkControlManager.getPolicy()
+        val isRunning = V2RayServiceManager.isRunning()
+        val activeSocksPort = if (socksPort > 0) socksPort else if (isRunning) SettingsManager.getSocksPort() else 0
+        val activeHttpPort = if (httpPort > 0) httpPort else if (isRunning) SettingsManager.getHttpPort() else 0
+
+        val routePolicy = policy.otherServiceRoutePolicy
+        val allowProxy = routePolicy != com.kiktor.v2whitelist.core.model.network.ServiceRoutePolicy.DIRECT_ONLY
+        val allowDirect = routePolicy != com.kiktor.v2whitelist.core.model.network.ServiceRoutePolicy.VPN_ONLY
+
+        if (!allowDirect && activeHttpPort <= 0 && activeSocksPort <= 0) {
+            NetworkControlManager.recordBlocked(
+                com.kiktor.v2whitelist.core.model.logger.ServiceNetworkModule.WARP,
+                WARP_API_REG,
+                "VPN_ONLY without active proxy"
+            )
+            return null
+        }
 
         // 1. Попытка через локальный HTTP прокси VPN (если активен)
-        if (activeHttpPort > 0) {
+        if (allowProxy && activeHttpPort > 0) {
             try {
                 val proxyClient = buildClient(0, activeHttpPort, timeoutSeconds = 8)
                 val profile = executeRegistration(proxyClient)
+                NetworkControlManager.recordAttempt(
+                    com.kiktor.v2whitelist.core.model.logger.ServiceNetworkModule.WARP,
+                    WARP_API_REG,
+                    activeHttpPort,
+                    profile != null,
+                    "HTTP proxy"
+                )
                 if (profile != null) {
                     GeekModeLogger.log("WarpGenerator", "WARP profile generated successfully via VPN HTTP proxy (port=$activeHttpPort)")
                     return profile
                 }
             } catch (e: Exception) {
+                NetworkControlManager.recordAttempt(
+                    com.kiktor.v2whitelist.core.model.logger.ServiceNetworkModule.WARP,
+                    WARP_API_REG,
+                    activeHttpPort,
+                    false,
+                    e.message ?: "HTTP proxy error"
+                )
                 GeekModeLogger.log("WarpGenerator", "WARP registration via HTTP proxy failed: ${e.message}")
             }
         }
 
         // 2. Попытка через локальный SOCKS5 прокси VPN (если активен)
-        if (activeSocksPort > 0) {
+        if (allowProxy && activeSocksPort > 0) {
             try {
                 val proxyClient = buildClient(activeSocksPort, 0, timeoutSeconds = 8)
                 val profile = executeRegistration(proxyClient)
+                NetworkControlManager.recordAttempt(
+                    com.kiktor.v2whitelist.core.model.logger.ServiceNetworkModule.WARP,
+                    WARP_API_REG,
+                    activeSocksPort,
+                    profile != null,
+                    "SOCKS5"
+                )
                 if (profile != null) {
                     GeekModeLogger.log("WarpGenerator", "WARP profile generated successfully via VPN SOCKS proxy (port=$activeSocksPort)")
                     return profile
                 }
             } catch (e: Exception) {
+                NetworkControlManager.recordAttempt(
+                    com.kiktor.v2whitelist.core.model.logger.ServiceNetworkModule.WARP,
+                    WARP_API_REG,
+                    activeSocksPort,
+                    false,
+                    e.message ?: "SOCKS5 error"
+                )
                 GeekModeLogger.log("WarpGenerator", "WARP registration via SOCKS proxy failed: ${e.message}")
             }
         }
+
+        if (!allowDirect) return null
 
         // 3. Прямая попытка с коротким таймаутом (3 сек), чтобы не зависать при блокировке Cloudflare API
         return try {
             val directClient = buildClient(0, 0, timeoutSeconds = 3)
             val profile = executeRegistration(directClient)
+            NetworkControlManager.recordAttempt(
+                com.kiktor.v2whitelist.core.model.logger.ServiceNetworkModule.WARP,
+                WARP_API_REG,
+                0,
+                profile != null,
+                "DIRECT"
+            )
             if (profile != null) {
                 GeekModeLogger.log("WarpGenerator", "WARP profile generated successfully via direct connection")
             }
             profile
         } catch (e: Exception) {
+            NetworkControlManager.recordAttempt(
+                com.kiktor.v2whitelist.core.model.logger.ServiceNetworkModule.WARP,
+                WARP_API_REG,
+                0,
+                false,
+                e.message ?: "DIRECT error"
+            )
             GeekModeLogger.log("WarpGenerator", "Direct WARP registration failed (API blocked or timeout): ${e.message}")
             null
         }

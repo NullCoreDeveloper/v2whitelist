@@ -159,7 +159,12 @@ object SpeedtestManager {
      * @param port The port to connect to.
      * @return A pair containing the elapsed time in milliseconds and the result message.
      */
-    suspend fun testConnection(context: Context, port: Int, timeoutMs: Int = 15000): Pair<Long, String> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+    suspend fun testConnection(
+        context: Context,
+        port: Int,
+        timeoutMs: Int = 15000,
+        allowWarmDoubleProbe: Boolean = NetworkControlManager.getPolicy().heartbeatWarmDoubleProbe
+    ): Pair<Long, String> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         val primaryUrl = SettingsManager.getDelayTestUrl()
         val urls = listOf(
             primaryUrl,
@@ -197,7 +202,11 @@ object SpeedtestManager {
 
                 when {
                     code == 204 || (code == 200 && conn.contentLengthLong == 0L) -> {
-                        val warmed = measureWarmConnectionOnce(url, port, minOf(timeoutMs, 3500))
+                        val warmed = if (allowWarmDoubleProbe) {
+                            measureWarmConnectionOnce(url, port, minOf(timeoutMs, 3500))
+                        } else {
+                            -1L
+                        }
                         val finalMs = if (warmed > 0L) warmed else measured
                         return@withContext Pair(finalMs, context.getString(R.string.connection_test_available, finalMs))
                     }
@@ -252,25 +261,77 @@ object SpeedtestManager {
         }
     }
 
-    fun getRemoteIPInfo(overrideSocksPort: Int? = null): String? {
+    fun getRemoteIPInfo(overrideSocksPort: Int? = null, isManual: Boolean = false): String? {
         val url = MmkvManager.decodeSettingsString(AppConfig.PREF_IP_API_URL)
             .takeIf { !it.isNullOrBlank() } ?: AppConfig.IP_API_URL
 
+        val policy = NetworkControlManager.getPolicy()
         val isRunning = V2RayServiceManager.isRunning() == true
-        val socksPort = when {
-            overrideSocksPort != null && overrideSocksPort > 0 -> overrideSocksPort
+        val hasProxyOverride = overrideSocksPort != null && overrideSocksPort > 0
+        when (policy.exitIpPolicy) {
+            com.kiktor.v2whitelist.core.model.network.ExitIpPolicy.DISABLED -> {
+                NetworkControlManager.recordBlocked(
+                    com.kiktor.v2whitelist.core.model.logger.ServiceNetworkModule.EXIT_IP,
+                    url,
+                    "ExitIP disabled in policy"
+                )
+                return null
+            }
+            com.kiktor.v2whitelist.core.model.network.ExitIpPolicy.MANUAL_ONLY -> {
+                if (!isManual) return null
+            }
+            com.kiktor.v2whitelist.core.model.network.ExitIpPolicy.ON_VPN_CONNECT -> {
+                if (!isManual && !isRunning && !hasProxyOverride) return null
+            }
+            com.kiktor.v2whitelist.core.model.network.ExitIpPolicy.AUTO -> Unit
+        }
+
+        val candidateSocks = when {
+            hasProxyOverride -> overrideSocksPort!!
             isRunning -> SettingsManager.getSocksPort()
             else -> 0
         }
+        val effectiveHasProxy = hasProxyOverride || (isRunning && candidateSocks > 0)
+        val ports = NetworkControlManager.resolvePorts(
+            routePolicy = policy.exitIpRoutePolicy,
+            proxyPort = candidateSocks,
+            isVpnRunning = effectiveHasProxy,
+            preferDirectInAuto = false
+        )
+        if (ports.isEmpty()) {
+            NetworkControlManager.recordBlocked(
+                com.kiktor.v2whitelist.core.model.logger.ServiceNetworkModule.EXIT_IP,
+                url,
+                "Blocked by exitIpRoutePolicy=${policy.exitIpRoutePolicy}"
+            )
+            return null
+        }
 
-        val content = if (socksPort > 0) {
-            try {
-                HttpUtil.getUrlContentViaSocks(url, null, 5000, socksPort)
-            } catch (_: Exception) {
-                null
+        var content: String? = null
+        for (port in ports) {
+            val res = if (port > 0) {
+                try {
+                    HttpUtil.getUrlContentViaSocks(url, null, 5000, port)
+                } catch (_: Exception) {
+                    null
+                }
+            } else {
+                try {
+                    HttpUtil.getUrlContent(url, 5000, 0)
+                } catch (_: Exception) {
+                    null
+                }
             }
-        } else {
-            HttpUtil.getUrlContent(url, 5000, 0)
+            NetworkControlManager.recordAttempt(
+                com.kiktor.v2whitelist.core.model.logger.ServiceNetworkModule.EXIT_IP,
+                url,
+                port,
+                !res.isNullOrBlank()
+            )
+            if (!res.isNullOrBlank()) {
+                content = res
+                break
+            }
         }
         if (content.isNullOrBlank()) return null
 

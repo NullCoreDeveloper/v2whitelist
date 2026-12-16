@@ -196,6 +196,11 @@ object AppConfig {
     /** Personal Servers (Личные сервера) */
     const val PREF_PERSONAL_SERVERS_CONFIG = "pref_personal_servers_config"
 
+    /** Network Control Panel */
+    const val PREF_NETWORK_ACTIVITY_POLICY_JSON = "pref_network_activity_policy_json"
+    const val PREF_NETWORK_CONTROL_DISCLAIMER_ACCEPTED = "pref_network_control_disclaimer_accepted"
+    const val PREF_REMOTE_DEFAULTS_LAST_SYNC_MS = "pref_remote_defaults_last_sync_ms"
+
     /** DPI Bypass (Geek Mode) */
     const val PREF_GLOBAL_SNI = "pref_global_sni"
     const val PREF_CLOUDFLARE_IP = "pref_cloudflare_ip"
@@ -336,6 +341,7 @@ object AppConfig {
     const val MSG_MEASURE_CONFIG_FINISH = 74
     const val MSG_UI_STATUS_UPDATE = 80
     const val MSG_GEEK_LOG = 81
+    const val MSG_NETWORK_AUDIT_LOG = 82
     /** Пауза VPN (сохранить guid, остановить сервис) */
     const val MSG_STATE_PAUSE = 91
     /** Возобновить VPN (восстановить сохранённый guid и поднять туннель) */

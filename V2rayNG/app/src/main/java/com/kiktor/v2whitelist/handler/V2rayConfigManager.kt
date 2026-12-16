@@ -1302,11 +1302,12 @@ object V2rayConfigManager {
                         )
                     )
                     v2rayConfig.routing.balancers = listOf(balancer)
+                    val observatorySec = NetworkControlManager.getPolicy().xrayObservatoryIntervalSec.coerceIn(30, 3600)
                     v2rayConfig.burstObservatory = V2rayConfig.BurstObservatoryObject(
                         subjectSelector = lstSelector,
                         pingConfig = V2rayConfig.BurstObservatoryObject.PingConfigObject(
                             destination = MmkvManager.decodeSettingsString(AppConfig.PREF_DELAY_TEST_URL) ?: AppConfig.DELAY_TEST_URL,
-                            interval = "5m",
+                            interval = "${observatorySec}s",
                             sampling = 2,
                             timeout = "30s"
                         )
@@ -1344,10 +1345,11 @@ object V2rayConfigManager {
                         )
                     )
                     v2rayConfig.routing.balancers = listOf(balancer)
+                    val observatorySec = NetworkControlManager.getPolicy().xrayObservatoryIntervalSec.coerceIn(30, 3600)
                     v2rayConfig.observatory = V2rayConfig.ObservatoryObject(
                         subjectSelector = lstSelector,
                         probeUrl = MmkvManager.decodeSettingsString(AppConfig.PREF_DELAY_TEST_URL) ?: AppConfig.DELAY_TEST_URL,
-                        probeInterval = "3m",
+                        probeInterval = "${observatorySec}s",
                         enableConcurrency = true
                     )
                 }

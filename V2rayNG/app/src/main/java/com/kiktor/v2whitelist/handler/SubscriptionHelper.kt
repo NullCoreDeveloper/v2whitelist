@@ -298,7 +298,7 @@ object SubscriptionHelper {
         }
 
         // Обработка кастомных подписок (zieng2/wl теперь обычная кастомная подписка)
-        setupCustomSubscriptions(context)
+        setupCustomSubscriptions(context, allowNetworkFetch = true)
     }
 
     /**
@@ -309,9 +309,14 @@ object SubscriptionHelper {
         context: Context,
         force: Boolean = false
     ): Boolean = withContext(Dispatchers.IO) {
+        val policy = NetworkControlManager.getPolicy()
+        if (!force && !policy.remoteDefaultsSyncEnabled) {
+            return@withContext false
+        }
         val nowMs = System.currentTimeMillis()
         val lastSyncMs = MmkvManager.decodeSettingsString(PREF_REMOTE_DEFAULTS_LAST_SYNC)?.toLongOrNull() ?: 0L
-        if (!force && !com.kiktor.v2whitelist.core.subscription.defaults.RemoteDefaultSubscriptionsSync.isSyncDue(lastSyncMs, nowMs)) {
+        val intervalMs = policy.remoteDefaultsSyncIntervalDays.coerceAtLeast(1) * 24L * 60L * 60L * 1000L
+        if (!force && lastSyncMs > 0L && (nowMs - lastSyncMs) < intervalMs) {
             return@withContext false
         }
         if (!isSyncingRemoteDefaults.compareAndSet(false, true)) {
@@ -319,24 +324,65 @@ object SubscriptionHelper {
         }
         try {
             val appCtx = context.applicationContext
-            val fetched = withSubscriptionProxy(appCtx, isStartup = true) { proxy ->
+            val routePolicy = policy.subRoutePolicy
+            val fetched = if (routePolicy == com.kiktor.v2whitelist.core.model.network.ServiceRoutePolicy.DIRECT_ONLY) {
                 var found: Pair<String, List<CustomSubData>>? = null
                 for (mirror in com.kiktor.v2whitelist.core.subscription.defaults.RemoteDefaultSubscriptionsSync.MANIFEST_MIRROR_URLS) {
                     val raw = runCatching {
-                        if (proxy.socksPort > 0) {
-                            com.kiktor.v2whitelist.util.HttpUtil.getUrlContentViaSocks(mirror, null, 8000, proxy.socksPort)
-                        } else {
-                            com.kiktor.v2whitelist.util.HttpUtil.getUrlContentWithUserAgent(mirror, null, 8000, proxy.httpPort)
-                        }
+                        com.kiktor.v2whitelist.util.HttpUtil.getUrlContentWithUserAgent(mirror, null, 8000, 0)
                     }.getOrNull().orEmpty()
                     val parsed = com.kiktor.v2whitelist.core.subscription.defaults.RemoteDefaultSubscriptionsSync
                         .parseAndValidateManifest(raw)
+                    NetworkControlManager.recordAttempt(
+                        com.kiktor.v2whitelist.core.model.logger.ServiceNetworkModule.REMOTE_DEFAULTS,
+                        mirror,
+                        0,
+                        parsed != null
+                    )
                     if (parsed != null) {
                         found = raw to parsed
                         break
                     }
                 }
                 found
+            } else {
+                withSubscriptionProxy(appCtx, isStartup = true) { proxy ->
+                    val isVpnActive = NetworkManager.isVpnActive(appCtx)
+                    if (routePolicy == com.kiktor.v2whitelist.core.model.network.ServiceRoutePolicy.VPN_ONLY &&
+                        !canProceedOnlyViaVpn(isVpnActive, proxy.socksPort, proxy.allowDirectViaSystemVpn)
+                    ) {
+                        NetworkControlManager.recordBlocked(
+                            com.kiktor.v2whitelist.core.model.logger.ServiceNetworkModule.REMOTE_DEFAULTS,
+                            com.kiktor.v2whitelist.core.subscription.defaults.RemoteDefaultSubscriptionsSync.MANIFEST_MIRROR_URLS.first(),
+                            "VPN_ONLY without active VPN"
+                        )
+                        return@withSubscriptionProxy null
+                    }
+                    var found: Pair<String, List<CustomSubData>>? = null
+                    for (mirror in com.kiktor.v2whitelist.core.subscription.defaults.RemoteDefaultSubscriptionsSync.MANIFEST_MIRROR_URLS) {
+                        val usePort = if (proxy.socksPort > 0) proxy.socksPort else proxy.httpPort
+                        val raw = runCatching {
+                            if (proxy.socksPort > 0) {
+                                com.kiktor.v2whitelist.util.HttpUtil.getUrlContentViaSocks(mirror, null, 8000, proxy.socksPort)
+                            } else {
+                                com.kiktor.v2whitelist.util.HttpUtil.getUrlContentWithUserAgent(mirror, null, 8000, proxy.httpPort)
+                            }
+                        }.getOrNull().orEmpty()
+                        val parsed = com.kiktor.v2whitelist.core.subscription.defaults.RemoteDefaultSubscriptionsSync
+                            .parseAndValidateManifest(raw)
+                        NetworkControlManager.recordAttempt(
+                            com.kiktor.v2whitelist.core.model.logger.ServiceNetworkModule.REMOTE_DEFAULTS,
+                            mirror,
+                            if (proxy.allowDirectViaSystemVpn && usePort == 0) 1 else usePort,
+                            parsed != null
+                        )
+                        if (parsed != null) {
+                            found = raw to parsed
+                            break
+                        }
+                    }
+                    found
+                }
             } ?: return@withContext false
 
             val (rawManifest, remoteDefaults) = fetched
@@ -382,7 +428,8 @@ object SubscriptionHelper {
     /**
      * Настраивает кастомные подписки из MMKV.
      */
-    private suspend fun setupCustomSubscriptions(context: Context) {
+    private suspend fun setupCustomSubscriptions(context: Context, allowNetworkFetch: Boolean = false) {
+        val policy = NetworkControlManager.getPolicy()
         val customSubs = loadCustomSubs()
         for (sub in customSubs.filter { it.enabled }) {
             val subId = "custom_sub_${sub.id}"
@@ -399,7 +446,9 @@ object SubscriptionHelper {
                     sendHwid = sub.sendHwid
                 }
                 MmkvManager.encodeSubscription(subId, subItem)
-                AngConfigManager.updateConfigViaSub(SubscriptionCache(subId, subItem))
+                if (allowNetworkFetch && policy.subUpdateOnStartup) {
+                    AngConfigManager.updateConfigViaSub(SubscriptionCache(subId, subItem))
+                }
             } else {
                 val subItem = existing.subscription
                 if (subItem.url != sub.url || subItem.filter != sub.filter || subItem.remarks != sub.name || subItem.sharePercent != sub.sharePercent || subItem.sendHwid != sub.sendHwid) {
@@ -409,8 +458,10 @@ object SubscriptionHelper {
                     subItem.sharePercent = sub.sharePercent
                     subItem.sendHwid = sub.sendHwid
                     MmkvManager.encodeSubscription(subId, subItem)
-                    // URL или фильтр изменились — перезагружаем серверы немедленно
-                    AngConfigManager.updateConfigViaSub(SubscriptionCache(subId, subItem))
+                    if (allowNetworkFetch && policy.subUpdateOnStartup) {
+                        // URL или фильтр изменились — перезагружаем серверы немедленно
+                        AngConfigManager.updateConfigViaSub(SubscriptionCache(subId, subItem))
+                    }
                 }
             }
         }
@@ -695,7 +746,10 @@ object SubscriptionHelper {
                 Log.i(AppConfig.TAG, "updateSubscription: снимок кэша топ-серверов: ${vipRecords.size} серверов")
             }
 
-            val onlyViaVpn = MmkvManager.decodeSettingsBool(AppConfig.PREF_UPDATE_SUB_ONLY_VIA_VPN, false)
+            val policy = NetworkControlManager.getPolicy()
+            val routePolicy = policy.subRoutePolicy
+            val onlyViaVpn = routePolicy == com.kiktor.v2whitelist.core.model.network.ServiceRoutePolicy.VPN_ONLY
+            val directOnly = routePolicy == com.kiktor.v2whitelist.core.model.network.ServiceRoutePolicy.DIRECT_ONLY
 
             // Если обнаружен висящий tun-интерфейс, но сервис не работает и системного VPN нет — это зомби!
             if (NetworkManager.hasTunInterface() && !V2RayServiceManager.isRunning() && !NetworkManager.isSystemVpnTransport(context) && !V2RayServiceManager.isKillswitchHoldActive()) {
@@ -703,17 +757,27 @@ object SubscriptionHelper {
                 V2RayServiceManager.forceCleanupZombieVpn(context)
             }
 
-            val updated = withSubscriptionProxy(context, isStartup) { proxy ->
+            val updated = withSubscriptionProxy(context, isStartup) { rawProxy ->
+                val proxy = if (directOnly) {
+                    SubscriptionProxySession(0, 0, allowDirectViaSystemVpn = false)
+                } else {
+                    rawProxy
+                }
                 val isVpnActive = NetworkManager.isVpnActive(context)
                 Log.i(
                     AppConfig.TAG,
-                    "updateSubscription: isVpnActive=$isVpnActive, socksPort=${proxy.socksPort}, httpPort=${proxy.httpPort}, ephemeral=${proxy.ephemeralActive}, allowDirectViaSystemVpn=${proxy.allowDirectViaSystemVpn}, sequential=$sequential, onlyViaVpn=$onlyViaVpn"
+                    "updateSubscription: isVpnActive=$isVpnActive, socksPort=${proxy.socksPort}, httpPort=${proxy.httpPort}, ephemeral=${proxy.ephemeralActive}, allowDirectViaSystemVpn=${proxy.allowDirectViaSystemVpn}, sequential=$sequential, routePolicy=$routePolicy"
                 )
 
                 if (onlyViaVpn && !canProceedOnlyViaVpn(isVpnActive, proxy.socksPort, proxy.allowDirectViaSystemVpn)) {
+                    NetworkControlManager.recordBlocked(
+                        com.kiktor.v2whitelist.core.model.logger.ServiceNetworkModule.SUBSCRIPTION,
+                        "all-subscriptions",
+                        "VPN_ONLY without active VPN"
+                    )
                     Log.w(
                         AppConfig.TAG,
-                        "updateSubscription aborted: PREF_UPDATE_SUB_ONLY_VIA_VPN is enabled but no active VPN route available (isVpnActive=$isVpnActive, socksPort=${proxy.socksPort}, allowDirectViaSystemVpn=${proxy.allowDirectViaSystemVpn}, ephemeral=${proxy.ephemeralActive})"
+                        "updateSubscription aborted: VPN_ONLY is enabled but no active VPN route available (isVpnActive=$isVpnActive, socksPort=${proxy.socksPort}, allowDirectViaSystemVpn=${proxy.allowDirectViaSystemVpn}, ephemeral=${proxy.ephemeralActive})"
                     )
                     if (!sequential) {
                         withContext(Dispatchers.Main) {

@@ -17,7 +17,7 @@ object NetworkManager {
      * Защищает кэш серверов от удаления при выключенном WiFi или отсутствии сети.
      */
     suspend fun waitForInternet(context: Context, maxWaitMs: Long = 5000L) {
-        val checkEnabled = com.kiktor.v2whitelist.handler.MmkvManager.decodeSettingsBool(AppConfig.PREF_NETWORK_CHECK_ENABLED, true)
+        val checkEnabled = NetworkControlManager.getPolicy().startupNetworkCheckEnabled
         if (!checkEnabled) return
 
         val startTime = System.currentTimeMillis()
@@ -48,7 +48,7 @@ object NetworkManager {
      * @return 0 - OK (всё доступно), 1 - JAMMED (только Яндекс), 2 - NO_INTERNET (ничего не доступно)
      */
     fun checkInternetStatus(): Int {
-        val checkEnabled = com.kiktor.v2whitelist.handler.MmkvManager.decodeSettingsBool(AppConfig.PREF_NETWORK_CHECK_ENABLED, true)
+        val checkEnabled = NetworkControlManager.getPolicy().startupNetworkCheckEnabled
         if (!checkEnabled) {
             if (!V2RayServiceManager.isRunning()) {
                 AndroidEsapManager.resolveNetworkContext(0)
@@ -81,6 +81,21 @@ object NetworkManager {
         if (status != 2 && !V2RayServiceManager.isRunning()) {
             AndroidEsapManager.resolveNetworkContext(status)
         }
+        com.kiktor.v2whitelist.core.model.logger.ServiceNetworkAuditLog.record(
+            module = com.kiktor.v2whitelist.core.model.logger.ServiceNetworkModule.NETWORK_CHECK,
+            hostOrUrl = "$url1, $url2",
+            route = com.kiktor.v2whitelist.core.model.logger.NetworkAuditRoute.DIRECT,
+            status = if (status == 2) {
+                com.kiktor.v2whitelist.core.model.logger.NetworkAuditStatus.ERROR
+            } else {
+                com.kiktor.v2whitelist.core.model.logger.NetworkAuditStatus.OK
+            },
+            detail = when (status) {
+                0 -> "FULL_INTERNET"
+                1 -> "WHITELIST_ONLY"
+                else -> "NO_INTERNET"
+            }
+        )
         return status
     }
 
@@ -127,7 +142,7 @@ object NetworkManager {
      * - Если оба не прошли -> интернета нет -> false (игнорируем).
      */
     fun shouldReportSubscriptionFailure(forceRefresh: Boolean = false): Boolean {
-        val checkEnabled = com.kiktor.v2whitelist.handler.MmkvManager.decodeSettingsBool(AppConfig.PREF_NETWORK_CHECK_ENABLED, true)
+        val checkEnabled = NetworkControlManager.getPolicy().startupNetworkCheckEnabled
         if (!checkEnabled) return true // Assume failure is real if check is disabled
 
         val now = System.currentTimeMillis()
