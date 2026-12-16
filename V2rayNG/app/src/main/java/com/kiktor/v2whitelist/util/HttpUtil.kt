@@ -390,12 +390,15 @@ object HttpUtil {
             conn.connect()
 
             val responseCode = conn.responseCode
-            val hwidErr = HwidSupport.detectResponseError(
-                mapOf(
-                    HwidSupport.HEADER_RESP_MAX_DEVICES to conn.getHeaderField(HwidSupport.HEADER_RESP_MAX_DEVICES),
-                    HwidSupport.HEADER_RESP_NOT_SUPPORTED to conn.getHeaderField(HwidSupport.HEADER_RESP_NOT_SUPPORTED)
-                )
-            )
+            val hwidHeaders = buildMap {
+                conn.getHeaderField(HwidSupport.HEADER_RESP_MAX_DEVICES)?.let {
+                    put(HwidSupport.HEADER_RESP_MAX_DEVICES, it)
+                }
+                conn.getHeaderField(HwidSupport.HEADER_RESP_NOT_SUPPORTED)?.let {
+                    put(HwidSupport.HEADER_RESP_NOT_SUPPORTED, it)
+                }
+            }
+            val hwidErr = HwidSupport.detectResponseError(hwidHeaders)
             if (hwidErr != null) {
                 conn.disconnect()
                 throw HwidException(hwidErr, hwidErr.name)

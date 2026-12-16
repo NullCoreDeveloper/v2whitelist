@@ -58,6 +58,14 @@ class HwidSupportTest {
             HwidSupport.detectResponseError(mapOf("x-hwid-max-devices-reached" to "false"))
         )
         assertNull(
+            HwidSupport.detectResponseError(
+                mapOf(
+                    HwidSupport.HEADER_RESP_MAX_DEVICES to null,
+                    HwidSupport.HEADER_RESP_NOT_SUPPORTED to null
+                )
+            )
+        )
+        assertNull(
             HwidSupport.detectResponseError(mapOf("content-type" to "text/plain"))
         )
     }

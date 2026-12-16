@@ -66,9 +66,10 @@ object HwidSupport {
     fun detectResponseError(headers: Map<String, String?>): HwidResponseError? {
         if (headers.isEmpty()) return null
         for ((rawKey, rawVal) in headers) {
+            if (rawVal == null) continue
             val key = rawKey.trim().lowercase()
             if (key != HEADER_RESP_MAX_DEVICES && key != HEADER_RESP_NOT_SUPPORTED) continue
-            val value = rawVal?.trim()?.lowercase().orEmpty()
+            val value = rawVal.trim().lowercase()
             if (value == "false" || value == "0" || value == "no") continue
             return if (key == HEADER_RESP_MAX_DEVICES) {
                 HwidResponseError.MAX_DEVICES_REACHED
