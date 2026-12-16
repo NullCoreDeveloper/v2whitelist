@@ -9,7 +9,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -22,18 +21,14 @@ import com.kiktor.v2whitelist.core.model.network.NetworkActivityPreset
 import com.kiktor.v2whitelist.core.model.network.ServiceRoutePolicy
 import com.kiktor.v2whitelist.core.model.network.WinTunSelfTestPolicy
 import com.kiktor.v2whitelist.desktop.state.DesktopAppState
+import com.kiktor.v2whitelist.desktop.ui.i18n.LocalAppStrings
+import com.kiktor.v2whitelist.desktop.ui.i18n.NetworkControlStrings
 import com.kiktor.v2whitelist.desktop.ui.theme.AccentAmber
 import com.kiktor.v2whitelist.desktop.ui.theme.AccentMint
 import com.kiktor.v2whitelist.desktop.ui.theme.AccentRed
 
 private enum class DesktopNetworkSubTab { SETTINGS, AUDIT_LOG }
-private enum class DesktopAuditFilter(val label: String) {
-    ALL("Все"),
-    DIRECT("DIRECT"),
-    VPN("VPN"),
-    BLOCKED("Блокировано"),
-    ERRORS("Ошибки")
-}
+private enum class DesktopAuditFilter { ALL, DIRECT, VPN, BLOCKED, ERRORS }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -41,6 +36,7 @@ fun NetworkControlSection(
     state: DesktopAppState,
     onBack: () -> Unit
 ) {
+    val nc = LocalAppStrings.current.networkControl
     val policy by state.networkPolicy.collectAsState()
     val disclaimerAccepted by state.networkControlDisclaimerAccepted.collectAsState()
     val auditEntries by ServiceNetworkAuditLog.entries.collectAsState()
@@ -60,23 +56,16 @@ fun NetworkControlSection(
         AlertDialog(
             onDismissRequest = onBack,
             icon = { Icon(Icons.Default.Warning, contentDescription = null, tint = AccentAmber) },
-            title = { Text("Расширенное управление сетью", fontWeight = FontWeight.Bold) },
-            text = {
-                Text(
-                    "Эти параметры напрямую управляют фоновыми опросами, обновлениями, Heartbeat-контролем и детектором БС/ЧС.\n\n" +
-                        "Неправильная настройка (особенно отключение стартовой проверки БС/ЧС или арбитража сети) " +
-                        "может сломать автоматический обход и переключение серверов. Если не уверены — оставьте пресет «Стандартный» или «Сдержанный».",
-                    fontSize = 13.sp
-                )
-            },
+            title = { Text(nc.disclaimerTitle, fontWeight = FontWeight.Bold) },
+            text = { Text(nc.disclaimerMsg, fontSize = 13.sp) },
             confirmButton = {
                 Button(onClick = { state.acceptNetworkControlDisclaimer() }) {
-                    Text("Понимаю риски, открыть")
+                    Text(nc.disclaimerAccept)
                 }
             },
             dismissButton = {
                 TextButton(onClick = onBack) {
-                    Text("Назад")
+                    Text(nc.disclaimerCancel)
                 }
             }
         )
@@ -89,31 +78,38 @@ fun NetworkControlSection(
         FilterChip(
             selected = subTab == DesktopNetworkSubTab.SETTINGS,
             onClick = { subTab = DesktopNetworkSubTab.SETTINGS },
-            label = { Text("Настройки") },
+            label = { Text(nc.tabSettings) },
             leadingIcon = { Icon(Icons.Default.Tune, null, modifier = Modifier.size(16.dp)) }
         )
         FilterChip(
             selected = subTab == DesktopNetworkSubTab.AUDIT_LOG,
             onClick = { subTab = DesktopNetworkSubTab.AUDIT_LOG },
-            label = { Text("Журнал запросов (${auditEntries.size})") },
+            label = { Text(nc.tabAuditLog(auditEntries.size)) },
             leadingIcon = { Icon(Icons.Default.ReceiptLong, null, modifier = Modifier.size(16.dp)) }
         )
     }
 
     if (subTab == DesktopNetworkSubTab.AUDIT_LOG) {
         SettingsCard(
-            title = "Локальный журнал служебных запросов (RAM)",
+            title = nc.logTitle,
             icon = Icons.Default.ReceiptLong,
-            description = "Последние ${ServiceNetworkAuditLog.MAX_ENTRIES} обращений ProBel в сеть. На диск не сохраняется."
+            description = nc.logDesc(ServiceNetworkAuditLog.MAX_ENTRIES)
         ) {
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                DesktopAuditFilter.entries.forEach { f ->
+                val filterLabels = listOf(
+                    DesktopAuditFilter.ALL to nc.logFilterAll,
+                    DesktopAuditFilter.DIRECT to nc.logFilterDirect,
+                    DesktopAuditFilter.VPN to nc.logFilterVpn,
+                    DesktopAuditFilter.BLOCKED to nc.logFilterBlocked,
+                    DesktopAuditFilter.ERRORS to nc.logFilterErrors
+                )
+                filterLabels.forEach { (f, label) ->
                     SettingsChip(
-                        label = f.label,
+                        label = label,
                         selected = auditFilter == f,
                         onClick = { auditFilter = f }
                     )
@@ -136,7 +132,7 @@ fun NetworkControlSection(
                 ) {
                     Icon(Icons.Default.ContentCopy, null, modifier = Modifier.size(15.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text(if (copiedNotice) "Скопировано" else "Копировать", fontSize = 12.sp)
+                    Text(if (copiedNotice) nc.logCopied else nc.logCopy, fontSize = 12.sp)
                 }
                 OutlinedButton(
                     onClick = { ServiceNetworkAuditLog.clear() },
@@ -144,7 +140,7 @@ fun NetworkControlSection(
                 ) {
                     Icon(Icons.Default.DeleteSweep, null, modifier = Modifier.size(15.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Очистить", fontSize = 12.sp)
+                    Text(nc.logClear, fontSize = 12.sp)
                 }
             }
             Spacer(Modifier.height(12.dp))
@@ -163,7 +159,7 @@ fun NetworkControlSection(
 
             if (filtered.isEmpty()) {
                 Text(
-                    text = "Служебных сетевых запросов по выбранному фильтру пока нет.",
+                    text = nc.logEmpty,
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(vertical = 12.dp)
@@ -233,13 +229,13 @@ fun NetworkControlSection(
 
     // 0. Карточка пресетов
     SettingsCard(
-        title = "Пресет сетевой активности",
+        title = nc.presetsTitle,
         icon = Icons.Default.Speed,
         description = when (policy.preset) {
-            NetworkActivityPreset.STANDARD -> "Стандартный: сбалансированная работа по умолчанию, штатные интервалы и полный контроль."
-            NetworkActivityPreset.RESTRAINED -> "Сдержанный: меньше фонового шума (подписки раз в 6 ч, Heartbeat 120 с, Exit IP только при VPN)."
-            NetworkActivityPreset.MINIMUM -> "Минимум: максимальное ограничение фона; критичные проверки (БС/ЧС, обновления, Heartbeat, арбитраж, Win TUN) сохранены."
-            NetworkActivityPreset.CUSTOM -> "Пользовательский: конфигурация изменена вручную."
+            NetworkActivityPreset.STANDARD -> nc.presetDescStandard
+            NetworkActivityPreset.RESTRAINED -> nc.presetDescRestrained
+            NetworkActivityPreset.MINIMUM -> nc.presetDescMinimum
+            NetworkActivityPreset.CUSTOM -> nc.presetDescCustom
         }
     ) {
         FlowRow(
@@ -247,184 +243,215 @@ fun NetworkControlSection(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            SettingsChip("Стандартный", policy.preset == NetworkActivityPreset.STANDARD) {
+            SettingsChip(nc.presetStandard, policy.preset == NetworkActivityPreset.STANDARD) {
                 state.applyNetworkPreset(NetworkActivityPreset.STANDARD)
             }
-            SettingsChip("Сдержанный", policy.preset == NetworkActivityPreset.RESTRAINED) {
+            SettingsChip(nc.presetRestrained, policy.preset == NetworkActivityPreset.RESTRAINED) {
                 state.applyNetworkPreset(NetworkActivityPreset.RESTRAINED)
             }
-            SettingsChip("Минимум", policy.preset == NetworkActivityPreset.MINIMUM) {
+            SettingsChip(nc.presetMinimum, policy.preset == NetworkActivityPreset.MINIMUM) {
                 state.applyNetworkPreset(NetworkActivityPreset.MINIMUM)
             }
-            SettingsChip("Пользовательский", policy.preset == NetworkActivityPreset.CUSTOM) {}
+            SettingsChip(nc.presetCustom, policy.preset == NetworkActivityPreset.CUSTOM) {}
         }
         if (policy.preset != NetworkActivityPreset.STANDARD) {
             Spacer(Modifier.height(10.dp))
             TextButton(onClick = { state.applyNetworkPreset(NetworkActivityPreset.STANDARD) }) {
-                Text("Сбросить к Стандартному")
+                Text(nc.resetToStandard)
             }
         }
     }
 
     // 1. Маршрутизация служебных запросов
     SettingsCard(
-        title = "1. Маршрутизация служебных запросов (DIRECT / VPN)",
+        title = nc.sec1Title,
         icon = Icons.Default.AltRoute,
-        description = "Определяет, что разрешено отправлять напрямую, а что строго через VPN-туннель"
+        description = nc.sec1Desc
     ) {
-        RoutePolicyRow("Подписки и subscriptions.json", policy.subRoutePolicy) { r ->
+        RoutePolicyRow(nc.routeSubs, policy.subRoutePolicy, nc) { r ->
             state.updateNetworkPolicy { it.copy(subRoutePolicy = r) }
         }
-        RoutePolicyRow("Обновления приложения (GitHub Releases)", policy.appUpdateRoutePolicy) { r ->
+        RoutePolicyRow(nc.routeAppUpdate, policy.appUpdateRoutePolicy, nc) { r ->
             state.updateNetworkPolicy { it.copy(appUpdateRoutePolicy = r) }
         }
-        RoutePolicyRow("Обновление Geo-баз (geoip / geosite)", policy.geoRoutePolicy) { r ->
+        RoutePolicyRow(nc.routeGeo, policy.geoRoutePolicy, nc) { r ->
             state.updateNetworkPolicy { it.copy(geoRoutePolicy = r) }
         }
-        RoutePolicyRow("Запрос Exit IP", policy.exitIpRoutePolicy) { r ->
+        RoutePolicyRow(nc.routeExitIp, policy.exitIpRoutePolicy, nc) { r ->
             state.updateNetworkPolicy { it.copy(exitIpRoutePolicy = r) }
         }
     }
 
     // 2. Фоновые обновления и синхронизация
     SettingsCard(
-        title = "2. Фоновые обновления и синхронизация",
+        title = nc.sec2Title,
         icon = Icons.Default.CloudDownload,
-        description = "Подписки, манифест дефолтных серверов, релизы ProBel и geo-базы"
+        description = nc.sec2Desc
     ) {
         SettingSwitchRow(
-            title = "Автообновление подписок по расписанию",
-            desc = "Периодическая загрузка активных подписок в фоне",
+            title = nc.subAutoUpdateTitle,
+            desc = nc.subAutoUpdateDesc,
             checked = policy.subAutoUpdateEnabled
         ) { c -> state.updateNetworkPolicy { it.copy(subAutoUpdateEnabled = c) } }
 
         ChipOptionsRow(
-            label = "Интервал обновления подписок",
-            options = listOf(15 to "15 мин", 30 to "30 мин", 60 to "1 ч", 180 to "3 ч", 360 to "6 ч", 720 to "12 ч"),
+            label = nc.subIntervalLabel,
+            options = listOf(
+                15 to nc.unitMin(15),
+                30 to nc.unitMin(30),
+                60 to nc.unitHour(1),
+                180 to nc.unitHour(3),
+                360 to nc.unitHour(6),
+                720 to nc.unitHour(12)
+            ),
             selected = policy.subUpdateIntervalMinutes
         ) { v -> state.updateNetworkPolicy { it.copy(subUpdateIntervalMinutes = v) } }
 
         SettingSwitchRow(
-            title = "Обновлять подписки при запуске",
-            desc = "Проверка актуальности подписок через 1.5 сек после старта",
+            title = nc.subOnStartupTitle,
+            desc = nc.subOnStartupDesc,
             checked = policy.subUpdateOnStartup
         ) { c -> state.updateNetworkPolicy { it.copy(subUpdateOnStartup = c) } }
 
         SettingSwitchRow(
-            title = "Докачивать подписки при подключении VPN",
-            desc = "Отложенное обновление через 10 сек после подъёма туннеля, если данные устарели",
+            title = nc.subOnVpnTitle,
+            desc = nc.subOnVpnDesc,
             checked = policy.subUpdateOnVpnConnect
         ) { c -> state.updateNetworkPolicy { it.copy(subUpdateOnVpnConnect = c) } }
 
         SettingSwitchRow(
-            title = "Синхронизация списка дефолтных подписок (subscriptions.json)",
-            desc = "Автоматическая загрузка обновлённого списка встроенных подписок",
+            title = nc.remoteDefaultsTitle,
+            desc = nc.remoteDefaultsDesc,
             checked = policy.remoteDefaultsSyncEnabled
         ) { c -> state.updateNetworkPolicy { it.copy(remoteDefaultsSyncEnabled = c) } }
 
         ChipOptionsRow(
-            label = "Интервал синхронизации subscriptions.json",
-            options = listOf(1 to "1 день", 7 to "7 дней", 30 to "30 дней"),
+            label = nc.remoteDefaultsIntervalLabel,
+            options = listOf(1 to nc.unitDay(1), 7 to nc.unitDay(7), 30 to nc.unitDay(30)),
             selected = policy.remoteDefaultsSyncIntervalDays
         ) { v -> state.updateNetworkPolicy { it.copy(remoteDefaultsSyncIntervalDays = v) } }
 
         SettingSwitchRow(
-            title = "Проверка обновлений приложения (GitHub)",
-            desc = "Уведомления о новых релизах ProBel",
+            title = nc.appUpdateCheckTitle,
+            desc = nc.appUpdateCheckDesc,
             checked = policy.appUpdateCheckEnabled
         ) { c -> state.updateNetworkPolicy { it.copy(appUpdateCheckEnabled = c) } }
 
         SettingSwitchRow(
-            title = "Проверять обновления при запуске",
-            desc = "Запрос к GitHub API через 3 сек после старта программы",
+            title = nc.appUpdateOnStartupTitle,
+            desc = nc.appUpdateOnStartupDesc,
             checked = policy.appUpdateCheckOnStartup
         ) { c -> state.updateNetworkPolicy { it.copy(appUpdateCheckOnStartup = c) } }
 
         ChipOptionsRow(
-            label = "Периодическая проверка обновлений на ПК",
-            options = listOf(0 to "Только при старте", 1 to "1 ч", 6 to "6 ч", 12 to "12 ч", 24 to "24 ч"),
+            label = nc.appUpdateIntervalLabel,
+            options = listOf(
+                0 to nc.appUpdateOnStartOnly,
+                1 to nc.unitHour(1),
+                6 to nc.unitHour(6),
+                12 to nc.unitHour(12),
+                24 to nc.unitHour(24)
+            ),
             selected = policy.appUpdateCheckIntervalHours
         ) { v -> state.updateNetworkPolicy { it.copy(appUpdateCheckIntervalHours = v) } }
 
         ChipOptionsRow(
-            label = "Автообновление Geo-баз (geoip / geosite)",
-            options = listOf(0 to "Выкл", 1 to "1 д", 7 to "7 д", 14 to "14 д", 30 to "30 д"),
+            label = nc.geoIntervalLabel,
+            options = listOf(
+                0 to nc.off,
+                1 to nc.unitDay(1),
+                7 to nc.unitDay(7),
+                14 to nc.unitDay(14),
+                30 to nc.unitDay(30)
+            ),
             selected = policy.geoAutoUpdateDays
         ) { v -> state.updateNetworkPolicy { it.copy(geoAutoUpdateDays = v) } }
     }
 
     // 3. Живучесть туннеля
     SettingsCard(
-        title = "3. Живучесть туннеля (Heartbeat и Multi-Tunnel)",
+        title = nc.sec3Title,
         icon = Icons.Default.Autorenew,
-        description = "Контроль обрывов соединения и фоновые пробы резервных слотов"
+        description = nc.sec3Desc
     ) {
         SettingSwitchRow(
-            title = "Heartbeat (Auto-Failover)",
-            desc = "Периодическая 204-проверка туннеля и автопереключение при сбое",
+            title = nc.heartbeatTitle,
+            desc = nc.heartbeatDesc,
             checked = policy.heartbeatEnabled
         ) { c -> state.updateNetworkPolicy { it.copy(heartbeatEnabled = c) } }
 
         ChipOptionsRow(
-            label = "Интервал Heartbeat",
-            options = listOf(10 to "10 с", 30 to "30 с", 60 to "60 с", 120 to "120 с", 300 to "300 с"),
+            label = nc.heartbeatIntervalLabel,
+            options = listOf(
+                10 to nc.unitSec(10),
+                30 to nc.unitSec(30),
+                60 to nc.unitSec(60),
+                120 to nc.unitSec(120),
+                300 to nc.unitSec(300)
+            ),
             selected = policy.heartbeatIntervalSec
         ) { v -> state.updateNetworkPolicy { it.copy(heartbeatIntervalSec = v) } }
 
         ChipOptionsRow(
-            label = "Multi-Tunnel: интервал проверки резервов",
-            options = listOf(15 to "15 с", 25 to "25 с", 60 to "60 с", 90 to "90 с", 180 to "180 с"),
+            label = nc.multiTunnelIntervalLabel,
+            options = listOf(
+                15 to nc.unitSec(15),
+                25 to nc.unitSec(25),
+                60 to nc.unitSec(60),
+                90 to nc.unitSec(90),
+                180 to nc.unitSec(180)
+            ),
             selected = policy.multiTunnelStandbyIntervalSec
         ) { v -> state.updateNetworkPolicy { it.copy(multiTunnelStandbyIntervalSec = v) } }
 
         SettingSwitchRow(
-            title = "Multi-Tunnel: автопополнение резервных слотов",
-            desc = "Автоматически подбирать замену при падении резервного сервера",
+            title = nc.multiTunnelReplenishTitle,
+            desc = nc.multiTunnelReplenishDesc,
             checked = policy.multiTunnelAutoReplenish
         ) { c -> state.updateNetworkPolicy { it.copy(multiTunnelAutoReplenish = c) } }
     }
 
     // 4. Проверка сети, арбитраж, Exit IP и Win TUN
     SettingsCard(
-        title = "4. Проверка сети, арбитраж, Exit IP и Win TUN",
+        title = nc.sec4Title,
         icon = Icons.Default.NetworkCheck,
-        description = "Детектор БС/ЧС, восстановление при обрывах, Exit IP и самопроверка TUN"
+        description = nc.sec4Desc
     ) {
         SettingSwitchRow(
-            title = "⚠️ Стартовая проверка сети (БС / ЧС)",
-            desc = "Критично: отключение ломает автоопределение БС/ЧС и половину сценариев",
+            title = nc.startupNetCheckTitle,
+            desc = nc.startupNetCheckDesc,
             checked = policy.startupNetworkCheckEnabled
         ) { c -> state.updateNetworkPolicy { it.copy(startupNetworkCheckEnabled = c) } }
 
         SettingSwitchRow(
-            title = "⚠️ Арбитраж физической сети при сбоях",
-            desc = "Проверяет реальный интернет мимо VPN перед переключением сервера",
+            title = nc.netArbitrationTitle,
+            desc = nc.netArbitrationDesc,
             checked = policy.networkArbitrationEnabled
         ) { c -> state.updateNetworkPolicy { it.copy(networkArbitrationEnabled = c) } }
 
         ChipOptionsRow(
-            label = "Интервал Offline Recovery",
-            options = listOf(6 to "6 с", 20 to "20 с", 60 to "60 с"),
+            label = nc.offlineRecoveryLabel,
+            options = listOf(6 to nc.unitSec(6), 20 to nc.unitSec(20), 60 to nc.unitSec(60)),
             selected = policy.offlineRecoveryIntervalSec
         ) { v -> state.updateNetworkPolicy { it.copy(offlineRecoveryIntervalSec = v) } }
 
         ChipOptionsRow(
-            label = "Запрос Exit IP (флаг и IP туннеля)",
+            label = nc.exitIpLabel,
             options = listOf(
-                ExitIpPolicy.AUTO to "Авто (всегда)",
-                ExitIpPolicy.ON_VPN_CONNECT to "При активном VPN",
-                ExitIpPolicy.MANUAL_ONLY to "Только вручную",
-                ExitIpPolicy.DISABLED to "Выкл"
+                ExitIpPolicy.AUTO to nc.exitIpAuto,
+                ExitIpPolicy.ON_VPN_CONNECT to nc.exitIpOnVpn,
+                ExitIpPolicy.MANUAL_ONLY to nc.exitIpManual,
+                ExitIpPolicy.DISABLED to nc.off
             ),
             selected = policy.exitIpPolicy
         ) { v -> state.updateNetworkPolicy { it.copy(exitIpPolicy = v) } }
 
         ChipOptionsRow(
-            label = "Самопроверка Windows TUN (v2w-service)",
+            label = nc.winTunSelfTestLabel,
             options = listOf(
-                WinTunSelfTestPolicy.FULL to "Полная",
-                WinTunSelfTestPolicy.CUSTOM_URL_ONLY to "Только свой URL",
-                WinTunSelfTestPolicy.DISABLED to "Выкл"
+                WinTunSelfTestPolicy.FULL to nc.winTunFull,
+                WinTunSelfTestPolicy.CUSTOM_URL_ONLY to nc.winTunCustomOnly,
+                WinTunSelfTestPolicy.DISABLED to nc.off
             ),
             selected = policy.winTunSelfTestPolicy
         ) { v -> state.updateNetworkPolicy { it.copy(winTunSelfTestPolicy = v) } }
@@ -450,14 +477,14 @@ fun NetworkControlSection(
     }
 
     SettingsCard(
-        title = "5. Адреса проверочных эндпоинтов",
+        title = nc.sec5Title,
         icon = Icons.Default.Dns,
-        description = "Можно заменить стандартные домены (google.com, ya.ru, api.ip.sb) на собственные"
+        description = nc.sec5Desc
     ) {
         OutlinedTextField(
             value = ipUrlInput,
             onValueChange = { ipUrlInput = it.replace("\r", "").replace("\n", "") },
-            label = { Text("URL проверки Exit IP") },
+            label = { Text(nc.endpointExitIpUrl) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
@@ -465,7 +492,7 @@ fun NetworkControlSection(
         OutlinedTextField(
             value = primaryInput,
             onValueChange = { primaryInput = it.replace("\r", "").replace("\n", "") },
-            label = { Text("Домен проверки сети №1 (зарубежный)") },
+            label = { Text(nc.endpointPrimaryNet) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
@@ -473,7 +500,7 @@ fun NetworkControlSection(
         OutlinedTextField(
             value = fallbackInput,
             onValueChange = { fallbackInput = it.replace("\r", "").replace("\n", "") },
-            label = { Text("Домен проверки сети №2 (белый список)") },
+            label = { Text(nc.endpointFallbackNet) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
@@ -481,7 +508,7 @@ fun NetworkControlSection(
         OutlinedTextField(
             value = tunUrlInput,
             onValueChange = { tunUrlInput = it.replace("\r", "").replace("\n", "") },
-            label = { Text("URL самопроверки Windows TUN (опционально)") },
+            label = { Text(nc.endpointWinTunUrl) },
             placeholder = { Text("https://ya.ru") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
@@ -500,10 +527,10 @@ fun NetworkControlSection(
                 },
                 shape = RoundedCornerShape(8.dp)
             ) {
-                Text("Сохранить эндпоинты", fontSize = 12.sp)
+                Text(nc.saveEndpoints, fontSize = 12.sp)
             }
             if (endpointsSaved) {
-                Text("Сохранено", fontSize = 12.sp, color = AccentMint, fontWeight = FontWeight.SemiBold)
+                Text(nc.saved, fontSize = 12.sp, color = AccentMint, fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -514,15 +541,16 @@ fun NetworkControlSection(
 private fun RoutePolicyRow(
     title: String,
     current: ServiceRoutePolicy,
+    nc: NetworkControlStrings,
     onSelected: (ServiceRoutePolicy) -> Unit
 ) {
     Column(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
         Text(title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
         Spacer(Modifier.height(6.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            SettingsChip("Авто", current == ServiceRoutePolicy.AUTO) { onSelected(ServiceRoutePolicy.AUTO) }
-            SettingsChip("Только через VPN", current == ServiceRoutePolicy.VPN_ONLY) { onSelected(ServiceRoutePolicy.VPN_ONLY) }
-            SettingsChip("Напрямую (DIRECT)", current == ServiceRoutePolicy.DIRECT_ONLY) { onSelected(ServiceRoutePolicy.DIRECT_ONLY) }
+            SettingsChip(nc.routeAuto, current == ServiceRoutePolicy.AUTO) { onSelected(ServiceRoutePolicy.AUTO) }
+            SettingsChip(nc.routeVpnOnly, current == ServiceRoutePolicy.VPN_ONLY) { onSelected(ServiceRoutePolicy.VPN_ONLY) }
+            SettingsChip(nc.routeDirectOnly, current == ServiceRoutePolicy.DIRECT_ONLY) { onSelected(ServiceRoutePolicy.DIRECT_ONLY) }
         }
     }
 }

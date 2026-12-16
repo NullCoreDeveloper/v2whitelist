@@ -280,6 +280,7 @@ interface AppStrings {
     val catNetworkControlDesc: String
     val networkControlMovedTitle: String
     val networkControlMovedDesc: String
+    val networkControl: NetworkControlStrings
     val catUpdates: String
     val catUpdatesDesc: String
     val catRouting: String
@@ -623,6 +624,7 @@ interface AppStrings {
 }
 
 object StringsRu : AppStrings {
+    override val networkControl: NetworkControlStrings = NetworkControlStringsRu
     override val appName: String = "ПроБел"
     override val appTitle: String = "ПроБел — v2whitelist"
     override val menu: String = "Меню"
@@ -1231,6 +1233,7 @@ object StringsRu : AppStrings {
 }
 
 object StringsEn : AppStrings {
+    override val networkControl: NetworkControlStrings = NetworkControlStringsEn
     override val appName: String = "ProBel"
     override val appTitle: String = "ProBel — v2whitelist"
     override val menu: String = "Menu"
@@ -1839,6 +1842,7 @@ object StringsEn : AppStrings {
 }
 
 object StringsZh : AppStrings {
+    override val networkControl: NetworkControlStrings = NetworkControlStringsZh
     override val appName: String = "ПроБел"
     override val appTitle: String = "ПроБел — v2whitelist"
     override val menu: String = "菜单"
@@ -2390,6 +2394,7 @@ object StringsZh : AppStrings {
 }
 
 object StringsFa : AppStrings {
+    override val networkControl: NetworkControlStrings = NetworkControlStringsFa
     override val appName: String = "پروبل"
     override val appTitle: String = "ПроБел — v2whitelist"
     override val menu: String = "منو"
