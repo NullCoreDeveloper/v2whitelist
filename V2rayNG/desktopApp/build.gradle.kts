@@ -181,7 +181,7 @@ tasks.matching {
         val destAssets = File(resDir, "assets").apply { mkdirs() }
         if (binDir.exists()) {
             binDir.copyRecursively(destBin, overwrite = true)
-            destBin.listFiles()?.forEach { it.setExecutable(true) }
+            destBin.listFiles()?.filter { it.isFile }?.forEach { it.setExecutable(true, false) }
         }
         if (assetsDir.exists()) {
             assetsDir.copyRecursively(destAssets, overwrite = true)
@@ -192,7 +192,7 @@ tasks.matching {
         if (binDir.exists()) {
             val commonBin = File(commonDir, "bin").apply { mkdirs() }
             binDir.copyRecursively(commonBin, overwrite = true)
-            commonBin.listFiles()?.forEach { it.setExecutable(true) }
+            commonBin.listFiles()?.filter { it.isFile }?.forEach { it.setExecutable(true, false) }
         }
         if (assetsDir.exists()) assetsDir.copyRecursively(File(commonDir, "assets"), overwrite = true)
         val winDir = File(resDir, "windows-x64").apply { mkdirs() }
@@ -228,7 +228,7 @@ tasks.matching {
                 val currentJava = file("${System.getProperty("java.home")}/bin/java")
                 if (currentJava.exists()) {
                     currentJava.copyTo(javaDest, overwrite = true)
-                    javaDest.setExecutable(true)
+                    javaDest.setExecutable(true, false)
                 }
             }
 
@@ -240,8 +240,8 @@ tasks.matching {
             if (binDir.exists()) {
                 binDir.copyRecursively(destBin, overwrite = true)
                 binDir.copyRecursively(resBin, overwrite = true)
-                destBin.listFiles()?.forEach { it.setExecutable(true) }
-                resBin.listFiles()?.forEach { it.setExecutable(true) }
+                destBin.listFiles()?.filter { it.isFile }?.forEach { it.setExecutable(true, false) }
+                resBin.listFiles()?.filter { it.isFile }?.forEach { it.setExecutable(true, false) }
             }
             if (assetsDir.exists()) {
                 assetsDir.copyRecursively(destAssets, overwrite = true)
@@ -276,7 +276,7 @@ tasks.matching {
                     "${'$'}@"
             """.trimIndent()
             binFile.writeText(launcherScript)
-            binFile.setExecutable(true)
+            binFile.setExecutable(true, false)
         }
 
         if (os.isWindows && appDir.exists()) {
