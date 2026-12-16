@@ -244,14 +244,14 @@ class SettingsActivity : BaseActivity(), PreferenceFragmentCompat.OnPreferenceSt
         }
         val netControlCat = getString(R.string.title_network_control_screen)
         listOf(
-            "heartbeat" to "Heartbeat Auto-Failover и интервал проверки туннеля",
-            "sub_auto_update" to "Автообновление подписок и WorkManager в фоне",
-            "remote_defaults" to "Синхронизация subscriptions.json (дефолтные подписки)",
-            "app_update_check" to "Проверка обновлений приложения ProBel (GitHub)",
-            "geo_auto_update" to "Автообновление Geo-баз (geosite.dat / geoip.dat)",
-            "network_check" to "Стартовая проверка сети БС/ЧС и арбитраж сети",
-            "exit_ip" to "Запрос внешнего Exit IP (api.ip.sb)",
-            "network_audit_log" to "Журнал служебных сетевых запросов (DIRECT / VPN)"
+            "heartbeat" to getString(R.string.nc_heartbeat_title),
+            "sub_auto_update" to getString(R.string.nc_sub_auto_title),
+            "remote_defaults" to getString(R.string.nc_remote_defaults_title),
+            "app_update_check" to getString(R.string.nc_app_update_title),
+            "geo_auto_update" to getString(R.string.nc_geo_auto_title),
+            "network_check" to getString(R.string.nc_startup_net_title),
+            "exit_ip" to getString(R.string.nc_exit_ip_title),
+            "network_audit_log" to getString(R.string.network_control_tab_log)
         ).forEach { (vKey, label) ->
             entries.add(
                 PreferenceSearchEntry(

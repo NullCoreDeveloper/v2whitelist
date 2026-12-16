@@ -201,36 +201,36 @@ class NetworkControlActivity : BaseActivity() {
         // 1. Маршрутизация служебных запросов
         addSectionCard(
             id = "routing",
-            title = "1. Маршрутизация служебных запросов (DIRECT / VPN)",
-            subtitle = "Управляет тем, куда идут фоновые и служебные запросы",
+            title = getString(R.string.nc_sec1_title),
+            subtitle = getString(R.string.nc_sec1_sub),
             builder = { content ->
-                addRouteRow(content, "Подписки и subscriptions.json", policy.subRoutePolicy) { r ->
+                addRouteRow(content, getString(R.string.nc_route_subs), policy.subRoutePolicy) { r ->
                     updatePolicy { it.copy(subRoutePolicy = r) }
                 }
-                addRouteRow(content, "Обновления приложения (GitHub)", policy.appUpdateRoutePolicy) { r ->
+                addRouteRow(content, getString(R.string.nc_route_app_update), policy.appUpdateRoutePolicy) { r ->
                     updatePolicy { it.copy(appUpdateRoutePolicy = r) }
                 }
-                addRouteRow(content, "Обновление Geo-баз (geoip / geosite)", policy.geoRoutePolicy) { r ->
+                addRouteRow(content, getString(R.string.nc_route_geo), policy.geoRoutePolicy) { r ->
                     updatePolicy { it.copy(geoRoutePolicy = r) }
                 }
-                addRouteRow(content, "Определение Exit IP", policy.exitIpRoutePolicy) { r ->
+                addRouteRow(content, getString(R.string.nc_route_exit_ip), policy.exitIpRoutePolicy) { r ->
                     updatePolicy { it.copy(exitIpRoutePolicy = r) }
                 }
-                addRouteRow(content, "Прочее служебное (WARP, PerApp список)", policy.otherServiceRoutePolicy) { r ->
+                addRouteRow(content, getString(R.string.nc_route_other), policy.otherServiceRoutePolicy) { r ->
                     updatePolicy { it.copy(otherServiceRoutePolicy = r) }
                 }
                 addSwitchRow(
                     content,
-                    "Прямой DNS-fallback на DNS оператора и IP Яндекса",
-                    "Обходит блокировку DoT/Private DNS при проверке БС (UDP:53 + TLS:443)",
+                    getString(R.string.nc_dns_fallback_title),
+                    getString(R.string.nc_dns_fallback_sub),
                     policy.whitelistDnsFallbackEnabled
                 ) { checked ->
                     updatePolicy { it.copy(whitelistDnsFallbackEnabled = checked) }
                 }
                 addSwitchRow(
                     content,
-                    "NetworkCallback только при вкл. Heartbeat",
-                    "Не слушать события смены сети, если Heartbeat Failover выключен",
+                    getString(R.string.nc_net_cb_failover_title),
+                    getString(R.string.nc_net_cb_failover_sub),
                     policy.networkCallbackOnlyWhenFailoverEnabled
                 ) { checked ->
                     updatePolicy { it.copy(networkCallbackOnlyWhenFailoverEnabled = checked) }
@@ -241,78 +241,101 @@ class NetworkControlActivity : BaseActivity() {
         // 2. Фоновые обновления и синхронизация
         addSectionCard(
             id = "updates",
-            title = "2. Фоновые обновления и синхронизация",
-            subtitle = "Подписки, манифест дефолтных серверов, релизы и geo-базы",
+            title = getString(R.string.nc_sec2_title),
+            subtitle = getString(R.string.nc_sec2_sub),
             builder = { content ->
                 addSwitchRow(
                     content,
-                    "Автообновление подписок",
-                    "Периодическая загрузка активных подписок",
+                    getString(R.string.nc_sub_auto_title),
+                    getString(R.string.nc_sub_auto_sub),
                     policy.subAutoUpdateEnabled
                 ) { checked ->
                     updatePolicy { it.copy(subAutoUpdateEnabled = checked) }
                 }
+                val subIntDisplay = if (policy.subUpdateIntervalMinutes >= 60 && policy.subUpdateIntervalMinutes % 60 == 0) {
+                    getString(R.string.nc_unit_hour, policy.subUpdateIntervalMinutes / 60)
+                } else {
+                    getString(R.string.nc_unit_min, policy.subUpdateIntervalMinutes)
+                }
                 addChoiceRow(
                     content,
-                    "Интервал обновления подписок",
-                    "${policy.subUpdateIntervalMinutes} мин",
-                    listOf("15 мин" to 15, "30 мин" to 30, "1 час" to 60, "3 часа" to 180, "6 часов" to 360, "12 часов" to 720, "24 часа" to 1440)
+                    getString(R.string.nc_sub_interval_title),
+                    subIntDisplay,
+                    listOf(
+                        getString(R.string.nc_unit_min, 15) to 15,
+                        getString(R.string.nc_unit_min, 30) to 30,
+                        getString(R.string.nc_unit_hour, 1) to 60,
+                        getString(R.string.nc_unit_hour, 3) to 180,
+                        getString(R.string.nc_unit_hour, 6) to 360,
+                        getString(R.string.nc_unit_hour, 12) to 720,
+                        getString(R.string.nc_unit_hour, 24) to 1440
+                    )
                 ) { v ->
                     updatePolicy { it.copy(subUpdateIntervalMinutes = v) }
                 }
                 addSwitchRow(
                     content,
-                    "Обновление при закрытом приложении (WorkManager)",
-                    "Разрешить фонового воркера Android, когда UI закрыт",
+                    getString(R.string.nc_sub_bg_closed_title),
+                    getString(R.string.nc_sub_bg_closed_sub),
                     policy.subBackgroundWhenAppClosed
                 ) { checked ->
                     updatePolicy { it.copy(subBackgroundWhenAppClosed = checked) }
                 }
                 addSwitchRow(
                     content,
-                    "Подкачка новых/изменённых подписок при старте",
-                    "Автозагрузка дефолтных подписок при запуске приложения",
+                    getString(R.string.nc_sub_startup_title),
+                    getString(R.string.nc_sub_startup_sub),
                     policy.subUpdateOnStartup
                 ) { checked ->
                     updatePolicy { it.copy(subUpdateOnStartup = checked) }
                 }
                 addSwitchRow(
                     content,
-                    "Синхронизация списка дефолтных подписок (subscriptions.json)",
-                    "Загрузка актуального списка встроенных подписок из репозитория",
+                    getString(R.string.nc_remote_defaults_title),
+                    getString(R.string.nc_remote_defaults_sub),
                     policy.remoteDefaultsSyncEnabled
                 ) { checked ->
                     updatePolicy { it.copy(remoteDefaultsSyncEnabled = checked) }
                 }
                 addChoiceRow(
                     content,
-                    "Интервал синхронизации subscriptions.json",
-                    "${policy.remoteDefaultsSyncIntervalDays} дн.",
-                    listOf("1 день" to 1, "7 дней" to 7, "30 дней" to 30)
+                    getString(R.string.nc_remote_defaults_interval_title),
+                    getString(R.string.nc_unit_day, policy.remoteDefaultsSyncIntervalDays),
+                    listOf(
+                        getString(R.string.nc_unit_day, 1) to 1,
+                        getString(R.string.nc_unit_day, 7) to 7,
+                        getString(R.string.nc_unit_day, 30) to 30
+                    )
                 ) { v ->
                     updatePolicy { it.copy(remoteDefaultsSyncIntervalDays = v) }
                 }
                 addSwitchRow(
                     content,
-                    "Проверка обновлений приложения",
-                    "Уведомление о новых версиях ProBel",
+                    getString(R.string.nc_app_update_title),
+                    getString(R.string.nc_app_update_sub),
                     policy.appUpdateCheckEnabled
                 ) { checked ->
                     updatePolicy { it.copy(appUpdateCheckEnabled = checked) }
                 }
                 addSwitchRow(
                     content,
-                    "Проверять обновления при старте",
-                    "Запрос к GitHub Releases при открытии главного экрана",
+                    getString(R.string.nc_app_update_startup_title),
+                    getString(R.string.nc_app_update_startup_sub),
                     policy.appUpdateCheckOnStartup
                 ) { checked ->
                     updatePolicy { it.copy(appUpdateCheckOnStartup = checked) }
                 }
                 addChoiceRow(
                     content,
-                    "Автообновление Geo-баз (geoip / geosite)",
-                    if (policy.geoAutoUpdateDays == 0) "Выключено" else "Раз в ${policy.geoAutoUpdateDays} дн.",
-                    listOf("Выкл" to 0, "1 день" to 1, "7 дней" to 7, "14 дней" to 14, "30 дней" to 30)
+                    getString(R.string.nc_geo_auto_title),
+                    if (policy.geoAutoUpdateDays == 0) getString(R.string.nc_off) else getString(R.string.nc_geo_every_days, policy.geoAutoUpdateDays),
+                    listOf(
+                        getString(R.string.nc_off) to 0,
+                        getString(R.string.nc_unit_day, 1) to 1,
+                        getString(R.string.nc_unit_day, 7) to 7,
+                        getString(R.string.nc_unit_day, 14) to 14,
+                        getString(R.string.nc_unit_day, 30) to 30
+                    )
                 ) { v ->
                     updatePolicy { it.copy(geoAutoUpdateDays = v) }
                 }
@@ -322,70 +345,70 @@ class NetworkControlActivity : BaseActivity() {
         // 3. Живучесть туннеля
         addSectionCard(
             id = "failover",
-            title = "3. Живучесть туннеля (Heartbeat и Failover)",
-            subtitle = "Контроль обрывов, пробуждение и фоновые пробы слотов",
+            title = getString(R.string.nc_sec3_title),
+            subtitle = getString(R.string.nc_sec3_sub),
             builder = { content ->
                 addSwitchRow(
                     content,
-                    "Heartbeat (Auto-Failover)",
-                    "Периодическая проверка живости туннеля и автопереключение",
+                    getString(R.string.nc_heartbeat_title),
+                    getString(R.string.nc_heartbeat_sub),
                     policy.heartbeatEnabled
                 ) { checked ->
                     updatePolicy { it.copy(heartbeatEnabled = checked) }
                 }
                 addChoiceRow(
                     content,
-                    "Интервал Heartbeat",
-                    "${policy.heartbeatIntervalSec} сек",
-                    listOf("10 сек" to 10, "30 сек" to 30, "60 сек" to 60, "120 сек" to 120, "300 сек" to 300)
+                    getString(R.string.nc_heartbeat_interval_title),
+                    getString(R.string.nc_unit_sec, policy.heartbeatIntervalSec),
+                    listOf(10, 30, 60, 120, 300).map { getString(R.string.nc_unit_sec, it) to it }
                 ) { v ->
                     updatePolicy { it.copy(heartbeatIntervalSec = v) }
                 }
                 addSwitchRow(
                     content,
-                    "Двойной «прогретый» запрос 204",
-                    "Делает 2-й запрос для точного RTT (отключение экономит 50% проб)",
+                    getString(R.string.nc_warm_probe_title),
+                    getString(R.string.nc_warm_probe_sub),
                     policy.heartbeatWarmDoubleProbe
                 ) { checked ->
                     updatePolicy { it.copy(heartbeatWarmDoubleProbe = checked) }
                 }
                 addSwitchRow(
                     content,
-                    "Wakeup-пробы (экран / разблокировка / Doze)",
-                    "Мгновенная проверка туннеля при включении экрана",
+                    getString(R.string.nc_wakeup_title),
+                    getString(R.string.nc_wakeup_sub),
                     policy.wakeupProbeEnabled
                 ) { checked ->
                     updatePolicy { it.copy(wakeupProbeEnabled = checked) }
                 }
                 addSwitchRow(
                     content,
-                    "Детектор затыка трафика (Traffic Stall)",
-                    "Экспресс-проверка при наличии исходящего и отсутствии входящего трафика",
+                    getString(R.string.nc_stall_title),
+                    getString(R.string.nc_stall_sub),
                     policy.trafficStallEnabled
                 ) { checked ->
                     updatePolicy { it.copy(trafficStallEnabled = checked) }
                 }
                 addChoiceRow(
                     content,
-                    "Multi-Tunnel: интервал проверки резервов",
-                    "${policy.multiTunnelStandbyIntervalSec} сек",
-                    listOf("15 сек" to 15, "25 сек" to 25, "60 сек" to 60, "90 сек" to 90, "180 сек" to 180)
+                    getString(R.string.nc_mt_interval_title),
+                    getString(R.string.nc_unit_sec, policy.multiTunnelStandbyIntervalSec),
+                    listOf(15, 25, 60, 90, 180).map { getString(R.string.nc_unit_sec, it) to it }
                 ) { v ->
                     updatePolicy { it.copy(multiTunnelStandbyIntervalSec = v) }
                 }
                 addSwitchRow(
                     content,
-                    "Multi-Tunnel: автопополнение резервов",
-                    "Автоматический подбор замены при падении standby-слота",
+                    getString(R.string.nc_mt_replenish_title),
+                    getString(R.string.nc_mt_replenish_sub),
                     policy.multiTunnelAutoReplenish
                 ) { checked ->
                     updatePolicy { it.copy(multiTunnelAutoReplenish = checked) }
                 }
                 addChoiceRow(
                     content,
-                    "Xray Observatory (PolicyGroup)",
-                    "${policy.xrayObservatoryIntervalSec} сек",
-                    listOf("60 сек" to 60, "180 сек" to 180, "300 сек" to 300, "600 сек" to 600)
+                    getString(R.string.nc_observatory_title),
+                    getString(R.string.nc_unit_sec, policy.xrayObservatoryIntervalSec),
+                    listOf(60, 180, 300, 600).map { getString(R.string.nc_unit_sec, it) to it }
                 ) { v ->
                     updatePolicy { it.copy(xrayObservatoryIntervalSec = v) }
                 }
@@ -395,56 +418,56 @@ class NetworkControlActivity : BaseActivity() {
         // 4. Проверка сети, арбитраж и Exit IP
         addSectionCard(
             id = "network",
-            title = "4. Проверка сети, арбитраж и Exit IP",
-            subtitle = "Детектор БС/ЧС, восстановление при обрывах и определение IP",
+            title = getString(R.string.nc_sec4_title),
+            subtitle = getString(R.string.nc_sec4_sub),
             builder = { content ->
                 addSwitchRow(
                     content,
-                    "⚠️ Стартовая проверка сети (БС / ЧС)",
-                    "Критично: отключение ломает автоопределение БС/ЧС и половину сценариев",
+                    getString(R.string.nc_startup_net_title),
+                    getString(R.string.nc_startup_net_sub),
                     policy.startupNetworkCheckEnabled
                 ) { checked ->
                     updatePolicy { it.copy(startupNetworkCheckEnabled = checked) }
                 }
                 addSwitchRow(
                     content,
-                    "⚠️ Арбитраж физической сети при сбоях",
-                    "Проверяет реальный интернет мимо VPN перед переключением сервера",
+                    getString(R.string.nc_net_arb_title),
+                    getString(R.string.nc_net_arb_sub),
                     policy.networkArbitrationEnabled
                 ) { checked ->
                     updatePolicy { it.copy(networkArbitrationEnabled = checked) }
                 }
                 addChoiceRow(
                     content,
-                    "Интервал Offline Recovery",
-                    "${policy.offlineRecoveryIntervalSec} сек",
-                    listOf("6 сек" to 6, "20 сек" to 20, "60 сек" to 60)
+                    getString(R.string.nc_offline_rec_title),
+                    getString(R.string.nc_unit_sec, policy.offlineRecoveryIntervalSec),
+                    listOf(6, 20, 60).map { getString(R.string.nc_unit_sec, it) to it }
                 ) { v ->
                     updatePolicy { it.copy(offlineRecoveryIntervalSec = v) }
                 }
                 addChoiceRow(
                     content,
-                    "Интервал Killswitch Recovery",
-                    "${policy.killswitchRecoveryIntervalSec} сек",
-                    listOf("15 сек" to 15, "45 сек" to 45, "120 сек" to 120)
+                    getString(R.string.nc_ks_rec_title),
+                    getString(R.string.nc_unit_sec, policy.killswitchRecoveryIntervalSec),
+                    listOf(15, 45, 120).map { getString(R.string.nc_unit_sec, it) to it }
                 ) { v ->
                     updatePolicy { it.copy(killswitchRecoveryIntervalSec = v) }
                 }
                 val exitIpLabel = when (policy.exitIpPolicy) {
-                    ExitIpPolicy.AUTO -> "Авто (всегда)"
-                    ExitIpPolicy.ON_VPN_CONNECT -> "Только при активном VPN"
-                    ExitIpPolicy.MANUAL_ONLY -> "Только вручную (GeekMode)"
-                    ExitIpPolicy.DISABLED -> "Выключено"
+                    ExitIpPolicy.AUTO -> getString(R.string.nc_exit_ip_auto)
+                    ExitIpPolicy.ON_VPN_CONNECT -> getString(R.string.nc_exit_ip_vpn)
+                    ExitIpPolicy.MANUAL_ONLY -> getString(R.string.nc_exit_ip_manual)
+                    ExitIpPolicy.DISABLED -> getString(R.string.nc_off)
                 }
                 addChoiceRow(
                     content,
-                    "Запрос Exit IP (флаг и IP туннеля)",
+                    getString(R.string.nc_exit_ip_title),
                     exitIpLabel,
                     listOf(
-                        "Авто (всегда)" to ExitIpPolicy.AUTO,
-                        "Только при активном VPN" to ExitIpPolicy.ON_VPN_CONNECT,
-                        "Только вручную" to ExitIpPolicy.MANUAL_ONLY,
-                        "Выключено" to ExitIpPolicy.DISABLED
+                        getString(R.string.nc_exit_ip_auto) to ExitIpPolicy.AUTO,
+                        getString(R.string.nc_exit_ip_vpn) to ExitIpPolicy.ON_VPN_CONNECT,
+                        getString(R.string.nc_exit_ip_manual) to ExitIpPolicy.MANUAL_ONLY,
+                        getString(R.string.nc_off) to ExitIpPolicy.DISABLED
                     )
                 ) { v ->
                     updatePolicy { it.copy(exitIpPolicy = v) }
@@ -455,20 +478,20 @@ class NetworkControlActivity : BaseActivity() {
         // 5. Фоновая верификация и эндпоинты
         addSectionCard(
             id = "endpoints",
-            title = "5. Фоновая верификация и эндпоинты",
-            subtitle = "Докеширование VIP-серверов и адреса проверочных серверов",
+            title = getString(R.string.nc_sec5_title),
+            subtitle = getString(R.string.nc_sec5_sub),
             builder = { content ->
                 addSwitchRow(
                     content,
-                    "Фоновое докеширование VIP-серверов после подключения",
-                    "Подбирает запасные серверы сразу после коннекта SmartConnect",
+                    getString(R.string.nc_vip_cache_title),
+                    getString(R.string.nc_vip_cache_sub),
                     policy.vipBackgroundCacheEnabled
                 ) { checked ->
                     updatePolicy { it.copy(vipBackgroundCacheEnabled = checked) }
                 }
                 addChoiceRow(
                     content,
-                    "Кол-во кандидатов докеширования",
+                    getString(R.string.nc_vip_count_title),
                     "${policy.vipBackgroundCacheMaxCount}",
                     listOf("1" to 1, "2" to 2, "3" to 3, "5" to 5)
                 ) { v ->
@@ -476,8 +499,8 @@ class NetworkControlActivity : BaseActivity() {
                 }
                 addSwitchRow(
                     content,
-                    "Speedtest при докешировании",
-                    "Если выкл — проверяется только лёгкий 204 без скачивания 2 МБ",
+                    getString(R.string.nc_vip_speed_title),
+                    getString(R.string.nc_vip_speed_sub),
                     policy.vipBackgroundCacheWithSpeedtest
                 ) { checked ->
                     updatePolicy { it.copy(vipBackgroundCacheWithSpeedtest = checked) }
@@ -485,25 +508,25 @@ class NetworkControlActivity : BaseActivity() {
 
                 val delayUrl = MmkvManager.decodeSettingsString(AppConfig.PREF_DELAY_TEST_URL)
                     ?.takeIf { it.isNotBlank() } ?: AppConfig.DELAY_TEST_URL
-                addEditRow(content, "URL 204-пробы задержки", delayUrl) { value ->
+                addEditRow(content, getString(R.string.nc_url_delay), delayUrl) { value ->
                     MmkvManager.encodeSettings(AppConfig.PREF_DELAY_TEST_URL, value)
                     renderPolicy()
                 }
                 val netUrl1 = MmkvManager.decodeSettingsString(AppConfig.PREF_NETWORK_CHECK_URL_1, "google.com")
                     ?.takeIf { it.isNotBlank() } ?: "google.com"
-                addEditRow(content, "URL проверки сети №1 (зарубежный)", netUrl1) { value ->
+                addEditRow(content, getString(R.string.nc_url_net1), netUrl1) { value ->
                     MmkvManager.encodeSettings(AppConfig.PREF_NETWORK_CHECK_URL_1, value)
                     renderPolicy()
                 }
                 val netUrl2 = MmkvManager.decodeSettingsString(AppConfig.PREF_NETWORK_CHECK_URL_2, "ya.ru")
                     ?.takeIf { it.isNotBlank() } ?: "ya.ru"
-                addEditRow(content, "URL проверки сети №2 (белый список)", netUrl2) { value ->
+                addEditRow(content, getString(R.string.nc_url_net2), netUrl2) { value ->
                     MmkvManager.encodeSettings(AppConfig.PREF_NETWORK_CHECK_URL_2, value)
                     renderPolicy()
                 }
                 val ipApiUrl = MmkvManager.decodeSettingsString(AppConfig.PREF_IP_API_URL)
                     ?.takeIf { it.isNotBlank() } ?: AppConfig.IP_API_URL
-                addEditRow(content, "URL API определения Exit IP", ipApiUrl) { value ->
+                addEditRow(content, getString(R.string.nc_url_exit_ip), ipApiUrl) { value ->
                     MmkvManager.encodeSettings(AppConfig.PREF_IP_API_URL, value)
                     renderPolicy()
                 }
@@ -656,7 +679,7 @@ class NetworkControlActivity : BaseActivity() {
             setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodyMedium)
         }
         val tvVal = TextView(this).apply {
-            text = "Текущее: $currentDisplay"
+            text = getString(R.string.nc_current_value, currentDisplay)
             setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodySmall)
             alpha = 0.78f
         }
