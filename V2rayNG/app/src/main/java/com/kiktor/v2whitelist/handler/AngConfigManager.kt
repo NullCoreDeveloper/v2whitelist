@@ -12,6 +12,10 @@ import com.kiktor.v2whitelist.AppConfig.HY2
 import com.kiktor.v2whitelist.R
 import com.kiktor.v2whitelist.core.config.security.ParseGuard
 import com.kiktor.v2whitelist.core.config.security.XrayConfigSanitizer
+import com.kiktor.v2whitelist.core.model.logger.GeekModeLogger
+import com.kiktor.v2whitelist.core.subscription.network.HwidException
+import com.kiktor.v2whitelist.core.subscription.network.HwidResponseError
+import com.kiktor.v2whitelist.core.subscription.network.HwidSupport
 import com.kiktor.v2whitelist.enums.EConfigType
 import com.kiktor.v2whitelist.dto.ProfileItem
 import com.kiktor.v2whitelist.dto.SubscriptionCache
@@ -31,6 +35,64 @@ import com.kiktor.v2whitelist.util.Utils
 import java.net.URI
 
 object AngConfigManager {
+
+    private val lastHwidErrors = java.util.concurrent.ConcurrentHashMap<String, HwidResponseError>()
+
+    fun consumeLastHwidError(subGuidOrId: String): HwidResponseError? {
+        return lastHwidErrors.remove(subGuidOrId) ?: lastHwidErrors.remove("custom_sub_$subGuidOrId")
+    }
+
+    fun peekLastHwidError(subGuidOrId: String): HwidResponseError? {
+        return lastHwidErrors[subGuidOrId] ?: lastHwidErrors["custom_sub_$subGuidOrId"]
+    }
+
+    private suspend fun fetchMirrorContent(
+        singleUrl: String,
+        urlFixed: String,
+        userAgent: String?,
+        timeoutMs: Int,
+        socksPort: Int,
+        httpPort: Int,
+        allowDirect: Boolean,
+        onlyViaVpn: Boolean,
+        allowYandexFallback: Boolean,
+        extraHeaders: Map<String, String>
+    ): String {
+        var result = ""
+        if (socksPort > 0) {
+            try {
+                result = HttpUtil.getUrlContentViaSocks(urlFixed, userAgent, timeoutMs, socksPort, extraHeaders)
+            } catch (e: HwidException) {
+                throw e
+            } catch (e: Exception) {
+                Log.d(AppConfig.TAG, "SOCKS5 ($socksPort) failed for $singleUrl: ${e.message}")
+            }
+        }
+        if (result.isEmpty() && httpPort > 0) {
+            try {
+                result = HttpUtil.getUrlContentWithUserAgent(urlFixed, userAgent, timeoutMs, httpPort, extraHeaders)
+            } catch (e: HwidException) {
+                throw e
+            } catch (e: Exception) {
+                Log.d(AppConfig.TAG, "HTTP ($httpPort) failed for $singleUrl: ${e.message}")
+            }
+        }
+        if (result.isEmpty() && allowDirect) {
+            try {
+                result = HttpUtil.getUrlContentWithUserAgent(urlFixed, userAgent, timeoutMs, extraHeaders = extraHeaders)
+            } catch (e: HwidException) {
+                throw e
+            } catch (e: Exception) {
+                Log.d(AppConfig.TAG, "Direct failed for $singleUrl: ${e.message}")
+            }
+            if (allowYandexFallback && result.isEmpty() && !onlyViaVpn && MmkvManager.decodeSettingsBool(AppConfig.PREF_UPDATE_VIA_YANDEX_ON_BS, false)) {
+                try {
+                    result = YandexTranslateUpdater.fetchContentViaYandex(singleUrl, 8000).orEmpty()
+                } catch (_: Exception) {}
+            }
+        }
+        return result
+    }
 
 
     /**
@@ -645,11 +707,17 @@ object AngConfigManager {
                 return 0
             }
             
+            lastHwidErrors.remove(it.guid)
             val urls = it.subscription.url.split("|").map { url -> url.trim() }.filter { url -> url.isNotEmpty() }
             if (urls.isEmpty()) return 0
             
             Log.i(AppConfig.TAG, "Updating sub '${it.subscription.remarks}' via ${urls.size} mirrors (sequential=$sequential)")
             val userAgent = it.subscription.userAgent
+            val extraHeaders = if (it.subscription.sendHwid) {
+                HwidSupport.buildHeaders(MmkvManager.getDeviceHwidInfo())
+            } else {
+                emptyMap()
+            }
             var configText = ""
             val onlyViaVpn = MmkvManager.decodeSettingsBool(AppConfig.PREF_UPDATE_SUB_ONLY_VIA_VPN, false)
             val allowDirect = SubscriptionHelper.shouldAllowDirect(onlyViaVpn, allowDirectViaSystemVpn)
@@ -666,37 +734,28 @@ object AngConfigManager {
                             if (!Utils.isValidUrl(urlFixed)) {
                                 if (!it.subscription.allowInsecureUrl && !Utils.isValidSubUrl(urlFixed)) continue
                             }
-                            var result = ""
-                            // 1. SOCKS5 Proxy
-                            if (socksPort > 0) {
-                                try {
-                                    result = HttpUtil.getUrlContentViaSocks(urlFixed, userAgent, 6000, socksPort)
-                                } catch (e: Exception) {
-                                    Log.d(AppConfig.TAG, "Sequential SOCKS5 ($socksPort) failed for $singleUrl: ${e.message}")
-                                }
-                            }
-                            // 2. HTTP Proxy
-                            if (result.isEmpty() && httpPort > 0) {
-                                try {
-                                    result = HttpUtil.getUrlContentWithUserAgent(urlFixed, userAgent, 6000, httpPort)
-                                } catch (e: Exception) {
-                                    Log.d(AppConfig.TAG, "Sequential HTTP ($httpPort) failed for $singleUrl: ${e.message}")
-                                }
-                            }
-                            // 3. Direct (только если не включено обновление исключительно через VPN или активен сторонний системный VPN)
-                            if (result.isEmpty() && allowDirect) {
-                                try {
-                                    result = HttpUtil.getUrlContentWithUserAgent(urlFixed, userAgent, 6000)
-                                } catch (e: Exception) {
-                                    Log.d(AppConfig.TAG, "Sequential direct failed for $singleUrl: ${e.message}")
-                                }
-                            }
+                            val result = fetchMirrorContent(
+                                singleUrl = singleUrl,
+                                urlFixed = urlFixed,
+                                userAgent = userAgent,
+                                timeoutMs = 6000,
+                                socksPort = socksPort,
+                                httpPort = httpPort,
+                                allowDirect = allowDirect,
+                                onlyViaVpn = onlyViaVpn,
+                                allowYandexFallback = false,
+                                extraHeaders = extraHeaders
+                            )
                             if (result.isNotEmpty()) {
                                 Log.i(AppConfig.TAG, "Sequential mirror succeeded: $singleUrl")
                                 configText = result
                                 return@runBlocking // нашли — выходим сразу
                             }
                             Log.d(AppConfig.TAG, "Sequential mirror failed: $singleUrl")
+                        } catch (e: HwidException) {
+                            lastHwidErrors[it.guid] = e.error
+                            GeekModeLogger.log("Subscriptions", "${it.subscription.remarks}: HWID error ${e.error}")
+                            return@runBlocking
                         } catch (e: Exception) {
                             Log.d(AppConfig.TAG, "Sequential mirror error: $singleUrl — ${e.message}")
                         }
@@ -713,45 +772,32 @@ object AngConfigManager {
                     val jobs = urls.map { singleUrl ->
                         @OptIn(DelicateCoroutinesApi::class)
                         GlobalScope.launch(Dispatchers.IO) {
-                            var result = ""
                             try {
                                 val urlFixed = HttpUtil.toIdnUrl(singleUrl)
                                 if (!Utils.isValidUrl(urlFixed)) {
                                     if (!it.subscription.allowInsecureUrl && !Utils.isValidSubUrl(urlFixed)) return@launch
                                 }
-
-                                // Если VPN активен (socksPort > 0), сразу опрашиваем через локальный прокси
-                                if (socksPort > 0) {
-                                    try {
-                                        result = HttpUtil.getUrlContentViaSocks(urlFixed, userAgent, 7000, socksPort)
-                                    } catch (e: Exception) {
-                                        Log.d(AppConfig.TAG, "Parallel SOCKS5 ($socksPort) failed for $singleUrl: ${e.message}")
-                                    }
-                                }
-                                if (result.isEmpty() && httpPort > 0) {
-                                    try {
-                                        result = HttpUtil.getUrlContentWithUserAgent(urlFixed, userAgent, 7000, httpPort)
-                                    } catch (e: Exception) {
-                                        Log.d(AppConfig.TAG, "Parallel HTTP ($httpPort) failed for $singleUrl: ${e.message}")
-                                    }
-                                }
-
-                                // Если через прокси не удалось или VPN не включен (socksPort == 0) — пробуем напрямую
-                                if (result.isEmpty() && allowDirect) {
-                                    try {
-                                        result = HttpUtil.getUrlContentWithUserAgent(urlFixed, userAgent, 7000)
-                                    } catch (e: Exception) {
-                                        Log.d(AppConfig.TAG, "Parallel direct failed for $singleUrl: ${e.message}")
-                                    }
-                                    if (result.isEmpty() && !onlyViaVpn && MmkvManager.decodeSettingsBool(AppConfig.PREF_UPDATE_VIA_YANDEX_ON_BS, false)) {
-                                        try { result = YandexTranslateUpdater.fetchContentViaYandex(singleUrl, 8000).orEmpty() } catch (_: Exception) {}
-                                    }
-                                }
+                                val result = fetchMirrorContent(
+                                    singleUrl = singleUrl,
+                                    urlFixed = urlFixed,
+                                    userAgent = userAgent,
+                                    timeoutMs = 7000,
+                                    socksPort = socksPort,
+                                    httpPort = httpPort,
+                                    allowDirect = allowDirect,
+                                    onlyViaVpn = onlyViaVpn,
+                                    allowYandexFallback = true,
+                                    extraHeaders = extraHeaders
+                                )
 
                                 if (result.isNotEmpty()) {
                                     Log.i(AppConfig.TAG, "Mirror WON the race: $singleUrl")
                                     channel.trySend(result)
                                 }
+                            } catch (e: HwidException) {
+                                lastHwidErrors[it.guid] = e.error
+                                GeekModeLogger.log("Subscriptions", "${it.subscription.remarks}: HWID error ${e.error}")
+                                channel.trySend("")
                             } catch (e: Exception) {
                                 Log.d(AppConfig.TAG, "Mirror failed: $singleUrl")
                             } finally {

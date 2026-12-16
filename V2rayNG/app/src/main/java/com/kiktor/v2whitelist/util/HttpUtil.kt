@@ -4,6 +4,11 @@ import android.util.Log
 import com.kiktor.v2whitelist.AppConfig
 import com.kiktor.v2whitelist.AppConfig.LOOPBACK
 import com.kiktor.v2whitelist.BuildConfig
+import com.kiktor.v2whitelist.core.subscription.network.GitHostAuthHelper
+import com.kiktor.v2whitelist.core.subscription.network.GitHostAuthTokens
+import com.kiktor.v2whitelist.core.subscription.network.HwidException
+import com.kiktor.v2whitelist.core.subscription.network.HwidResponseError
+import com.kiktor.v2whitelist.core.subscription.network.HwidSupport
 import com.kiktor.v2whitelist.core.subscription.network.NetworkSecurityGuard
 import com.kiktor.v2whitelist.handler.MmkvManager
 import com.kiktor.v2whitelist.util.Utils.encode
@@ -149,14 +154,21 @@ object HttpUtil {
      * Retrieves the content of a URL as a string with a custom User-Agent header.
      */
     @Throws(IOException::class)
-    fun getUrlContentWithUserAgent(url: String?, userAgent: String?, timeout: Int = 15000, httpPort: Int = 0): String {
+    fun getUrlContentWithUserAgent(
+        url: String?,
+        userAgent: String?,
+        timeout: Int = 15000,
+        httpPort: Int = 0,
+        extraHeaders: Map<String, String> = emptyMap()
+    ): String {
         return fetchUrlWithRedirects(
             url = url,
             userAgent = userAgent,
             timeout = timeout,
             proxyPort = httpPort,
             proxyType = Proxy.Type.HTTP,
-            allowCustomUserAgent = true
+            allowCustomUserAgent = true,
+            extraHeaders = extraHeaders
         )
     }
 
@@ -269,15 +281,68 @@ object HttpUtil {
      * @param socksPort Порт SOCKS5 прокси (обычно 10808).
      */
     @Throws(IOException::class)
-    fun getUrlContentViaSocks(url: String?, userAgent: String?, timeout: Int = 10000, socksPort: Int): String {
+    fun getUrlContentViaSocks(
+        url: String?,
+        userAgent: String?,
+        timeout: Int = 10000,
+        socksPort: Int,
+        extraHeaders: Map<String, String> = emptyMap()
+    ): String {
         return fetchUrlWithRedirects(
             url = url,
             userAgent = userAgent,
             timeout = timeout,
             proxyPort = socksPort,
             proxyType = Proxy.Type.SOCKS,
-            allowCustomUserAgent = false
+            allowCustomUserAgent = false,
+            extraHeaders = extraHeaders
         )
+    }
+
+    fun getGitHostAuthTokens(): GitHostAuthTokens = GitHostAuthTokens(
+        githubToken = MmkvManager.decodeSettingsString(AppConfig.PREF_TOKEN_GITHUB).orEmpty(),
+        gitlabToken = MmkvManager.decodeSettingsString(AppConfig.PREF_TOKEN_GITLAB).orEmpty(),
+        codebergToken = MmkvManager.decodeSettingsString(AppConfig.PREF_TOKEN_CODEBERG).orEmpty()
+    )
+
+    fun openStreamWithSafeRedirects(
+        urlStr: String,
+        port: Int,
+        connectTimeout: Int = 20000,
+        readTimeout: Int = 120000
+    ): HttpURLConnection? {
+        var current = NetworkSecurityGuard.validateExternalUrlString(urlStr, allowHttp = false) ?: return null
+        val tokens = getGitHostAuthTokens()
+
+        repeat(NetworkSecurityGuard.MAX_REDIRECTS + 1) {
+            val conn = createProxyConnection(
+                urlStr = current,
+                port = port,
+                connectTimeout = connectTimeout,
+                readTimeout = readTimeout,
+                needStream = false
+            ) ?: return null
+            conn.setRequestProperty("User-Agent", "v2whitelist-android")
+            if (runCatching { URI(current).userInfo }.getOrNull().isNullOrBlank()) {
+                GitHostAuthHelper.authHeadersForUrl(current, tokens).forEach { (k, v) ->
+                    conn.setRequestProperty(k, v)
+                }
+            }
+            conn.connect()
+            val code = conn.responseCode
+            if (code in 300..399) {
+                val location = resolveLocation(conn)
+                conn.disconnect()
+                current = try {
+                    NetworkSecurityGuard.validateRedirectString(current, location, allowHttp = false)
+                } catch (_: IllegalArgumentException) {
+                    return null
+                }
+            } else {
+                return conn
+            }
+        }
+        return null
     }
 
     @Throws(IOException::class)
@@ -287,10 +352,12 @@ object HttpUtil {
         timeout: Int,
         proxyPort: Int,
         proxyType: Proxy.Type,
-        allowCustomUserAgent: Boolean
+        allowCustomUserAgent: Boolean,
+        extraHeaders: Map<String, String> = emptyMap()
     ): String {
         var current = NetworkSecurityGuard.validateExternalUrlString(url, allowHttp = true)
             ?: throw IOException("Invalid or blocked URL")
+        val gitTokens = getGitHostAuthTokens()
 
         repeat(NetworkSecurityGuard.MAX_REDIRECTS + 1) {
             val conn = createProxyConnection(
@@ -312,9 +379,27 @@ object HttpUtil {
                 else -> "v2rayNG/${BuildConfig.VERSION_NAME}"
             }
             conn.setRequestProperty("User-agent", finalUserAgent)
+            extraHeaders.forEach { (k, v) ->
+                conn.setRequestProperty(k, v)
+            }
+            if (runCatching { URI(current).userInfo }.getOrNull().isNullOrBlank()) {
+                GitHostAuthHelper.authHeadersForUrl(current, gitTokens).forEach { (k, v) ->
+                    conn.setRequestProperty(k, v)
+                }
+            }
             conn.connect()
 
             val responseCode = conn.responseCode
+            val hwidErr = HwidSupport.detectResponseError(
+                mapOf(
+                    HwidSupport.HEADER_RESP_MAX_DEVICES to conn.getHeaderField(HwidSupport.HEADER_RESP_MAX_DEVICES),
+                    HwidSupport.HEADER_RESP_NOT_SUPPORTED to conn.getHeaderField(HwidSupport.HEADER_RESP_NOT_SUPPORTED)
+                )
+            )
+            if (hwidErr != null) {
+                conn.disconnect()
+                throw HwidException(hwidErr, hwidErr.name)
+            }
             when (responseCode) {
                 in 300..399 -> {
                     val location = resolveLocation(conn)

@@ -51,6 +51,7 @@ class SubEditActivity : BaseActivity() {
         binding.chkEnable.isChecked = subItem.enabled
         binding.autoUpdateCheck.isChecked = subItem.autoUpdate
         binding.allowInsecureUrl.isChecked = subItem.allowInsecureUrl
+        binding.chkSendHwid.isChecked = subItem.sendHwid
         binding.etPreProfile.text = Utils.getEditable(subItem.prevProfile)
         binding.etNextProfile.text = Utils.getEditable(subItem.nextProfile)
         binding.etSharePercent.text = Utils.getEditable(subItem.sharePercent?.toString() ?: "")
@@ -65,6 +66,7 @@ class SubEditActivity : BaseActivity() {
         binding.etUrl.text = null
         binding.etFilter.text = null
         binding.chkEnable.isChecked = true
+        binding.chkSendHwid.isChecked = false
         binding.etPreProfile.text = null
         binding.etNextProfile.text = null
         binding.etSharePercent.text = null
@@ -86,6 +88,7 @@ class SubEditActivity : BaseActivity() {
         subItem.prevProfile = binding.etPreProfile.text.toString()
         subItem.nextProfile = binding.etNextProfile.text.toString()
         subItem.allowInsecureUrl = binding.allowInsecureUrl.isChecked
+        subItem.sendHwid = binding.chkSendHwid.isChecked
         
         val sharePercentStr = binding.etSharePercent.text.toString()
         subItem.sharePercent = if (sharePercentStr.isNotBlank()) sharePercentStr.toIntOrNull() else null

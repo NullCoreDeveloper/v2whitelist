@@ -118,5 +118,12 @@
             android:layout_height="wrap_content"
             android:text="@string/scenario_chip_blacklist" />
 
+        <com.google.android.material.checkbox.MaterialCheckBox
+            android:id="@+id/cb_send_hwid"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/sub_send_hwid_title" />
+
     </LinearLayout>
 </ScrollView>

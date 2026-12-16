@@ -1152,4 +1152,25 @@
     <string name="esap_empty_state">Данных для этого среза пока нет. Выполните полное сканирование или обычное подключение — ЭСАП соберёт статистику автоматически.</string>
     <string name="esap_empty_section">Пока недостаточно данных</string>
     <string name="esap_samples_label">Замеров</string>
+    <string name="per_app_filter_all">Все</string>
+    <string name="per_app_filter_user">Пользовательские</string>
+    <string name="per_app_filter_system">Системные</string>
+    <string name="title_pref_token_github">Токен доступа GitHub (опционально)</string>
+    <string name="title_pref_token_gitlab">Токен доступа GitLab (опционально)</string>
+    <string name="title_pref_token_codeberg">Токен доступа Codeberg (опционально)</string>
+    <string name="summary_pref_token_unset">Не задан (опционально для увеличения лимитов API)</string>
+    <string name="sub_send_hwid_title">Отправлять HWID (заголовки x-hwid при обновлении)</string>
+    <string name="title_pref_device_hwid">HWID устройства</string>
+    <string name="summary_pref_device_hwid">Просмотр, копирование и сброс стабильного HWID устройства</string>
+    <string name="hwid_copy">Копировать</string>
+    <string name="hwid_regenerate">Сгенерировать заново</string>
+    <string name="hwid_regenerate_confirm_title">Сбросить HWID?</string>
+    <string name="hwid_regenerate_confirm_msg">После смены HWID панель подписки может посчитать устройство новым. Продолжить?</string>
+    <string name="hwid_copied">HWID скопирован</string>
+    <string name="hwid_regenerated">HWID перегенерирован</string>
+    <string name="hwid_error_max_devices">Достигнут лимит устройств по этой подписке</string>
+    <string name="hwid_error_not_supported">Сервер не поддерживает HWID</string>
+    <string name="search_subs_hint">Поиск по подпискам (название или URL)…</string>
+    <string name="search_settings_hint">Поиск по настройкам…</string>
+    <string name="search_no_matches">Ничего не найдено</string>
 </resources>

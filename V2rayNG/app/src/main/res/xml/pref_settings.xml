@@ -289,6 +289,26 @@
             android:key="pref_custom_user_agent"
             android:summary="@string/summary_pref_custom_user_agent"
             android:title="@string/title_pref_custom_user_agent" />
+
+        <EditTextPreference
+            android:key="pref_token_github"
+            android:summary="@string/summary_pref_token_unset"
+            android:title="@string/title_pref_token_github" />
+
+        <EditTextPreference
+            android:key="pref_token_gitlab"
+            android:summary="@string/summary_pref_token_unset"
+            android:title="@string/title_pref_token_gitlab" />
+
+        <EditTextPreference
+            android:key="pref_token_codeberg"
+            android:summary="@string/summary_pref_token_unset"
+            android:title="@string/title_pref_token_codeberg" />
+
+        <Preference
+            android:key="pref_device_hwid"
+            android:summary="@string/summary_pref_device_hwid"
+            android:title="@string/title_pref_device_hwid" />
         </PreferenceScreen>
 
         <!-- 5. 🌐 Маршрутизация и обход -->

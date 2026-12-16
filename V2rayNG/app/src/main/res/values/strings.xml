@@ -1159,4 +1159,25 @@
     <string name="esap_empty_state">No data for this slice yet. Run a full scan or Smart Connect — ASAP collects metrics automatically.</string>
     <string name="esap_empty_section">Not enough data yet</string>
     <string name="esap_samples_label">Samples</string>
+    <string name="per_app_filter_all">All</string>
+    <string name="per_app_filter_user">User</string>
+    <string name="per_app_filter_system">System</string>
+    <string name="title_pref_token_github">GitHub access token (optional)</string>
+    <string name="title_pref_token_gitlab">GitLab access token (optional)</string>
+    <string name="title_pref_token_codeberg">Codeberg access token (optional)</string>
+    <string name="summary_pref_token_unset">Not set (increases API rate limits when configured)</string>
+    <string name="sub_send_hwid_title">Send HWID (x-hwid headers on update)</string>
+    <string name="title_pref_device_hwid">Device HWID</string>
+    <string name="summary_pref_device_hwid">View, copy or regenerate stable device HWID</string>
+    <string name="hwid_copy">Copy</string>
+    <string name="hwid_regenerate">Regenerate</string>
+    <string name="hwid_regenerate_confirm_title">Regenerate HWID?</string>
+    <string name="hwid_regenerate_confirm_msg">Changing HWID may count as a new device on your subscription panel. Continue?</string>
+    <string name="hwid_copied">HWID copied</string>
+    <string name="hwid_regenerated">HWID regenerated</string>
+    <string name="hwid_error_max_devices">Device limit reached for this subscription</string>
+    <string name="hwid_error_not_supported">Server does not support HWID</string>
+    <string name="search_subs_hint">Search subscriptions (name or URL)…</string>
+    <string name="search_settings_hint">Search settings…</string>
+    <string name="search_no_matches">No matching items found</string>
 </resources>

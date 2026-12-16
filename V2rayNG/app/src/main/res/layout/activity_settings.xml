@@ -7,10 +7,34 @@
     android:orientation="vertical"
     tools:context=".ui.SettingsActivity">
 
-    <androidx.fragment.app.FragmentContainerView
-        android:id="@+id/fragment_settings"
-        android:name="com.kiktor.v2whitelist.ui.SettingsActivity$SettingsFragment"
+    <FrameLayout
         android:layout_width="match_parent"
-        android:layout_height="match_parent" />
+        android:layout_height="match_parent">
+
+        <androidx.fragment.app.FragmentContainerView
+            android:id="@+id/fragment_settings"
+            android:name="com.kiktor.v2whitelist.ui.SettingsActivity$SettingsFragment"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/rv_settings_search"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="?android:attr/colorBackground"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/tv_settings_search_empty"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="?android:attr/colorBackground"
+            android:gravity="center"
+            android:padding="24dp"
+            android:text="@string/search_no_matches"
+            android:textColor="?android:attr/textColorSecondary"
+            android:visibility="gone" />
+
+    </FrameLayout>
 
 </LinearLayout>

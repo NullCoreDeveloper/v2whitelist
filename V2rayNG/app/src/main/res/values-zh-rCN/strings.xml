@@ -958,4 +958,25 @@
     <string name="esap_empty_state">当前切片暂无数据。运行完整扫描或智能连接后，ASAP 将自动收集统计。</string>
     <string name="esap_empty_section">暂无足够数据</string>
     <string name="esap_samples_label">样本数</string>
+    <string name="per_app_filter_all">全部</string>
+    <string name="per_app_filter_user">用户应用</string>
+    <string name="per_app_filter_system">系统应用</string>
+    <string name="title_pref_token_github">GitHub 访问令牌（可选）</string>
+    <string name="title_pref_token_gitlab">GitLab 访问令牌（可选）</string>
+    <string name="title_pref_token_codeberg">Codeberg 访问令牌（可选）</string>
+    <string name="summary_pref_token_unset">未设置（可提高 API 请求限额）</string>
+    <string name="sub_send_hwid_title">发送 HWID（更新时附带 x-hwid 请求头）</string>
+    <string name="title_pref_device_hwid">设备 HWID</string>
+    <string name="summary_pref_device_hwid">查看、复制或重新生成稳定的设备 HWID</string>
+    <string name="hwid_copy">复制</string>
+    <string name="hwid_regenerate">重新生成</string>
+    <string name="hwid_regenerate_confirm_title">重置 HWID？</string>
+    <string name="hwid_regenerate_confirm_msg">更换 HWID 后，订阅面板可能会将其视为新设备。是否继续？</string>
+    <string name="hwid_copied">已复制 HWID</string>
+    <string name="hwid_regenerated">已重新生成 HWID</string>
+    <string name="hwid_error_max_devices">该订阅已达到设备数量上限</string>
+    <string name="hwid_error_not_supported">服务器不支持 HWID</string>
+    <string name="search_subs_hint">搜索订阅（名称或链接）…</string>
+    <string name="search_settings_hint">搜索设置…</string>
+    <string name="search_no_matches">未找到匹配项</string>
 </resources>

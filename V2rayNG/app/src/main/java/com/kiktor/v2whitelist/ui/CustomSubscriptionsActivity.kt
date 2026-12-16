@@ -36,6 +36,8 @@ class CustomSubscriptionsActivity : BaseActivity() {
     private lateinit var adapter: CustomSubscriptionAdapter
 
     private var customSubs = mutableListOf<CustomSubItem>()
+    private var displayedSubs = mutableListOf<CustomSubItem>()
+    private var searchQuery: String = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -47,6 +49,39 @@ class CustomSubscriptionsActivity : BaseActivity() {
         setupAddButton()
         loadCustomSubs()
         setupRecyclerView()
+    }
+
+    override fun onCreateOptionsMenu(menu: android.view.Menu): Boolean {
+        menuInflater.inflate(R.menu.menu_search, menu)
+        val searchItem = menu.findItem(R.id.search_view)
+        val searchView = searchItem?.actionView as? androidx.appcompat.widget.SearchView
+        searchView?.queryHint = getString(R.string.search_subs_hint)
+        searchView?.setOnQueryTextListener(object : androidx.appcompat.widget.SearchView.OnQueryTextListener {
+            override fun onQueryTextSubmit(query: String?): Boolean = false
+
+            override fun onQueryTextChange(newText: String?): Boolean {
+                searchQuery = newText.orEmpty()
+                applySearchFilter()
+                return true
+            }
+        })
+        return super.onCreateOptionsMenu(menu)
+    }
+
+    private fun applySearchFilter() {
+        val q = searchQuery.trim().lowercase()
+        displayedSubs.clear()
+        if (q.isEmpty()) {
+            displayedSubs.addAll(customSubs)
+        } else {
+            displayedSubs.addAll(
+                customSubs.filter {
+                    it.name.lowercase().contains(q) || it.url.lowercase().contains(q)
+                }
+            )
+        }
+        adapter.notifyDataSetChanged()
+        updateEmptyState()
     }
 
     private fun setupAddButton() {
@@ -64,6 +99,7 @@ class CustomSubscriptionsActivity : BaseActivity() {
         val etSharePercent = dialogView.findViewById<EditText>(R.id.et_sub_share_percent)
         val cbWhitelist = dialogView.findViewById<com.google.android.material.checkbox.MaterialCheckBox>(R.id.cb_scenario_whitelist)
         val cbBlacklist = dialogView.findViewById<com.google.android.material.checkbox.MaterialCheckBox>(R.id.cb_scenario_blacklist)
+        val cbSendHwid = dialogView.findViewById<com.google.android.material.checkbox.MaterialCheckBox>(R.id.cb_send_hwid)
 
         if (existingItem != null) {
             etName.setText(existingItem.name)
@@ -71,6 +107,7 @@ class CustomSubscriptionsActivity : BaseActivity() {
             etFilter.setText(existingItem.filter)
             etGroupRegex.setText(existingItem.groupRegex)
             etSharePercent.setText(existingItem.sharePercent?.toString() ?: "")
+            cbSendHwid.isChecked = existingItem.sendHwid
 
             val rawScenarios = if (existingItem.targetScenarios.isNotEmpty()) {
                 existingItem.targetScenarios
@@ -85,6 +122,7 @@ class CustomSubscriptionsActivity : BaseActivity() {
             // Для новых подписок по умолчанию отмечаем БС и ЧС
             cbWhitelist.isChecked = true
             cbBlacklist.isChecked = true
+            cbSendHwid.isChecked = false
         }
 
         val builder = AlertDialog.Builder(this)
@@ -130,6 +168,7 @@ class CustomSubscriptionsActivity : BaseActivity() {
                 val groupRegex = etGroupRegex.text.toString().trim()
                 val sharePercentStr = etSharePercent.text.toString().trim()
                 val sharePercent = if (sharePercentStr.isNotEmpty()) sharePercentStr.toIntOrNull() else null
+                val sendHwid = cbSendHwid.isChecked
 
                 val selectedScenarios = mutableListOf<String>()
                 if (cbWhitelist.isChecked) selectedScenarios.add(com.kiktor.v2whitelist.handler.SubscriptionHelper.SCENARIO_WHITELIST)
@@ -152,6 +191,7 @@ class CustomSubscriptionsActivity : BaseActivity() {
                         existingItem.filter.trim() != filter ||
                         existingItem.groupRegex.trim() != groupRegex ||
                         existingItem.sharePercent != sharePercent ||
+                        existingItem.sendHwid != sendHwid ||
                         oldScenariosNorm != newScenariosNorm
 
                     existingItem.name = name
@@ -159,6 +199,7 @@ class CustomSubscriptionsActivity : BaseActivity() {
                     existingItem.filter = filter
                     existingItem.groupRegex = groupRegex
                     existingItem.sharePercent = sharePercent
+                    existingItem.sendHwid = sendHwid
                     existingItem.targetScenarios = selectedScenarios
                     existingItem.lastUpdateFailed = false
                     if (editedFieldsChanged && existingItem.id.startsWith("def_")) {
@@ -170,6 +211,7 @@ class CustomSubscriptionsActivity : BaseActivity() {
                         it.subscription.url = url
                         it.subscription.filter = filter
                         it.subscription.sharePercent = sharePercent
+                        it.subscription.sendHwid = sendHwid
                         it.subscription.lastUpdateFailed = false
                         MmkvManager.encodeSubscription(it.guid, it.subscription)
                     }
@@ -184,7 +226,8 @@ class CustomSubscriptionsActivity : BaseActivity() {
                             filter = filter,
                             groupRegex = groupRegex,
                             sharePercent = sharePercent,
-                            selectedScenarios = selectedScenarios
+                            selectedScenarios = selectedScenarios,
+                            sendHwid = sendHwid
                         )
                         return@setPositiveButton
                     }
@@ -196,7 +239,8 @@ class CustomSubscriptionsActivity : BaseActivity() {
                         groupRegex = groupRegex,
                         enabled = true,
                         sharePercent = sharePercent,
-                        targetScenarios = selectedScenarios
+                        targetScenarios = selectedScenarios,
+                        sendHwid = sendHwid
                     )
                     customSubs.add(sub)
                     adapter.notifyItemInserted(customSubs.size - 1)
@@ -204,7 +248,7 @@ class CustomSubscriptionsActivity : BaseActivity() {
                 }
 
                 saveCustomSubs()
-                updateEmptyState()
+                applySearchFilter()
             }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
@@ -217,7 +261,8 @@ class CustomSubscriptionsActivity : BaseActivity() {
         filter: String,
         groupRegex: String,
         sharePercent: Int?,
-        selectedScenarios: List<String>
+        selectedScenarios: List<String>,
+        sendHwid: Boolean
     ) {
         AlertDialog.Builder(this)
             .setTitle(R.string.custom_sub_duplicate_title)
@@ -236,7 +281,8 @@ class CustomSubscriptionsActivity : BaseActivity() {
                         sharePercent = duplicate.sharePercent,
                         lastUpdateFailed = duplicate.lastUpdateFailed,
                         targetScenarios = duplicate.targetScenarios,
-                        userModified = duplicate.userModified
+                        userModified = duplicate.userModified,
+                        sendHwid = duplicate.sendHwid || sendHwid
                     ),
                     incomingName = name,
                     incomingUrl = url,
@@ -254,6 +300,7 @@ class CustomSubscriptionsActivity : BaseActivity() {
                 duplicate.lastUpdateFailed = merged.lastUpdateFailed
                 duplicate.targetScenarios = merged.targetScenarios
                 duplicate.userModified = merged.userModified
+                duplicate.sendHwid = merged.sendHwid
 
                 val allSubs = MmkvManager.decodeSubscriptions()
                 allSubs.find { it.guid == "custom_sub_${duplicate.id}" || it.guid == duplicate.id }?.let { cache ->
@@ -261,6 +308,7 @@ class CustomSubscriptionsActivity : BaseActivity() {
                     cache.subscription.url = duplicate.url
                     cache.subscription.filter = duplicate.filter
                     cache.subscription.sharePercent = duplicate.sharePercent
+                    cache.subscription.sendHwid = duplicate.sendHwid
                     cache.subscription.enabled = true
                     cache.subscription.lastUpdateFailed = false
                     MmkvManager.encodeSubscription(cache.guid, cache.subscription)
@@ -269,7 +317,7 @@ class CustomSubscriptionsActivity : BaseActivity() {
                 val idx = customSubs.indexOf(duplicate)
                 if (idx >= 0) adapter.notifyItemChanged(idx) else adapter.notifyDataSetChanged()
                 saveCustomSubs()
-                updateEmptyState()
+                applySearchFilter()
                 toast(R.string.custom_sub_merged)
             }
             .show()
@@ -292,7 +340,8 @@ class CustomSubscriptionsActivity : BaseActivity() {
                         sharePercent = data.sharePercent,
                         lastUpdateFailed = data.lastUpdateFailed,
                         targetScenarios = data.targetScenarios,
-                        userModified = data.userModified
+                        userModified = data.userModified,
+                        sendHwid = data.sendHwid
                     )
                 }.toMutableList()
                 var needsSave = parsed.modifiedOrSanitized
@@ -356,18 +405,21 @@ class CustomSubscriptionsActivity : BaseActivity() {
     }
 
     private fun setupRecyclerView() {
+        displayedSubs.clear()
+        displayedSubs.addAll(customSubs)
         adapter = CustomSubscriptionAdapter(
-            items = customSubs,
+            items = displayedSubs,
             onToggle = { position, isEnabled ->
-                customSubs[position].enabled = isEnabled
-                val subId = customSubs[position].id
+                val target = displayedSubs.getOrNull(position) ?: return@CustomSubscriptionAdapter
+                target.enabled = isEnabled
+                val subId = target.id
                 val guid = "custom_sub_$subId"
                 val allSubs = MmkvManager.decodeSubscriptions()
                 val matchingSubs = allSubs.filter { it.guid == guid || it.guid == subId }
 
                 if (!isEnabled) {
-                    customSubs[position].lastUpdateFailed = false
-                    customSubs[position].lastUpdated = 0L
+                    target.lastUpdateFailed = false
+                    target.lastUpdated = 0L
                     MmkvManager.removeServerViaSubid(guid)
                     MmkvManager.removeServerViaSubid(subId)
                     
@@ -396,14 +448,16 @@ class CustomSubscriptionsActivity : BaseActivity() {
                 } else {
                     for (realSub in matchingSubs) {
                         realSub.subscription.enabled = true
+                        realSub.subscription.sendHwid = target.sendHwid
                         MmkvManager.encodeSubscription(realSub.guid, realSub.subscription)
                     }
                     if (matchingSubs.isEmpty()) {
                         val subItem = SubscriptionItem().apply {
-                            remarks = customSubs[position].name
-                            url = customSubs[position].url
-                            filter = customSubs[position].filter
-                            sharePercent = customSubs[position].sharePercent
+                            remarks = target.name
+                            url = target.url
+                            filter = target.filter
+                            sharePercent = target.sharePercent
+                            sendHwid = target.sendHwid
                             enabled = true
                         }
                         MmkvManager.encodeSubscription(guid, subItem)
@@ -412,40 +466,52 @@ class CustomSubscriptionsActivity : BaseActivity() {
                 saveCustomSubs()
             },
             onDelete = { position ->
-                val subId = customSubs[position].id
+                val target = displayedSubs.getOrNull(position) ?: return@CustomSubscriptionAdapter
+                val subId = target.id
                 val subGuid = "custom_sub_$subId"
                 com.kiktor.v2whitelist.handler.SubscriptionHelper.markSubRemoved(subId)
                 MmkvManager.removeSubscription(subGuid)
                 MmkvManager.removeServerViaSubid(subGuid)
-                customSubs.removeAt(position)
+                customSubs.remove(target)
+                displayedSubs.removeAt(position)
                 saveCustomSubs()
                 adapter.notifyItemRemoved(position)
                 updateEmptyState()
                 toast(R.string.custom_sub_removed)
             },
             onEdit = { position ->
-                showAddDialog(customSubs[position])
+                val target = displayedSubs.getOrNull(position) ?: return@CustomSubscriptionAdapter
+                showAddDialog(target)
             },
             onUpdate = { position ->
                 updateSingleSubscription(position)
             },
             onMoveCompleted = {
-                saveCustomSubs()
+                if (searchQuery.isBlank()) {
+                    customSubs.clear()
+                    customSubs.addAll(displayedSubs)
+                    saveCustomSubs()
+                }
             }
         )
 
         rvSubscriptions.layoutManager = LinearLayoutManager(this)
         rvSubscriptions.adapter = adapter
         
-        val itemTouchHelper = ItemTouchHelper(SimpleItemTouchHelperCallback(adapter))
+        val itemTouchHelper = ItemTouchHelper(
+            SimpleItemTouchHelperCallback(
+                mAdapter = adapter,
+                isDragEnabledProvider = { searchQuery.isBlank() }
+            )
+        )
         itemTouchHelper.attachToRecyclerView(rvSubscriptions)
         
         updateEmptyState()
     }
 
     private fun updateSingleSubscription(position: Int) {
-        if (position !in customSubs.indices) return
-        val sub = customSubs[position]
+        if (position !in displayedSubs.indices) return
+        val sub = displayedSubs[position]
         if (adapter.updatingIds.contains(sub.id)) return
 
         adapter.updatingIds.add(sub.id)
@@ -462,6 +528,7 @@ class CustomSubscriptionsActivity : BaseActivity() {
                         existing.subscription.url = sub.url
                         existing.subscription.filter = sub.filter
                         existing.subscription.sharePercent = sub.sharePercent
+                        existing.subscription.sendHwid = sub.sendHwid
                         existing.subscription.enabled = true
                         MmkvManager.encodeSubscription(subId, existing.subscription)
                         existing
@@ -471,6 +538,7 @@ class CustomSubscriptionsActivity : BaseActivity() {
                             url = sub.url
                             filter = sub.filter
                             sharePercent = sub.sharePercent
+                            sendHwid = sub.sendHwid
                             enabled = true
                         }
                         MmkvManager.encodeSubscription(subId, subItem)
@@ -512,7 +580,16 @@ class CustomSubscriptionsActivity : BaseActivity() {
             adapter.notifyItemChanged(position)
 
             MessageUtil.sendMsg2UI(this@CustomSubscriptionsActivity, AppConfig.MSG_STATE_RELOAD_SERVER_LIST, "")
-            if (count > 0) {
+            val hwidErr = com.kiktor.v2whitelist.handler.AngConfigManager.consumeLastHwidError(sub.id)
+            if (hwidErr != null) {
+                val msgRes = when (hwidErr) {
+                    com.kiktor.v2whitelist.core.subscription.network.HwidResponseError.MAX_DEVICES_REACHED ->
+                        R.string.hwid_error_max_devices
+                    com.kiktor.v2whitelist.core.subscription.network.HwidResponseError.NOT_SUPPORTED ->
+                        R.string.hwid_error_not_supported
+                }
+                toast(msgRes)
+            } else if (count > 0) {
                 toast(getString(R.string.personal_sub_single_updated, sub.name, count))
             } else {
                 toast(R.string.sub_update_failed)
@@ -521,7 +598,8 @@ class CustomSubscriptionsActivity : BaseActivity() {
     }
 
     private fun updateEmptyState() {
-        if (customSubs.isEmpty()) {
+        if (displayedSubs.isEmpty()) {
+            tvEmpty.text = if (customSubs.isEmpty()) getString(R.string.custom_sub_empty) else getString(R.string.search_no_matches)
             tvEmpty.visibility = View.VISIBLE
             rvSubscriptions.visibility = View.GONE
         } else {
@@ -541,6 +619,7 @@ class CustomSubscriptionsActivity : BaseActivity() {
         var sharePercent: Int? = null,
         var lastUpdateFailed: Boolean = false,
         var targetScenarios: List<String> = emptyList(),
-        var userModified: Boolean = false
+        var userModified: Boolean = false,
+        var sendHwid: Boolean = false
     )
 }

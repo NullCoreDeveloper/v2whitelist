@@ -10,6 +10,7 @@ import com.kiktor.v2whitelist.AppConfig
 import com.kiktor.v2whitelist.BuildConfig
 import com.kiktor.v2whitelist.core.domain.update.UpdateChecker
 import com.kiktor.v2whitelist.core.model.logger.GeekModeLogger
+import com.kiktor.v2whitelist.core.subscription.network.GitHostAuthHelper
 import com.kiktor.v2whitelist.dto.CheckUpdateResult
 import com.kiktor.v2whitelist.dto.GitHubRelease
 import com.kiktor.v2whitelist.extension.concatUrl
@@ -44,7 +45,7 @@ object UpdateCheckerManager {
         for (port in getGithubConnectionPorts(preferProxy = false)) {
             var connection: HttpURLConnection? = null
             try {
-                connection = HttpUtil.createProxyConnection(targetUrl, port, 6000, 6000, true)
+                connection = HttpUtil.createProxyConnection(targetUrl, port, 6000, 6000, false)
                 if (connection == null) {
                     lastError = "Unable to create connection (port=$port)"
                     continue
@@ -53,6 +54,9 @@ object UpdateCheckerManager {
                 connection.setRequestProperty("Connection", "close")
                 connection.setRequestProperty("User-Agent", "v2whitelist-updater")
                 connection.setRequestProperty("Accept", "application/vnd.github+json")
+                GitHostAuthHelper.authHeadersForUrl(targetUrl, HttpUtil.getGitHostAuthTokens()).forEach { (k, v) ->
+                    connection.setRequestProperty(k, v)
+                }
                 connection.connect()
 
                 val code = connection.responseCode

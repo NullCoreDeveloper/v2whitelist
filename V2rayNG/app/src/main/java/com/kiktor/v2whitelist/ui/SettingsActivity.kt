@@ -32,6 +32,20 @@ class SettingsActivity : BaseActivity(), PreferenceFragmentCompat.OnPreferenceSt
     private var lastAmoled: Boolean = false
     private var lastPalette: String? = null
 
+    private data class PreferenceSearchEntry(
+        val key: String,
+        val title: String,
+        val summary: String,
+        val parentScreenKey: String?,
+        val categoryTitle: String
+    )
+
+    private var searchRecyclerView: androidx.recyclerview.widget.RecyclerView? = null
+    private var searchEmptyView: android.widget.TextView? = null
+    private var searchMenuItem: android.view.MenuItem? = null
+    private var searchAdapter: SettingsSearchAdapter? = null
+    private val searchIndex: List<PreferenceSearchEntry> by lazy { buildPreferenceSearchIndex() }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         lastNightMode = MmkvManager.decodeSettingsString(AppConfig.PREF_UI_MODE_NIGHT)
@@ -39,9 +53,241 @@ class SettingsActivity : BaseActivity(), PreferenceFragmentCompat.OnPreferenceSt
         lastPalette = MmkvManager.decodeSettingsString(AppConfig.PREF_THEME_PALETTE)
         setContentViewWithToolbar(R.layout.activity_settings, showHomeAsUp = true, title = getString(R.string.title_settings))
 
+        searchRecyclerView = findViewById(R.id.rv_settings_search)
+        searchEmptyView = findViewById(R.id.tv_settings_search_empty)
+        searchAdapter = SettingsSearchAdapter { entry ->
+            navigateToSearchResult(entry)
+        }
+        searchRecyclerView?.layoutManager = androidx.recyclerview.widget.LinearLayoutManager(this)
+        searchRecyclerView?.adapter = searchAdapter
+
         supportFragmentManager.addOnBackStackChangedListener {
             syncToolbarTitle()
         }
+    }
+
+    override fun onCreateOptionsMenu(menu: android.view.Menu): Boolean {
+        menuInflater.inflate(R.menu.menu_search, menu)
+        val item = menu.findItem(R.id.search_view)
+        searchMenuItem = item
+        val searchView = item?.actionView as? androidx.appcompat.widget.SearchView
+        searchView?.queryHint = getString(R.string.search_settings_hint)
+        searchView?.setOnQueryTextListener(object : androidx.appcompat.widget.SearchView.OnQueryTextListener {
+            override fun onQueryTextSubmit(query: String?): Boolean = false
+
+            override fun onQueryTextChange(newText: String?): Boolean {
+                filterSettingsSearch(newText.orEmpty())
+                return true
+            }
+        })
+        item?.setOnActionExpandListener(object : android.view.MenuItem.OnActionExpandListener {
+            override fun onMenuItemActionExpand(item: android.view.MenuItem): Boolean = true
+
+            override fun onMenuItemActionCollapse(item: android.view.MenuItem): Boolean {
+                hideSettingsSearchOverlay()
+                return true
+            }
+        })
+        return super.onCreateOptionsMenu(menu)
+    }
+
+    private fun hideSettingsSearchOverlay() {
+        searchRecyclerView?.visibility = View.GONE
+        searchEmptyView?.visibility = View.GONE
+    }
+
+    private fun filterSettingsSearch(query: String) {
+        val tokens = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        if (tokens.isEmpty()) {
+            hideSettingsSearchOverlay()
+            return
+        }
+        val matches = searchIndex.filter { entry ->
+            val hay = "${entry.title} ${entry.summary} ${entry.categoryTitle} ${entry.key}".lowercase()
+            tokens.all { hay.contains(it) }
+        }
+        searchAdapter?.submitList(matches)
+        if (matches.isEmpty()) {
+            searchRecyclerView?.visibility = View.GONE
+            searchEmptyView?.visibility = View.VISIBLE
+        } else {
+            searchEmptyView?.visibility = View.GONE
+            searchRecyclerView?.visibility = View.VISIBLE
+        }
+    }
+
+    private fun navigateToSearchResult(entry: PreferenceSearchEntry) {
+        searchMenuItem?.collapseActionView()
+        hideSettingsSearchOverlay()
+
+        val targetScreenKey = entry.parentScreenKey
+        val fm = supportFragmentManager
+        val count = fm.backStackEntryCount
+        val currentScreenKey = if (count > 0) fm.getBackStackEntryAt(count - 1).name else null
+
+        if (targetScreenKey == null) {
+            if (count > 0) {
+                fm.popBackStack(null, androidx.fragment.app.FragmentManager.POP_BACK_STACK_INCLUSIVE)
+                fm.executePendingTransactions()
+            }
+            val rootFrag = fm.findFragmentById(R.id.fragment_settings) as? SettingsFragment
+            rootFrag?.scrollToKey(entry.key)
+        } else if (currentScreenKey == targetScreenKey) {
+            val frag = fm.findFragmentByTag(targetScreenKey) as? SettingsFragment
+            frag?.scrollToKey(entry.key)
+        } else {
+            if (count > 0) {
+                fm.popBackStack(null, androidx.fragment.app.FragmentManager.POP_BACK_STACK_INCLUSIVE)
+            }
+            val fragment = SettingsFragment().apply {
+                arguments = Bundle().apply {
+                    putString(PreferenceFragmentCompat.ARG_PREFERENCE_ROOT, targetScreenKey)
+                    putString(ARG_SCROLL_TO_KEY, entry.key)
+                }
+            }
+            fm.beginTransaction()
+                .replace(R.id.fragment_settings, fragment, targetScreenKey)
+                .addToBackStack(targetScreenKey)
+                .commit()
+            supportActionBar?.title = entry.categoryTitle.ifBlank { getString(R.string.title_settings) }
+            supportActionBar?.subtitle = null
+        }
+    }
+
+    private fun buildPreferenceSearchIndex(): List<PreferenceSearchEntry> {
+        val androidNs = "http://schemas.android.com/apk/res/android"
+        val entries = mutableListOf<PreferenceSearchEntry>()
+        val screenKeyStack = ArrayDeque<String?>()
+        val screenTitleStack = ArrayDeque<String>()
+        var currentCategoryTitle = ""
+        var rootSeen = false
+
+        fun readAttrString(parser: android.content.res.XmlResourceParser, attr: String): String {
+            val resId = parser.getAttributeResourceValue(androidNs, attr, 0)
+            if (resId != 0) {
+                return runCatching { getString(resId) }.getOrDefault("")
+            }
+            return parser.getAttributeValue(androidNs, attr).orEmpty()
+        }
+
+        val parser = resources.getXml(R.xml.pref_settings)
+        try {
+            var event = parser.eventType
+            while (event != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
+                when (event) {
+                    org.xmlpull.v1.XmlPullParser.START_TAG -> {
+                        val tag = parser.name
+                        if (tag == "PreferenceScreen") {
+                            if (!rootSeen) {
+                                rootSeen = true
+                                screenKeyStack.addLast(null)
+                                screenTitleStack.addLast("")
+                            } else {
+                                val key = readAttrString(parser, "key")
+                                val title = readAttrString(parser, "title")
+                                val summary = readAttrString(parser, "summary").replace("%s", "").trim()
+                                val parentKey = screenKeyStack.lastOrNull()
+                                if (key.isNotEmpty() && title.isNotEmpty()) {
+                                    entries.add(
+                                        PreferenceSearchEntry(
+                                            key = key,
+                                            title = title,
+                                            summary = summary,
+                                            parentScreenKey = parentKey,
+                                            categoryTitle = screenTitleStack.lastOrNull().orEmpty()
+                                        )
+                                    )
+                                }
+                                screenKeyStack.addLast(key.ifEmpty { parentKey })
+                                screenTitleStack.addLast(title)
+                            }
+                        } else if (tag == "PreferenceCategory") {
+                            currentCategoryTitle = readAttrString(parser, "title")
+                        } else if (tag != "Preference" || readAttrString(parser, "key").isNotEmpty()) {
+                            val key = readAttrString(parser, "key")
+                            val title = readAttrString(parser, "title")
+                            val summary = readAttrString(parser, "summary").replace("%s", "").trim()
+                            if (key.isNotEmpty() && title.isNotEmpty()) {
+                                val parentScreenKey = screenKeyStack.lastOrNull()
+                                val sectionLabel = screenTitleStack.lastOrNull().orEmpty().ifBlank { currentCategoryTitle }
+                                entries.add(
+                                    PreferenceSearchEntry(
+                                        key = key,
+                                        title = title,
+                                        summary = summary,
+                                        parentScreenKey = parentScreenKey,
+                                        categoryTitle = sectionLabel
+                                    )
+                                )
+                            }
+                        }
+                    }
+                    org.xmlpull.v1.XmlPullParser.END_TAG -> {
+                        if (parser.name == "PreferenceScreen" && screenKeyStack.isNotEmpty()) {
+                            screenKeyStack.removeLast()
+                            screenTitleStack.removeLast()
+                        } else if (parser.name == "PreferenceCategory") {
+                            currentCategoryTitle = ""
+                        }
+                    }
+                }
+                event = parser.next()
+            }
+        } catch (_: Exception) {
+        } finally {
+            parser.close()
+        }
+        return entries
+    }
+
+    private class SettingsSearchAdapter(
+        private val onClick: (PreferenceSearchEntry) -> Unit
+    ) : androidx.recyclerview.widget.RecyclerView.Adapter<SettingsSearchAdapter.VH>() {
+
+        private val items = mutableListOf<PreferenceSearchEntry>()
+
+        fun submitList(newItems: List<PreferenceSearchEntry>) {
+            items.clear()
+            items.addAll(newItems)
+            notifyDataSetChanged()
+        }
+
+        class VH(
+            view: View,
+            val titleView: android.widget.TextView,
+            val subtitleView: android.widget.TextView
+        ) : androidx.recyclerview.widget.RecyclerView.ViewHolder(view)
+
+        override fun onCreateViewHolder(parent: android.view.ViewGroup, viewType: Int): VH {
+            val view = android.view.LayoutInflater.from(parent.context)
+                .inflate(android.R.layout.simple_list_item_2, parent, false)
+            return VH(
+                view,
+                view.findViewById(android.R.id.text1),
+                view.findViewById(android.R.id.text2)
+            )
+        }
+
+        override fun getItemCount(): Int = items.size
+
+        override fun onBindViewHolder(holder: VH, position: Int) {
+            val item = items[position]
+            holder.titleView.text = item.title
+            holder.subtitleView.text = buildString {
+                if (item.categoryTitle.isNotBlank()) {
+                    append(item.categoryTitle)
+                }
+                if (item.summary.isNotBlank()) {
+                    if (isNotEmpty()) append(" • ")
+                    append(item.summary)
+                }
+            }
+            holder.itemView.setOnClickListener { onClick(item) }
+        }
+    }
+
+    companion object {
+        private const val ARG_SCROLL_TO_KEY = "arg_scroll_to_key"
     }
 
     private fun syncToolbarTitle() {
@@ -292,6 +538,10 @@ class SettingsActivity : BaseActivity(), PreferenceFragmentCompat.OnPreferenceSt
             findPreference<androidx.preference.Preference>("pref_clear_yandex_cookies")?.setOnPreferenceClickListener {
                 com.kiktor.v2whitelist.handler.YandexCaptchaSolver.clearCookies()
                 requireContext().toast(getString(R.string.toast_yandex_cookies_cleared))
+                true
+            }
+            findPreference<androidx.preference.Preference>(AppConfig.PREF_DEVICE_HWID)?.setOnPreferenceClickListener {
+                showDeviceHwidDialog()
                 true
             }
             findPreference<androidx.preference.Preference>("pref_appearance_settings")?.setOnPreferenceClickListener {
@@ -583,6 +833,24 @@ class SettingsActivity : BaseActivity(), PreferenceFragmentCompat.OnPreferenceSt
                                     }
                                 }
                             }
+                            AppConfig.PREF_TOKEN_GITHUB,
+                            AppConfig.PREF_TOKEN_GITLAB,
+                            AppConfig.PREF_TOKEN_CODEBERG -> {
+                                val mask = { value: String? ->
+                                    if (value.isNullOrBlank()) getString(R.string.summary_pref_token_unset)
+                                    else "••••"
+                                }
+                                pref.summary = mask(pref.text)
+                                pref.setOnBindEditTextListener { editText ->
+                                    editText.inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                                        android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+                                }
+                                pref.setOnPreferenceChangeListener { p, newValue ->
+                                    val cleaned = (newValue as? String)?.trim().orEmpty()
+                                    p.summary = mask(cleaned)
+                                    true
+                                }
+                            }
                             else -> {
                                 pref.summary = pref.text.orEmpty()
                                 pref.setOnPreferenceChangeListener { p, newValue ->
@@ -618,6 +886,21 @@ class SettingsActivity : BaseActivity(), PreferenceFragmentCompat.OnPreferenceSt
             }
 
             preferenceScreen?.let { traverse(it) }
+        }
+
+        override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+            super.onViewCreated(view, savedInstanceState)
+            val scrollTarget = arguments?.getString(ARG_SCROLL_TO_KEY)
+            if (!scrollTarget.isNullOrBlank()) {
+                arguments?.remove(ARG_SCROLL_TO_KEY)
+                scrollToKey(scrollTarget)
+            }
+        }
+
+        fun scrollToKey(key: String) {
+            view?.post {
+                runCatching { scrollToPreference(key) }
+            }
         }
 
         override fun onStart() {
@@ -730,6 +1013,30 @@ class SettingsActivity : BaseActivity(), PreferenceFragmentCompat.OnPreferenceSt
             fragmentPackets?.isEnabled = enabled
             fragmentLength?.isEnabled = enabled
             fragmentInterval?.isEnabled = enabled
+        }
+
+        private fun showDeviceHwidDialog() {
+            val hwid = MmkvManager.getOrCreateDeviceHwid()
+            android.app.AlertDialog.Builder(requireContext())
+                .setTitle(R.string.title_pref_device_hwid)
+                .setMessage(hwid)
+                .setPositiveButton(R.string.hwid_copy) { _, _ ->
+                    Utils.setClipboard(requireContext(), hwid)
+                    requireContext().toast(getString(R.string.hwid_copied))
+                }
+                .setNeutralButton(R.string.hwid_regenerate) { _, _ ->
+                    android.app.AlertDialog.Builder(requireContext())
+                        .setTitle(R.string.hwid_regenerate_confirm_title)
+                        .setMessage(R.string.hwid_regenerate_confirm_msg)
+                        .setPositiveButton(R.string.hwid_regenerate) { _, _ ->
+                            MmkvManager.regenerateDeviceHwid()
+                            requireContext().toast(getString(R.string.hwid_regenerated))
+                        }
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .show()
+                }
+                .setNegativeButton(android.R.string.ok, null)
+                .show()
         }
 
         private fun showServerSelectionDialog(servers: List<ProfileItem>, onSelected: (ProfileItem) -> Unit) {

@@ -396,16 +396,18 @@ object SubscriptionHelper {
                     filter = sub.filter
                     enabled = true
                     sharePercent = sub.sharePercent
+                    sendHwid = sub.sendHwid
                 }
                 MmkvManager.encodeSubscription(subId, subItem)
                 AngConfigManager.updateConfigViaSub(SubscriptionCache(subId, subItem))
             } else {
                 val subItem = existing.subscription
-                if (subItem.url != sub.url || subItem.filter != sub.filter || subItem.remarks != sub.name || subItem.sharePercent != sub.sharePercent) {
+                if (subItem.url != sub.url || subItem.filter != sub.filter || subItem.remarks != sub.name || subItem.sharePercent != sub.sharePercent || subItem.sendHwid != sub.sendHwid) {
                     subItem.url = sub.url
                     subItem.remarks = sub.name
                     subItem.filter = sub.filter
                     subItem.sharePercent = sub.sharePercent
+                    subItem.sendHwid = sub.sendHwid
                     MmkvManager.encodeSubscription(subId, subItem)
                     // URL или фильтр изменились — перезагружаем серверы немедленно
                     AngConfigManager.updateConfigViaSub(SubscriptionCache(subId, subItem))
@@ -765,6 +767,7 @@ object SubscriptionHelper {
                             existing.subscription.enabled = true
                             existing.subscription.filter = sub.filter
                             existing.subscription.sharePercent = sub.sharePercent
+                            existing.subscription.sendHwid = sub.sendHwid
                             MmkvManager.encodeSubscription(subId, existing.subscription)
                             Log.d(AppConfig.TAG, "Updating custom subscription: ${sub.name}")
                             existing
@@ -774,6 +777,7 @@ object SubscriptionHelper {
                                 url = sub.url
                                 filter = sub.filter
                                 sharePercent = sub.sharePercent
+                                sendHwid = sub.sendHwid
                                 enabled = true
                             }
                             MmkvManager.encodeSubscription(subId, subItem)
@@ -914,6 +918,20 @@ object SubscriptionHelper {
                     it.subscription.lastUpdateFailed
             }
             if (failedSubs.isNotEmpty()) {
+                for (sub in failedSubs) {
+                    val hwidErr = AngConfigManager.consumeLastHwidError(sub.guid)
+                    if (hwidErr != null && !silent) {
+                        val errMsg = when (hwidErr) {
+                            com.kiktor.v2whitelist.core.subscription.network.HwidResponseError.MAX_DEVICES_REACHED ->
+                                "${sub.subscription.remarks}: ${context.getString(com.kiktor.v2whitelist.R.string.hwid_error_max_devices)}"
+                            com.kiktor.v2whitelist.core.subscription.network.HwidResponseError.NOT_SUPPORTED ->
+                                "${sub.subscription.remarks}: ${context.getString(com.kiktor.v2whitelist.R.string.hwid_error_not_supported)}"
+                        }
+                        withContext(Dispatchers.Main) {
+                            Toast.makeText(context, errMsg, Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
                 val shouldReport = NetworkManager.shouldReportSubscriptionFailure()
                 if (!shouldReport) {
                     Log.i(AppConfig.TAG, "updateSubscription: suppression of failure alert (only local or no internet access)")

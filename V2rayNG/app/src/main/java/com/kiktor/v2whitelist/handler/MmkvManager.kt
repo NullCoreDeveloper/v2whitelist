@@ -1552,4 +1552,30 @@ object MmkvManager {
     fun getBatteryOptimizationAsked(): Boolean {
         return settingsStorage.decodeBool(KEY_BATTERY_ASKED, false)
     }
+
+    fun getOrCreateDeviceHwid(): String {
+        val existing = decodeSettingsString(AppConfig.PREF_DEVICE_HWID)
+        if (com.kiktor.v2whitelist.core.subscription.network.HwidSupport.isValidHwid(existing)) {
+            return existing!!.trim().lowercase()
+        }
+        return regenerateDeviceHwid()
+    }
+
+    fun regenerateDeviceHwid(): String {
+        val bytes = ByteArray(16)
+        java.security.SecureRandom().nextBytes(bytes)
+        val generated = com.kiktor.v2whitelist.core.subscription.network.HwidSupport.generateHwid(bytes)
+        encodeSettings(AppConfig.PREF_DEVICE_HWID, generated)
+        return generated
+    }
+
+    fun getDeviceHwidInfo(): com.kiktor.v2whitelist.core.subscription.network.DeviceHwidInfo {
+        val model = "${android.os.Build.MANUFACTURER.orEmpty()} ${android.os.Build.MODEL.orEmpty()}".trim()
+        return com.kiktor.v2whitelist.core.subscription.network.DeviceHwidInfo(
+            hwid = getOrCreateDeviceHwid(),
+            deviceOs = "android",
+            verOs = android.os.Build.VERSION.RELEASE.orEmpty(),
+            deviceModel = model
+        )
+    }
 }
