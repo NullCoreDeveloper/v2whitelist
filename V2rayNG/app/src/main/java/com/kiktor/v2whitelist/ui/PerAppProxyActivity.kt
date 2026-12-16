@@ -32,10 +32,14 @@ import kotlinx.coroutines.withContext
 import java.text.Collator
 
 class PerAppProxyActivity : BaseActivity() {
+    enum class AppFilterMode { ALL, USER, SYSTEM }
+
     private val binding by lazy { ActivityBypassListBinding.inflate(layoutInflater) }
 
     private var adapter: PerAppProxyAdapter? = null
     private var appsAll: List<AppInfo>? = null
+    private var currentFilterMode: AppFilterMode = AppFilterMode.ALL
+    private var currentSearchQuery: String = ""
     private val viewModel: PerAppProxyViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -44,6 +48,32 @@ class PerAppProxyActivity : BaseActivity() {
         setContentViewWithToolbar(binding.root, showHomeAsUp = true, title = getString(R.string.per_app_proxy_settings))
 
         addCustomDividerToRecyclerView(binding.recyclerView, this, R.drawable.custom_divider)
+
+        currentFilterMode = runCatching {
+            AppFilterMode.valueOf(
+                MmkvManager.decodeSettingsString(AppConfig.PREF_PER_APP_FILTER_MODE, AppFilterMode.ALL.name)
+                    ?: AppFilterMode.ALL.name
+            )
+        }.getOrDefault(AppFilterMode.ALL)
+
+        when (currentFilterMode) {
+            AppFilterMode.ALL -> binding.chipFilterAll.isChecked = true
+            AppFilterMode.USER -> binding.chipFilterUser.isChecked = true
+            AppFilterMode.SYSTEM -> binding.chipFilterSystem.isChecked = true
+        }
+
+        binding.chipGroupAppFilter.setOnCheckedStateChangeListener { _, checkedIds ->
+            val newMode = when (checkedIds.firstOrNull()) {
+                R.id.chip_filter_user -> AppFilterMode.USER
+                R.id.chip_filter_system -> AppFilterMode.SYSTEM
+                else -> AppFilterMode.ALL
+            }
+            if (currentFilterMode != newMode) {
+                currentFilterMode = newMode
+                MmkvManager.encodeSettings(AppConfig.PREF_PER_APP_FILTER_MODE, newMode.name)
+                applyFilters()
+            }
+        }
 
         initList()
 
@@ -90,13 +120,12 @@ class PerAppProxyActivity : BaseActivity() {
                         }
                     } else {
                         val collator = Collator.getInstance()
-                        appsList.sortedWith(compareBy(collator) { it.appName })
+                        appsList.sortedWith(compareBy<AppInfo> { it.isSystemApp }.thenBy(collator) { it.appName })
                     }
                 }
 
                 appsAll = apps
-                adapter = PerAppProxyAdapter(apps, viewModel)
-                binding.recyclerView.adapter = adapter
+                applyFilters()
 
             } catch (e: Exception) {
                 Log.e(ANG_PACKAGE, "Error loading apps", e)
@@ -312,27 +341,29 @@ class PerAppProxyActivity : BaseActivity() {
     }
 
     private fun filterProxyApp(content: String): Boolean {
-        val apps = ArrayList<AppInfo>()
+        currentSearchQuery = content
+        applyFilters()
+        return true
+    }
 
-        val key = content.uppercase()
-        if (key.isNotEmpty()) {
-            appsAll?.forEach {
-                if (it.appName.uppercase().indexOf(key) >= 0
-                    || it.packageName.uppercase().indexOf(key) >= 0
-                ) {
-                    apps.add(it)
-                }
+    private fun applyFilters() {
+        val all = appsAll ?: return
+        val key = currentSearchQuery.trim().uppercase()
+        val filtered = all.filter { app ->
+            val matchesMode = when (currentFilterMode) {
+                AppFilterMode.ALL -> true
+                AppFilterMode.USER -> !app.isSystemApp
+                AppFilterMode.SYSTEM -> app.isSystemApp
             }
-        } else {
-            appsAll?.forEach {
-                apps.add(it)
-            }
+            val matchesSearch = key.isEmpty() ||
+                app.appName.uppercase().contains(key) ||
+                app.packageName.uppercase().contains(key)
+            matchesMode && matchesSearch
         }
 
-        adapter = PerAppProxyAdapter(apps, adapter?.viewModel ?: viewModel)
+        adapter = PerAppProxyAdapter(filtered, adapter?.viewModel ?: viewModel)
         binding.recyclerView.adapter = adapter
         refreshData()
-        return true
     }
 
     @SuppressLint("NotifyDataSetChanged")

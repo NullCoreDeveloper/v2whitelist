@@ -17,5 +17,6 @@ data class SubscriptionItem(
     var allowInsecureUrl: Boolean = false,
     var userAgent: String? = null,
     var sharePercent: Int? = null,
-    var lastUpdateFailed: Boolean = false
+    var lastUpdateFailed: Boolean = false,
+    var sendHwid: Boolean = false
 )

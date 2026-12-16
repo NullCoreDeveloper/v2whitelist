@@ -155,7 +155,8 @@ object UpdateChecker {
         targetPlatform: TargetPlatform,
         includePreRelease: Boolean = false,
         client: HttpClient? = null,
-        customFetcher: (suspend (String) -> Pair<Int, String>?)? = null
+        customFetcher: (suspend (String) -> Pair<Int, String>?)? = null,
+        extraHeadersProvider: ((String) -> Map<String, String>)? = null
     ): CheckUpdateResult {
         val targetUrl = if (includePreRelease) {
             apiUrl
@@ -184,8 +185,10 @@ object UpdateChecker {
                     error = "Proxy request failed"
                 )
             } else {
+                val extraHeaders = extraHeadersProvider?.invoke(targetUrl).orEmpty()
                 val response = internalClient!!.get(targetUrl) {
                     header(HttpHeaders.UserAgent, "v2whitelist-updater")
+                    extraHeaders.forEach { (k, v) -> header(k, v) }
                 }
                 val code = response.status.value
                 val body = if (response.status.isSuccess()) response.bodyAsText() else ""

@@ -30,7 +30,8 @@ data class SubscriptionUserInfo(
 
 data class SubscriptionFetchResult(
     val content: String,
-    val userInfo: SubscriptionUserInfo? = null
+    val userInfo: SubscriptionUserInfo? = null,
+    val hwidError: HwidResponseError? = null
 )
 
 object SubscriptionFetcher {
@@ -105,15 +106,18 @@ object SubscriptionFetcher {
     suspend fun fetchSingleWithMeta(
         client: HttpClient,
         url: String,
-        userAgent: String? = null
+        userAgent: String? = null,
+        extraHeadersProvider: ((String) -> Map<String, String>)? = null
     ): Result<SubscriptionFetchResult> = runCatching {
         var currentUrl = NetworkSecurityGuard.validateExternalUrl(url, allowHttp = true)
             ?: error("Blocked or invalid subscription URL")
         val ua = userAgent?.takeIf { it.isNotBlank() } ?: DEFAULT_USER_AGENT
 
         repeat(NetworkSecurityGuard.MAX_REDIRECTS + 1) {
+            val extraHeaders = extraHeadersProvider?.invoke(currentUrl.toString()).orEmpty()
             val response = client.get(currentUrl) {
                 header(HttpHeaders.UserAgent, ua)
+                extraHeaders.forEach { (k, v) -> header(k, v) }
             }
             val code = response.status.value
             if (code in setOf(301, 302, 303, 307, 308)) {
@@ -123,6 +127,19 @@ object SubscriptionFetcher {
                     allowHttp = true
                 )
                 return@repeat
+            }
+
+            val hwidErr = HwidSupport.detectResponseError(
+                mapOf(
+                    HwidSupport.HEADER_RESP_MAX_DEVICES to response.headers[HwidSupport.HEADER_RESP_MAX_DEVICES],
+                    HwidSupport.HEADER_RESP_NOT_SUPPORTED to response.headers[HwidSupport.HEADER_RESP_NOT_SUPPORTED]
+                )
+            )
+            if (hwidErr != null) {
+                return@runCatching SubscriptionFetchResult(
+                    content = "",
+                    hwidError = hwidErr
+                )
             }
 
             if (!response.status.isSuccess()) {
@@ -167,20 +184,28 @@ object SubscriptionFetcher {
         userAgent: String? = null,
         httpProxyHost: String = "127.0.0.1",
         httpProxyPort: Int = 0,
-        timeoutMs: Long = 6_000L
+        timeoutMs: Long = 6_000L,
+        extraHeadersProvider: ((String) -> Map<String, String>)? = null
     ): Result<SubscriptionFetchResult> = withContext(Dispatchers.Default) {
         if (urls.isEmpty()) {
             return@withContext Result.failure(IllegalArgumentException("No URLs provided"))
         }
 
         val client = createHttpClient(httpProxyHost, httpProxyPort, timeoutMs)
+        var detectedHwidError: HwidResponseError? = null
         try {
             for (url in urls) {
-                val res = fetchSingleWithMeta(client, url, userAgent)
+                val res = fetchSingleWithMeta(client, url, userAgent, extraHeadersProvider)
                 val value = res.getOrNull()
+                if (value?.hwidError != null) {
+                    detectedHwidError = value.hwidError
+                }
                 if (res.isSuccess && value != null && value.content.isNotBlank()) {
                     return@withContext Result.success(value)
                 }
+            }
+            if (detectedHwidError != null) {
+                return@withContext Result.success(SubscriptionFetchResult(content = "", hwidError = detectedHwidError))
             }
             Result.failure(IllegalStateException("All mirrors failed (sequential)"))
         } finally {
@@ -209,16 +234,18 @@ object SubscriptionFetcher {
         userAgent: String? = null,
         httpProxyHost: String = "127.0.0.1",
         httpProxyPort: Int = 0,
-        timeoutMs: Long = 10_000L
+        timeoutMs: Long = 10_000L,
+        extraHeadersProvider: ((String) -> Map<String, String>)? = null
     ): Result<SubscriptionFetchResult> = withContext(Dispatchers.Default) {
         if (urls.isEmpty()) {
             return@withContext Result.failure(IllegalArgumentException("No URLs provided"))
         }
         if (urls.size == 1) {
-            return@withContext fetchSequentialWithMeta(urls, userAgent, httpProxyHost, httpProxyPort, timeoutMs)
+            return@withContext fetchSequentialWithMeta(urls, userAgent, httpProxyHost, httpProxyPort, timeoutMs, extraHeadersProvider)
         }
 
         val client = createHttpClient(httpProxyHost, httpProxyPort, timeoutMs)
+        var detectedHwidError: HwidResponseError? = null
         try {
             coroutineScope {
                 val winnerDeferred = CompletableDeferred<SubscriptionFetchResult>()
@@ -226,8 +253,11 @@ object SubscriptionFetcher {
                 val jobs = urls.map { url ->
                     launch {
                         try {
-                            val res = fetchSingleWithMeta(client, url, userAgent)
+                            val res = fetchSingleWithMeta(client, url, userAgent, extraHeadersProvider)
                             val value = res.getOrNull()
+                            if (value?.hwidError != null) {
+                                detectedHwidError = value.hwidError
+                            }
                             if (value != null && value.content.isNotBlank()) {
                                 winnerDeferred.complete(value)
                             }
@@ -242,7 +272,12 @@ object SubscriptionFetcher {
                 val monitorJob = launch {
                     jobs.joinAll()
                     if (!winnerDeferred.isCompleted) {
-                        winnerDeferred.completeExceptionally(IllegalStateException("All mirrors failed (parallel race)"))
+                        val hwidErr = detectedHwidError
+                        if (hwidErr != null) {
+                            winnerDeferred.complete(SubscriptionFetchResult(content = "", hwidError = hwidErr))
+                        } else {
+                            winnerDeferred.completeExceptionally(IllegalStateException("All mirrors failed (parallel race)"))
+                        }
                     }
                 }
 
@@ -257,10 +292,10 @@ object SubscriptionFetcher {
                     jobs.forEach { it.cancel() }
                 }
 
-                if (winningResult != null && winningResult.content.isNotBlank()) {
+                if (winningResult != null && (winningResult.content.isNotBlank() || winningResult.hwidError != null)) {
                     Result.success(winningResult)
                 } else {
-                    fetchSequentialWithMeta(urls, userAgent, httpProxyHost, httpProxyPort, timeoutMs = 5_000L)
+                    fetchSequentialWithMeta(urls, userAgent, httpProxyHost, httpProxyPort, timeoutMs = 5_000L, extraHeadersProvider = extraHeadersProvider)
                 }
             }
         } finally {

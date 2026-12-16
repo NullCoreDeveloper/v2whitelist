@@ -21,7 +21,8 @@ data class CustomSubData(
     var downloadBytes: Long = 0L,
     var totalBytes: Long = 0L,
     var expireTimestampSec: Long = 0L,
-    var userModified: Boolean = false
+    var userModified: Boolean = false,
+    var sendHwid: Boolean = false
 ) {
     val usedBytes: Long
         get() = (uploadBytes.coerceAtLeast(0L)) + (downloadBytes.coerceAtLeast(0L))
@@ -39,6 +40,7 @@ data class CustomSubData(
             filter.trim() != updated.filter.trim() ||
             groupRegex.trim() != updated.groupRegex.trim() ||
             sharePercent != updated.sharePercent ||
+            sendHwid != updated.sendHwid ||
             normalizeScenarios(targetScenarios) != normalizeScenarios(updated.targetScenarios)
     }
 

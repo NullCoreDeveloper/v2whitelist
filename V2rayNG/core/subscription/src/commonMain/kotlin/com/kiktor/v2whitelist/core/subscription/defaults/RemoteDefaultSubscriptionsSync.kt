@@ -117,7 +117,8 @@ object RemoteDefaultSubscriptionsSync {
     suspend fun fetchManifest(
         httpProxyHost: String = "127.0.0.1",
         httpProxyPort: Int = 0,
-        mirrorUrls: List<String> = MANIFEST_MIRROR_URLS
+        mirrorUrls: List<String> = MANIFEST_MIRROR_URLS,
+        extraHeadersProvider: ((String) -> Map<String, String>)? = null
     ): Pair<String, List<CustomSubData>>? {
         val client = SubscriptionFetcher.createHttpClient(
             httpProxyHost = httpProxyHost,
@@ -126,7 +127,11 @@ object RemoteDefaultSubscriptionsSync {
         )
         return try {
             for (mirror in mirrorUrls) {
-                val fetched = SubscriptionFetcher.fetchSingleWithMeta(client, mirror).getOrNull() ?: continue
+                val fetched = SubscriptionFetcher.fetchSingleWithMeta(
+                    client = client,
+                    url = mirror,
+                    extraHeadersProvider = extraHeadersProvider
+                ).getOrNull() ?: continue
                 val parsed = parseAndValidateManifest(fetched.content) ?: continue
                 return fetched.content to parsed
             }
