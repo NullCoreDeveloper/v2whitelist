@@ -184,6 +184,9 @@
         <activity
             android:name=".ui.CustomSubscriptionsActivity"
             android:exported="false" />
+        <activity
+            android:name=".ui.NetworkControlActivity"
+            android:exported="false" />
 
 
         <service

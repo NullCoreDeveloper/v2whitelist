@@ -120,6 +120,11 @@ class SettingsActivity : BaseActivity(), PreferenceFragmentCompat.OnPreferenceSt
         searchMenuItem?.collapseActionView()
         hideSettingsSearchOverlay()
 
+        if (entry.key == "pref_network_control_screen") {
+            startActivity(android.content.Intent(this, NetworkControlActivity::class.java))
+            return
+        }
+
         val targetScreenKey = entry.parentScreenKey
         val fm = supportFragmentManager
         val count = fm.backStackEntryCount
@@ -236,6 +241,27 @@ class SettingsActivity : BaseActivity(), PreferenceFragmentCompat.OnPreferenceSt
         } catch (_: Exception) {
         } finally {
             parser.close()
+        }
+        val netControlCat = getString(R.string.title_network_control_screen)
+        listOf(
+            "heartbeat" to "Heartbeat Auto-Failover и интервал проверки туннеля",
+            "sub_auto_update" to "Автообновление подписок и WorkManager в фоне",
+            "remote_defaults" to "Синхронизация subscriptions.json (дефолтные подписки)",
+            "app_update_check" to "Проверка обновлений приложения ProBel (GitHub)",
+            "geo_auto_update" to "Автообновление Geo-баз (geosite.dat / geoip.dat)",
+            "network_check" to "Стартовая проверка сети БС/ЧС и арбитраж сети",
+            "exit_ip" to "Запрос внешнего Exit IP (api.ip.sb)",
+            "network_audit_log" to "Журнал служебных сетевых запросов (DIRECT / VPN)"
+        ).forEach { (vKey, label) ->
+            entries.add(
+                PreferenceSearchEntry(
+                    key = "pref_network_control_screen",
+                    title = label,
+                    summary = netControlCat,
+                    parentScreenKey = null,
+                    categoryTitle = vKey
+                )
+            )
         }
         return entries
     }
@@ -399,6 +425,24 @@ class SettingsActivity : BaseActivity(), PreferenceFragmentCompat.OnPreferenceSt
             super.onResume()
             updateLanSharingSummary()
             updatePersonalServersSummary()
+            updateNetworkControlSummary()
+            val policy = com.kiktor.v2whitelist.handler.NetworkControlManager.getPolicy()
+            updateYandexUpdatePreferences(
+                policy.subRoutePolicy == com.kiktor.v2whitelist.core.model.network.ServiceRoutePolicy.VPN_ONLY
+            )
+        }
+
+        private fun updateNetworkControlSummary() {
+            findPreference<androidx.preference.Preference>("pref_network_control_screen")?.let { pref ->
+                val preset = com.kiktor.v2whitelist.handler.NetworkControlManager.getPolicy().preset
+                val presetLabel = when (preset) {
+                    com.kiktor.v2whitelist.core.model.network.NetworkActivityPreset.STANDARD -> getString(R.string.network_preset_standard)
+                    com.kiktor.v2whitelist.core.model.network.NetworkActivityPreset.RESTRAINED -> getString(R.string.network_preset_restrained)
+                    com.kiktor.v2whitelist.core.model.network.NetworkActivityPreset.MINIMUM -> getString(R.string.network_preset_minimum)
+                    com.kiktor.v2whitelist.core.model.network.NetworkActivityPreset.CUSTOM -> getString(R.string.network_preset_custom)
+                }
+                pref.summary = "${getString(R.string.summary_network_control_screen)} ($presetLabel)"
+            }
         }
 
         private fun updatePersonalServersSummary() {
@@ -547,6 +591,19 @@ class SettingsActivity : BaseActivity(), PreferenceFragmentCompat.OnPreferenceSt
             findPreference<androidx.preference.Preference>("pref_appearance_settings")?.setOnPreferenceClickListener {
                 startActivity(android.content.Intent(requireContext(), AppearanceActivity::class.java))
                 true
+            }
+            val openNetworkControl = androidx.preference.Preference.OnPreferenceClickListener {
+                startActivity(android.content.Intent(requireContext(), NetworkControlActivity::class.java))
+                true
+            }
+            listOf(
+                "pref_network_control_screen",
+                "pref_moved_network_control_failover",
+                "pref_moved_network_control_updates",
+                "pref_moved_network_control_routing",
+                "pref_moved_network_control_system"
+            ).forEach { key ->
+                findPreference<androidx.preference.Preference>(key)?.onPreferenceClickListener = openNetworkControl
             }
             findPreference<androidx.preference.Preference>("pref_per_app_proxy_settings")?.setOnPreferenceClickListener {
                 startActivity(android.content.Intent(requireContext(), PerAppProxyActivity::class.java))
@@ -919,7 +976,8 @@ class SettingsActivity : BaseActivity(), PreferenceFragmentCompat.OnPreferenceSt
             autoUpdateInterval?.isEnabled = MmkvManager.decodeSettingsBool(AppConfig.SUBSCRIPTION_AUTO_UPDATE, true)
 
             // Initialize Yandex update preferences state
-            val onlyViaVpn = MmkvManager.decodeSettingsBool(AppConfig.PREF_UPDATE_SUB_ONLY_VIA_VPN, false)
+            val onlyViaVpn = com.kiktor.v2whitelist.handler.NetworkControlManager.getPolicy().subRoutePolicy ==
+                com.kiktor.v2whitelist.core.model.network.ServiceRoutePolicy.VPN_ONLY
             updateYandexUpdatePreferences(onlyViaVpn)
 
             // Update domain split tunneling summaries

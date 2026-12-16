@@ -29,6 +29,12 @@
             android:summary="@string/summary_appearance_settings"
             android:title="@string/title_appearance_settings" />
 
+        <!-- 0.5 Контроль сети -->
+        <Preference
+            android:key="pref_network_control_screen"
+            android:summary="@string/summary_network_control_screen"
+            android:title="@string/title_network_control_screen" />
+
         <!-- 1. ⚡ Сканер и ядро v2w-core -->
         <PreferenceScreen
             android:key="screen_scanner_and_core"
@@ -135,29 +141,12 @@
             android:key="screen_failover"
             android:title="@string/title_category_failover"
             android:summary="@string/summary_category_failover">
-        <CheckBoxPreference
-            android:key="pref_auto_failover"
-            android:defaultValue="true"
-            android:summary="@string/summary_pref_auto_failover"
-            android:title="@string/title_pref_auto_failover" />
+        <Preference
+            android:key="pref_moved_network_control_failover"
+            android:title="@string/network_control_moved_title"
+            android:summary="@string/network_control_moved_summary" />
 
         <EditTextPreference
-            android:dependency="pref_auto_failover"
-            android:inputType="number"
-            android:key="pref_auto_failover_interval_sec"
-            android:defaultValue="30"
-            android:summary="@string/summary_pref_auto_failover_interval"
-            android:title="@string/title_pref_auto_failover_interval" />
-
-        <CheckBoxPreference
-            android:dependency="pref_auto_failover"
-            android:key="pref_smart_failover_enabled"
-            android:defaultValue="true"
-            android:summary="@string/summary_pref_smart_failover"
-            android:title="@string/title_pref_smart_failover" />
-
-        <EditTextPreference
-            android:dependency="pref_smart_failover_enabled"
             android:inputType="number"
             android:key="pref_smart_failover_threshold_kbps"
             android:defaultValue="3"
@@ -165,7 +154,6 @@
             android:title="@string/title_pref_smart_failover_threshold" />
 
         <EditTextPreference
-            android:dependency="pref_smart_failover_enabled"
             android:inputType="number"
             android:key="pref_smart_failover_stall_sec"
             android:defaultValue="3"
@@ -188,37 +176,10 @@
             android:title="@string/title_pref_multi_tunnel_count" />
 
         <CheckBoxPreference
-            android:defaultValue="true"
-            android:dependency="pref_multi_tunnel_enabled"
-            android:key="pref_multi_tunnel_auto_replenish"
-            android:summary="@string/summary_pref_multi_tunnel_auto_replenish"
-            android:title="@string/title_pref_multi_tunnel_auto_replenish" />
-
-        <CheckBoxPreference
             android:key="pref_vpn_killswitch"
             android:defaultValue="false"
             android:summary="@string/summary_pref_vpn_killswitch"
             android:title="@string/title_pref_vpn_killswitch" />
-
-        <CheckBoxPreference
-            android:key="pref_network_check_enabled"
-            android:defaultValue="true"
-            android:summary="@string/summary_pref_network_check_enabled"
-            android:title="@string/title_pref_network_check_enabled" />
-
-        <EditTextPreference
-            android:dependency="pref_network_check_enabled"
-            android:key="pref_network_check_url_1"
-            android:defaultValue="google.com"
-            android:summary="@string/summary_pref_network_check_url_1"
-            android:title="@string/title_pref_network_check_url_1" />
-
-        <EditTextPreference
-            android:dependency="pref_network_check_enabled"
-            android:key="pref_network_check_url_2"
-            android:defaultValue="ya.ru"
-            android:summary="@string/summary_pref_network_check_url_2"
-            android:title="@string/title_pref_network_check_url_2" />
         </PreferenceScreen>
 
         <!-- 4. 📦 Фоновое обновление -->
@@ -226,24 +187,10 @@
             android:key="screen_updates"
             android:title="@string/title_category_updates"
             android:summary="@string/summary_category_updates">
-        <CheckBoxPreference
-            android:key="pref_auto_update_subscription"
-            android:defaultValue="true"
-            android:summary="@string/summary_pref_auto_update_subscription"
-            android:title="@string/title_pref_auto_update_subscription" />
-
-        <EditTextPreference
-            android:inputType="number"
-            android:key="pref_auto_update_interval"
-            android:defaultValue="30"
-            android:summary="30"
-            android:title="@string/title_pref_auto_update_interval" />
-
-        <CheckBoxPreference
-            android:key="pref_update_sub_only_via_vpn"
-            android:defaultValue="false"
-            android:summary="@string/summary_pref_update_sub_only_via_vpn"
-            android:title="@string/title_pref_update_sub_only_via_vpn" />
+        <Preference
+            android:key="pref_moved_network_control_updates"
+            android:title="@string/network_control_moved_title"
+            android:summary="@string/network_control_moved_summary" />
 
         <EditTextPreference
             android:inputType="number"
@@ -272,12 +219,6 @@
             android:key="pref_clear_yandex_cookies"
             android:summary="@string/summary_pref_clear_yandex_cookies"
             android:title="@string/title_pref_clear_yandex_cookies" />
-
-        <CheckBoxPreference
-            android:key="pref_auto_check_update"
-            android:defaultValue="true"
-            android:summary="@string/summary_pref_auto_check_update"
-            android:title="@string/title_pref_auto_check_update" />
 
         <CheckBoxPreference
             android:key="pref_check_update_pre_release"
@@ -369,13 +310,10 @@
             android:summary="@string/summary_pref_domain_geo_files"
             android:title="@string/title_pref_domain_geo_files" />
 
-        <ListPreference
-            android:defaultValue="7"
-            android:entries="@array/geo_auto_update_entries"
-            android:entryValues="@array/geo_auto_update_values"
-            android:key="pref_geo_auto_update_days"
-            android:summary="%s"
-            android:title="@string/title_pref_geo_auto_update" />
+        <Preference
+            android:key="pref_moved_network_control_routing"
+            android:title="@string/network_control_moved_title"
+            android:summary="@string/network_control_moved_summary" />
 
         <Preference
             android:key="pref_geo_update_now"
@@ -608,15 +546,10 @@
             android:summary="@string/summary_pref_external_control_help"
             android:title="@string/title_pref_external_control_help" />
 
-        <EditTextPreference
-            android:key="pref_delay_test_url"
-            android:summary="@string/summary_pref_delay_test_url"
-            android:title="@string/title_pref_delay_test_url" />
-
-        <EditTextPreference
-            android:key="pref_ip_api_url"
-            android:summary="@string/summary_pref_ip_api_url"
-            android:title="@string/title_pref_ip_api_url" />
+        <Preference
+            android:key="pref_moved_network_control_system"
+            android:title="@string/network_control_moved_title"
+            android:summary="@string/network_control_moved_summary" />
 
         <Preference
             android:key="pref_logcat"
