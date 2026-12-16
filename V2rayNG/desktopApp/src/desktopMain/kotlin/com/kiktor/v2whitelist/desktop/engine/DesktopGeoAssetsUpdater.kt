@@ -85,7 +85,9 @@ object DesktopGeoAssetsUpdater {
         proxyUser: String? = null,
         proxyPass: String? = null,
         source: String = DEFAULT_GEO_SOURCE,
-        gitTokens: GitHostAuthTokens = GitHostAuthTokens()
+        gitTokens: GitHostAuthTokens = GitHostAuthTokens(),
+        routePolicy: com.kiktor.v2whitelist.core.model.network.ServiceRoutePolicy =
+            com.kiktor.v2whitelist.core.model.network.ServiceRoutePolicy.AUTO
     ): GeoAssetsUpdateResult {
         val targetDir = DesktopBinaryResolver.getUserAssetsDir()
         if (!targetDir.exists() && !targetDir.mkdirs()) {
@@ -96,17 +98,59 @@ object DesktopGeoAssetsUpdater {
         }
 
         val effectiveSource = normalizeSource(source)
+        val hasProxy = httpProxyPort != null && httpProxyPort > 0
+        val portsToTry: List<Int?> = when (routePolicy) {
+            com.kiktor.v2whitelist.core.model.network.ServiceRoutePolicy.VPN_ONLY ->
+                if (hasProxy) listOf(httpProxyPort) else emptyList()
+            com.kiktor.v2whitelist.core.model.network.ServiceRoutePolicy.DIRECT_ONLY ->
+                listOf(null)
+            com.kiktor.v2whitelist.core.model.network.ServiceRoutePolicy.AUTO ->
+                buildList {
+                    if (hasProxy) add(httpProxyPort)
+                    add(null)
+                }
+        }
+        if (portsToTry.isEmpty()) {
+            com.kiktor.v2whitelist.core.model.logger.ServiceNetworkAuditLog.record(
+                module = com.kiktor.v2whitelist.core.model.logger.ServiceNetworkModule.GEO_ASSETS,
+                hostOrUrl = "github.com/$effectiveSource",
+                route = com.kiktor.v2whitelist.core.model.logger.NetworkAuditRoute.BLOCKED,
+                status = com.kiktor.v2whitelist.core.model.logger.NetworkAuditStatus.BLOCKED_BY_POLICY,
+                detail = "VPN_ONLY without active VPN"
+            )
+            return GeoAssetsUpdateResult(
+                success = false,
+                message = "Заблокировано Контролем сети: требуется активный VPN"
+            )
+        }
+
         val updated = mutableListOf<String>()
         val failed = mutableListOf<String>()
 
         for (fileName in GEO_FILE_NAMES) {
             val url = buildDownloadUrl(effectiveSource, fileName)
-            val portsToTry = buildList<Int?> {
-                if (httpProxyPort != null && httpProxyPort > 0) add(httpProxyPort)
-                add(null)
-            }
-            val downloaded = portsToTry.any { proxyPort ->
-                downloadSingleFile(url, File(targetDir, fileName), proxyPort, proxyUser, proxyPass, gitTokens)
+            var downloaded = false
+            for (proxyPort in portsToTry) {
+                val ok = downloadSingleFile(url, File(targetDir, fileName), proxyPort, proxyUser, proxyPass, gitTokens)
+                com.kiktor.v2whitelist.core.model.logger.ServiceNetworkAuditLog.record(
+                    module = com.kiktor.v2whitelist.core.model.logger.ServiceNetworkModule.GEO_ASSETS,
+                    hostOrUrl = url,
+                    route = if (proxyPort != null && proxyPort > 0) {
+                        com.kiktor.v2whitelist.core.model.logger.NetworkAuditRoute.VPN
+                    } else {
+                        com.kiktor.v2whitelist.core.model.logger.NetworkAuditRoute.DIRECT
+                    },
+                    status = if (ok) {
+                        com.kiktor.v2whitelist.core.model.logger.NetworkAuditStatus.OK
+                    } else {
+                        com.kiktor.v2whitelist.core.model.logger.NetworkAuditStatus.ERROR
+                    },
+                    detail = fileName
+                )
+                if (ok) {
+                    downloaded = true
+                    break
+                }
             }
             if (downloaded) {
                 updated.add(fileName)

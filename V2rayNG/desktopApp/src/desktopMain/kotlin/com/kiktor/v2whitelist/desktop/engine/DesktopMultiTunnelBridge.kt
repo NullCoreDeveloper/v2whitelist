@@ -68,6 +68,18 @@ class DesktopMultiTunnelBridge(
         withContext(Dispatchers.IO) {
             if (!xrayRunner.isApiReady()) return@withContext -1L
             val endpoint = slotEndpoints[chainTag] ?: return@withContext 100L
-            rawTcpPing(endpoint.first, endpoint.second, 1500L)
+            val rtt = rawTcpPing(endpoint.first, endpoint.second, 1500L)
+            com.kiktor.v2whitelist.core.model.logger.ServiceNetworkAuditLog.record(
+                module = com.kiktor.v2whitelist.core.model.logger.ServiceNetworkModule.MULTI_TUNNEL,
+                hostOrUrl = "${endpoint.first}:${endpoint.second}",
+                route = com.kiktor.v2whitelist.core.model.logger.NetworkAuditRoute.DIRECT,
+                status = if (rtt > 0L) {
+                    com.kiktor.v2whitelist.core.model.logger.NetworkAuditStatus.OK
+                } else {
+                    com.kiktor.v2whitelist.core.model.logger.NetworkAuditStatus.ERROR
+                },
+                detail = "$chainTag TCP ${rtt}ms"
+            )
+            rtt
         }
 }

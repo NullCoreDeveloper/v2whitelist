@@ -20,6 +20,16 @@ import com.kiktor.v2whitelist.core.model.AppScenario
 import com.kiktor.v2whitelist.core.model.EConfigType
 import com.kiktor.v2whitelist.core.model.ProfileItem
 import com.kiktor.v2whitelist.core.model.logger.GeekModeLogger
+import com.kiktor.v2whitelist.core.model.logger.NetworkAuditRoute
+import com.kiktor.v2whitelist.core.model.logger.NetworkAuditStatus
+import com.kiktor.v2whitelist.core.model.logger.ServiceNetworkAuditLog
+import com.kiktor.v2whitelist.core.model.logger.ServiceNetworkModule
+import com.kiktor.v2whitelist.core.model.network.ExitIpPolicy
+import com.kiktor.v2whitelist.core.model.network.NetworkActivityPolicy
+import com.kiktor.v2whitelist.core.model.network.NetworkActivityPreset
+import com.kiktor.v2whitelist.core.model.network.ServiceRoutePolicy
+import com.kiktor.v2whitelist.core.model.network.WinTunSelfTestPolicy
+import com.kiktor.v2whitelist.core.model.network.withManualEdit
 import com.kiktor.v2whitelist.core.model.update.CheckUpdateResult
 import com.kiktor.v2whitelist.core.model.update.TargetPlatform
 import com.kiktor.v2whitelist.core.repository.ServerRepository
@@ -518,6 +528,126 @@ class DesktopAppState(
     val connectionCheckServiceUrl = MutableStateFlow(settingsRepo.getString("pref_conn_check_url", "https://api.ip.sb/geoip"))
     val tunSelfTestUrl = MutableStateFlow(settingsRepo.getString("pref_tun_self_test_url", ""))
 
+    val networkControlDisclaimerAccepted = MutableStateFlow(
+        settingsRepo.getBoolean("pref_network_control_disclaimer_accepted", false)
+    )
+    val networkPolicy = MutableStateFlow(loadOrMigrateNetworkPolicy())
+
+    private fun loadOrMigrateNetworkPolicy(): NetworkActivityPolicy {
+        val raw = settingsRepo.getString("pref_network_activity_policy_json", "")
+        NetworkActivityPolicy.fromJsonOrNull(raw)?.let { return it }
+
+        val base = NetworkActivityPolicy.forPreset(NetworkActivityPreset.STANDARD)
+        val subAuto = settingsRepo.getBoolean("subscription_auto_update", base.subAutoUpdateEnabled)
+        val subInterval = settingsRepo.getInt("subscription_update_interval_minutes", base.subUpdateIntervalMinutes)
+            .coerceIn(15, 10080)
+        val subOnStart = settingsRepo.getBoolean("subscription_update_on_startup", base.subUpdateOnStartup)
+        val subOnlyProxy = settingsRepo.getBoolean("subscription_update_only_via_proxy", false)
+        val autoUpdates = settingsRepo.getBoolean("pref_auto_check_updates", base.appUpdateCheckEnabled)
+        val geoDays = settingsRepo.getInt("pref_geo_auto_update_days", base.geoAutoUpdateDays).coerceIn(0, 90)
+        val failover = settingsRepo.getBoolean("pref_auto_failover", base.heartbeatEnabled)
+        val heartbeat = settingsRepo.getInt("pref_heartbeat_interval", base.heartbeatIntervalSec).coerceIn(5, 3600)
+        val smartFail = settingsRepo.getBoolean("pref_smart_failover", base.trafficStallEnabled)
+        val netCheck = settingsRepo.getBoolean("pref_network_check_enabled", base.startupNetworkCheckEnabled)
+        val multiReplenish = settingsRepo.getBoolean(MultiTunnelConstants.PREF_AUTO_REPLENISH, base.multiTunnelAutoReplenish)
+
+        val candidate = base.copy(
+            subAutoUpdateEnabled = subAuto,
+            subUpdateIntervalMinutes = subInterval,
+            subUpdateOnStartup = subOnStart,
+            subRoutePolicy = if (subOnlyProxy) ServiceRoutePolicy.VPN_ONLY else ServiceRoutePolicy.AUTO,
+            appUpdateCheckEnabled = autoUpdates,
+            geoAutoUpdateDays = geoDays,
+            heartbeatEnabled = failover,
+            heartbeatIntervalSec = heartbeat,
+            trafficStallEnabled = smartFail,
+            startupNetworkCheckEnabled = netCheck,
+            networkArbitrationEnabled = netCheck,
+            multiTunnelAutoReplenish = multiReplenish
+        ).normalized()
+        val migrated = candidate.copy(preset = NetworkActivityPolicy.detectPreset(candidate))
+        settingsRepo.setString("pref_network_activity_policy_json", migrated.toJson())
+        return migrated
+    }
+
+    fun acceptNetworkControlDisclaimer() {
+        networkControlDisclaimerAccepted.value = true
+        settingsRepo.setBoolean("pref_network_control_disclaimer_accepted", true)
+    }
+
+    fun applyNetworkPreset(preset: NetworkActivityPreset) {
+        saveAndApplyNetworkPolicy(NetworkActivityPolicy.forPreset(preset))
+    }
+
+    fun updateNetworkPolicy(transform: (NetworkActivityPolicy) -> NetworkActivityPolicy) {
+        saveAndApplyNetworkPolicy(networkPolicy.value.withManualEdit(transform))
+    }
+
+    fun saveNetworkControlEndpoints(
+        delayOrIpUrl: String,
+        primaryNetDomain: String,
+        fallbackNetDomain: String,
+        tunSelfTestUrlVal: String
+    ) {
+        val cleanIpUrl = sanitizeSingleLineInput(delayOrIpUrl)
+        val cleanPrimary = sanitizeSingleLineInput(primaryNetDomain).ifBlank { "google.com" }
+        val cleanFallback = sanitizeSingleLineInput(fallbackNetDomain).ifBlank { "ya.ru" }
+        val cleanTunSelfTest = sanitizeSingleLineInput(tunSelfTestUrlVal)
+
+        connectionCheckServiceUrl.value = cleanIpUrl
+        networkCheckPrimaryDomain.value = cleanPrimary
+        networkCheckFallbackDomain.value = cleanFallback
+        tunSelfTestUrl.value = cleanTunSelfTest
+
+        settingsRepo.runBatch {
+            settingsRepo.setString("pref_conn_check_url", cleanIpUrl)
+            settingsRepo.setString("pref_net_check_primary", cleanPrimary)
+            settingsRepo.setString("pref_net_check_fallback", cleanFallback)
+            settingsRepo.setString("pref_tun_self_test_url", cleanTunSelfTest)
+        }
+        settingsRevision.value++
+    }
+
+    private fun saveAndApplyNetworkPolicy(policy: NetworkActivityPolicy) {
+        val normalized = policy.normalized()
+        val finalPolicy = if (normalized.preset == NetworkActivityPreset.CUSTOM) {
+            normalized
+        } else {
+            val detected = NetworkActivityPolicy.detectPreset(normalized)
+            if (detected == normalized.preset) normalized else normalized.copy(preset = NetworkActivityPreset.CUSTOM)
+        }
+        networkPolicy.value = finalPolicy
+        subscriptionAutoUpdate.value = finalPolicy.subAutoUpdateEnabled
+        subscriptionUpdateIntervalMinutes.value = finalPolicy.subUpdateIntervalMinutes
+        subscriptionUpdateOnStartup.value = finalPolicy.subUpdateOnStartup
+        subscriptionUpdateOnlyViaProxy.value = finalPolicy.subRoutePolicy == ServiceRoutePolicy.VPN_ONLY
+        autoCheckUpdates.value = finalPolicy.appUpdateCheckEnabled
+        geoAutoUpdateIntervalDays.value = finalPolicy.geoAutoUpdateDays
+        autoFailover.value = finalPolicy.heartbeatEnabled
+        heartbeatIntervalSeconds.value = finalPolicy.heartbeatIntervalSec
+        smartFailover.value = finalPolicy.trafficStallEnabled
+        networkCheckEnabled.value = finalPolicy.startupNetworkCheckEnabled
+        multiTunnelAutoReplenish.value = finalPolicy.multiTunnelAutoReplenish
+
+        settingsRepo.runBatch {
+            settingsRepo.setString("pref_network_activity_policy_json", finalPolicy.toJson())
+            settingsRepo.setBoolean("subscription_auto_update", finalPolicy.subAutoUpdateEnabled)
+            settingsRepo.setInt("subscription_update_interval_minutes", finalPolicy.subUpdateIntervalMinutes)
+            settingsRepo.setBoolean("subscription_update_on_startup", finalPolicy.subUpdateOnStartup)
+            settingsRepo.setBoolean("subscription_update_only_via_proxy", finalPolicy.subRoutePolicy == ServiceRoutePolicy.VPN_ONLY)
+            settingsRepo.setBoolean("pref_auto_check_updates", finalPolicy.appUpdateCheckEnabled)
+            settingsRepo.setInt("pref_geo_auto_update_days", finalPolicy.geoAutoUpdateDays)
+            settingsRepo.setBoolean("pref_auto_failover", finalPolicy.heartbeatEnabled)
+            settingsRepo.setInt("pref_heartbeat_interval", finalPolicy.heartbeatIntervalSec)
+            settingsRepo.setBoolean("pref_smart_failover", finalPolicy.trafficStallEnabled)
+            settingsRepo.setBoolean("pref_network_check_enabled", finalPolicy.startupNetworkCheckEnabled)
+            settingsRepo.setBoolean(MultiTunnelConstants.PREF_AUTO_REPLENISH, finalPolicy.multiTunnelAutoReplenish)
+        }
+        settingsRevision.value++
+        restartPeriodicSubscriptionUpdates()
+        restartPeriodicAppUpdateCheck()
+    }
+
     // Обновления приложения ПроБел
     val isCheckingAppUpdate = MutableStateFlow(false)
     val availableAppUpdate = MutableStateFlow<CheckUpdateResult?>(null)
@@ -738,7 +868,7 @@ class DesktopAppState(
         migrateLegacyModeAndSubscriptionsIfNeeded()
 
         // Проверка сети при старте (если разрешено)
-        if (autoCheckNetworkOnStart) {
+        if (autoCheckNetworkOnStart && networkPolicy.value.startupNetworkCheckEnabled) {
             checkNetworkStatus()
         }
 
@@ -751,13 +881,16 @@ class DesktopAppState(
         // Наблюдатель за состоянием VPN: отложенное обновление через VPN при подключении
         scope.launch {
             coreState.collect { state ->
-                if (state == DesktopCoreState.RUNNING && (subscriptionAutoUpdate.value || (subscriptionUpdateOnlyViaProxy.value && subscriptionUpdateOnStartup.value))) {
+                val pol = networkPolicy.value
+                val allowVpnConnectUpdate = pol.subUpdateOnVpnConnect &&
+                    (pol.subAutoUpdateEnabled || (pol.subRoutePolicy == ServiceRoutePolicy.VPN_ONLY && pol.subUpdateOnStartup))
+                if (state == DesktopCoreState.RUNNING && allowVpnConnectUpdate) {
                     val enabledSubs = _subscriptions.value.filter {
                         it.enabled && !com.kiktor.v2whitelist.core.model.PersonalServersConfig.isPersonalServer(it.id)
                     }
                     if (enabledSubs.isEmpty()) return@collect
                     val oldestUpdate = enabledSubs.minOfOrNull { it.lastUpdated } ?: 0L
-                    val intervalMs = subscriptionUpdateIntervalMinutes.value.coerceAtLeast(15) * 60 * 1000L
+                    val intervalMs = pol.subUpdateIntervalMinutes.coerceAtLeast(15) * 60 * 1000L
                     val hasFailed = enabledSubs.any { it.lastUpdateFailed }
                     val noRegularServers = serverRepo.serversFlow.value.none {
                         !com.kiktor.v2whitelist.core.model.PersonalServersConfig.isPersonalServer(it.second.subscriptionId)
@@ -797,11 +930,17 @@ class DesktopAppState(
             var prevState = coreState.value
             coreState.collect { currentState ->
                 if (currentState == DesktopCoreState.RUNNING && prevState != DesktopCoreState.RUNNING) {
+                    val pol = networkPolicy.value
+                    val checkIntervalMs = if (pol.appUpdateCheckIntervalHours > 0) {
+                        pol.appUpdateCheckIntervalHours.toLong() * 3_600_000L
+                    } else {
+                        6L * 3_600_000L
+                    }
                     val stale = lastSuccessfulAppUpdateCheckMs == 0L ||
-                        (System.currentTimeMillis() - lastSuccessfulAppUpdateCheckMs) >= 30 * 60 * 1000L
-                    if (autoCheckUpdates.value && stale) {
+                        (System.currentTimeMillis() - lastSuccessfulAppUpdateCheckMs) >= checkIntervalMs
+                    if (pol.appUpdateCheckEnabled && stale) {
                         delay(2500L)
-                        if (coreState.value == DesktopCoreState.RUNNING && autoCheckUpdates.value) {
+                        if (coreState.value == DesktopCoreState.RUNNING && networkPolicy.value.appUpdateCheckEnabled) {
                             checkAppUpdate(manual = false)
                         }
                     }
@@ -995,28 +1134,50 @@ class DesktopAppState(
     }
 
     fun syncRemoteDefaultsIfDueAsync(force: Boolean = false) {
-        if (!autoCheckNetworkOnStart && !force) return
+        val policy = networkPolicy.value
+        if (!force && (!autoCheckNetworkOnStart || !policy.remoteDefaultsSyncEnabled)) return
         val nowMs = System.currentTimeMillis()
         val lastSyncMs = settingsRepo.getString("pref_remote_defaults_last_sync_ms", "0").toLongOrNull() ?: 0L
-        if (!force && !com.kiktor.v2whitelist.core.subscription.defaults.RemoteDefaultSubscriptionsSync.isSyncDue(lastSyncMs, nowMs)) {
+        val intervalMs = policy.remoteDefaultsSyncIntervalDays.coerceAtLeast(1).toLong() * 24L * 60L * 60L * 1000L
+        if (!force && lastSyncMs > 0L && (nowMs - lastSyncMs) < intervalMs) {
             return
+        }
+        val isRunning = coreState.value == DesktopCoreState.RUNNING
+        val proxyPort = when (policy.subRoutePolicy) {
+            ServiceRoutePolicy.VPN_ONLY -> {
+                if (!isRunning || httpPort.value <= 0) {
+                    ServiceNetworkAuditLog.record(
+                        ServiceNetworkModule.REMOTE_DEFAULTS,
+                        "subscriptions.json",
+                        NetworkAuditRoute.BLOCKED,
+                        NetworkAuditStatus.BLOCKED_BY_POLICY,
+                        "VPN_ONLY without active VPN"
+                    )
+                    return
+                }
+                httpPort.value
+            }
+            ServiceRoutePolicy.DIRECT_ONLY -> 0
+            ServiceRoutePolicy.AUTO -> if (isRunning && httpPort.value > 0) httpPort.value else 0
         }
         if (!isSyncingRemoteDefaults.compareAndSet(false, true)) return
 
         scope.launch {
             try {
-                val proxyPort = if (coreState.value == DesktopCoreState.RUNNING && httpPort.value > 0) {
-                    httpPort.value
-                } else {
-                    0
-                }
                 val fetched = withContext(Dispatchers.IO) {
                     com.kiktor.v2whitelist.core.subscription.defaults.RemoteDefaultSubscriptionsSync.fetchManifest(
                         httpProxyHost = "127.0.0.1",
                         httpProxyPort = proxyPort,
                         extraHeadersProvider = gitAuthHeadersProvider()
                     )
-                } ?: return@launch
+                }
+                ServiceNetworkAuditLog.record(
+                    ServiceNetworkModule.REMOTE_DEFAULTS,
+                    "raw.githubusercontent.com/.../subscriptions.json",
+                    if (proxyPort > 0) NetworkAuditRoute.VPN else NetworkAuditRoute.DIRECT,
+                    if (fetched != null) NetworkAuditStatus.OK else NetworkAuditStatus.ERROR
+                )
+                if (fetched == null) return@launch
 
                 val (rawManifest, remoteDefaults) = fetched
                 settingsRepo.setString("pref_remote_defaults_cache_json", rawManifest)
@@ -1538,12 +1699,13 @@ class DesktopAppState(
 
     fun restartPeriodicSubscriptionUpdates() {
         periodicSubUpdateJob?.cancel()
-        if (!subscriptionAutoUpdate.value) {
+        val pol = networkPolicy.value
+        if (!pol.subAutoUpdateEnabled) {
             GeekModeLogger.log("Subscriptions", "Фоновое автообновление подписок отключено в настройках.")
             return
         }
 
-        val intervalMins = subscriptionUpdateIntervalMinutes.value.coerceAtLeast(15)
+        val intervalMins = pol.subUpdateIntervalMinutes.coerceAtLeast(15)
         GeekModeLogger.log("Subscriptions", "Служба фонового автообновления активна (интервал: $intervalMins мин).")
 
         periodicSubUpdateJob = scope.launch(Dispatchers.Default) {
@@ -1551,14 +1713,15 @@ class DesktopAppState(
             while (isActive) {
                 delay(60_000L)
 
-                if (!subscriptionAutoUpdate.value) break
+                val currentPolicy = networkPolicy.value
+                if (!currentPolicy.subAutoUpdateEnabled) break
 
                 val enabledSubs = _subscriptions.value.filter {
                     it.enabled && !com.kiktor.v2whitelist.core.model.PersonalServersConfig.isPersonalServer(it.id)
                 }
                 if (enabledSubs.isEmpty()) continue
 
-                val currentIntervalMs = subscriptionUpdateIntervalMinutes.value.coerceAtLeast(15) * 60 * 1000L
+                val currentIntervalMs = currentPolicy.subUpdateIntervalMinutes.coerceAtLeast(15) * 60 * 1000L
                 val oldestUpdate = enabledSubs.minOfOrNull { it.lastUpdated } ?: 0L
                 val now = System.currentTimeMillis()
 
@@ -1571,11 +1734,19 @@ class DesktopAppState(
                     continue
                 }
 
-                if (subscriptionUpdateOnlyViaProxy.value && coreState.value != DesktopCoreState.RUNNING) {
+                val onlyViaProxy = currentPolicy.subRoutePolicy == ServiceRoutePolicy.VPN_ONLY
+                if (onlyViaProxy && coreState.value != DesktopCoreState.RUNNING) {
                     if (!skippedLogged) {
+                        ServiceNetworkAuditLog.record(
+                            ServiceNetworkModule.SUBSCRIPTION,
+                            "periodic-sub-update",
+                            NetworkAuditRoute.BLOCKED,
+                            NetworkAuditStatus.BLOCKED_BY_POLICY,
+                            "VPN_ONLY without active VPN"
+                        )
                         GeekModeLogger.log(
                             "Subscriptions",
-                            "Плановое фоновое обновление пропущено: в настройках включено «Только через VPN», но VPN сейчас не запущен."
+                            "Плановое фоновое обновление пропущено: политика «Только через VPN», но VPN сейчас не запущен."
                         )
                         skippedLogged = true
                     }
@@ -1585,7 +1756,7 @@ class DesktopAppState(
                 skippedLogged = false
                 GeekModeLogger.log(
                     "Subscriptions",
-                    "Плановое фоновое обновление подписок по расписанию (${subscriptionUpdateIntervalMinutes.value} мин)..."
+                    "Плановое фоновое обновление подписок по расписанию (${currentPolicy.subUpdateIntervalMinutes} мин)..."
                 )
                 updateAllActiveSubscriptions()
             }
@@ -1593,7 +1764,8 @@ class DesktopAppState(
     }
 
     private fun checkStartupSubscriptionUpdate() {
-        if (!subscriptionUpdateOnStartup.value) {
+        val pol = networkPolicy.value
+        if (!pol.subUpdateOnStartup) {
             GeekModeLogger.log("Subscriptions", "Автообновление подписок при запуске выключено в настройках.")
             return
         }
@@ -1611,7 +1783,8 @@ class DesktopAppState(
             if (enabledSubs.isEmpty()) return@launch
 
             val oldestUpdate = enabledSubs.minOfOrNull { it.lastUpdated } ?: 0L
-            val intervalMs = subscriptionUpdateIntervalMinutes.value.coerceAtLeast(15) * 60 * 1000L
+            val currentPolicy = networkPolicy.value
+            val intervalMs = currentPolicy.subUpdateIntervalMinutes.coerceAtLeast(15) * 60 * 1000L
             val now = System.currentTimeMillis()
             val isExpired = oldestUpdate <= 0L || (now - oldestUpdate) >= intervalMs
             val noServers = serverRepo.serversFlow.value.none {
@@ -1621,13 +1794,14 @@ class DesktopAppState(
             if (isExpired || noServers) {
                 val isBsBlocked = networkStatus.value == NetworkStatusChecker.STATUS_WHITELIST_ONLY &&
                     coreState.value != DesktopCoreState.RUNNING
-                if ((subscriptionUpdateOnlyViaProxy.value && coreState.value != DesktopCoreState.RUNNING) || isBsBlocked) {
+                val onlyViaProxy = currentPolicy.subRoutePolicy == ServiceRoutePolicy.VPN_ONLY
+                if ((onlyViaProxy && coreState.value != DesktopCoreState.RUNNING) || isBsBlocked) {
                     GeekModeLogger.log(
                         "Subscriptions",
                         "Автообновление подписок при старте отложено до подключения VPN (режим БС / Только через VPN)."
                     )
                 } else {
-                    val reason = if (noServers) "список серверов пуст" else "подписки устарели (> ${subscriptionUpdateIntervalMinutes.value} мин)"
+                    val reason = if (noServers) "список серверов пуст" else "подписки устарели (> ${currentPolicy.subUpdateIntervalMinutes} мин)"
                     GeekModeLogger.log("Subscriptions", "Запуск автообновления подписок при старте ($reason)...")
                     updateAllActiveSubscriptions()
                 }
@@ -1732,15 +1906,25 @@ class DesktopAppState(
             _isUpdatingSub.value = true
             GeekModeLogger.log("Subscriptions", "Начало обновления активных подписок...")
             try {
-                if (subscriptionUpdateOnlyViaProxy.value && coreState.value != DesktopCoreState.RUNNING) {
+                val subRoutePolicy = networkPolicy.value.subRoutePolicy
+                val onlyViaProxy = subRoutePolicy == ServiceRoutePolicy.VPN_ONLY
+                val directOnly = subRoutePolicy == ServiceRoutePolicy.DIRECT_ONLY
+                if (onlyViaProxy && coreState.value != DesktopCoreState.RUNNING) {
+                    ServiceNetworkAuditLog.record(
+                        ServiceNetworkModule.SUBSCRIPTION,
+                        "all-subscriptions",
+                        NetworkAuditRoute.BLOCKED,
+                        NetworkAuditStatus.BLOCKED_BY_POLICY,
+                        "VPN_ONLY without active VPN"
+                    )
                     GeekModeLogger.log(
                         "Subscriptions",
-                        "Обновление отменено: включена опция «Обновлять подписки только через VPN», но VPN сейчас не запущен."
+                        "Обновление отменено: включена политика «Только через VPN», но VPN сейчас не запущен."
                     )
                     return@launch
                 }
 
-                val proxyP = if (coreState.value == DesktopCoreState.RUNNING) httpPort.value else 0
+                val proxyP = if (!directOnly && coreState.value == DesktopCoreState.RUNNING) httpPort.value else 0
                 val enabledSubs = _subscriptions.value.filter {
                     it.enabled && !com.kiktor.v2whitelist.core.model.PersonalServersConfig.isPersonalServer(it.id)
                 }
@@ -1780,11 +1964,12 @@ class DesktopAppState(
                                 GeekModeLogger.log("Subscriptions", "Загрузка: ${sub.name} (зеркал: ${mirrors.size})")
 
                                 val subHeadersProvider = subscriptionHeadersProvider(sub)
-                                val creds = activeProxyCredentials()
-                                var result = if (useYandex) {
+                                val creds = if (directOnly) null else activeProxyCredentials()
+                                val usedVpnRoute = !directOnly && coreState.value == DesktopCoreState.RUNNING && (creds != null || proxyP > 0)
+                                var result = if (useYandex && !onlyViaProxy) {
                                     fetchViaYandexFirstMirror(mirrors, ua, timeoutMs = 12000L)
                                         .map { com.kiktor.v2whitelist.core.subscription.network.SubscriptionFetchResult(it) }
-                                } else if (coreState.value == DesktopCoreState.RUNNING && creds != null) {
+                                } else if (!directOnly && coreState.value == DesktopCoreState.RUNNING && creds != null) {
                                     com.kiktor.v2whitelist.desktop.engine.DesktopProxyHttpClient.fetchParallelWithMeta(
                                         urls = mirrors,
                                         userAgent = ua,
@@ -1804,11 +1989,25 @@ class DesktopAppState(
                                         extraHeadersProvider = subHeadersProvider
                                     )
                                 }
+                                ServiceNetworkAuditLog.record(
+                                    ServiceNetworkModule.SUBSCRIPTION,
+                                    mirrors.first(),
+                                    if (usedVpnRoute) NetworkAuditRoute.VPN else NetworkAuditRoute.DIRECT,
+                                    if (result.isSuccess) NetworkAuditStatus.OK else NetworkAuditStatus.ERROR,
+                                    sub.name
+                                )
 
-                                if (result.isFailure && yandexTranslateUpdateEnabled.value && !useYandex && coreState.value != DesktopCoreState.RUNNING) {
+                                if (result.isFailure && !onlyViaProxy && yandexTranslateUpdateEnabled.value && !useYandex && coreState.value != DesktopCoreState.RUNNING) {
                                     GeekModeLogger.log("Subscriptions", "${sub.name}: прямой запрос не удался, попытка через Яндекс.Переводчик...")
                                     result = fetchViaYandexFirstMirror(mirrors, ua, timeoutMs = 12000L)
                                         .map { com.kiktor.v2whitelist.core.subscription.network.SubscriptionFetchResult(it) }
+                                    ServiceNetworkAuditLog.record(
+                                        ServiceNetworkModule.SUBSCRIPTION,
+                                        "translate.yandex.ru",
+                                        NetworkAuditRoute.DIRECT,
+                                        if (result.isSuccess) NetworkAuditStatus.OK else NetworkAuditStatus.ERROR,
+                                        "${sub.name} (Yandex)"
+                                    )
                                 }
 
                                 // Парсинг и фильтрация выполняются параллельно вне блокировки
@@ -2091,24 +2290,26 @@ class DesktopAppState(
         timeoutMs: Long = 1800L,
         allowNoInternet: Boolean = false
     ) {
-        if (!networkCheckEnabled.value) {
+        if (!networkPolicy.value.startupNetworkCheckEnabled) {
             networkStatus.value = NetworkStatusChecker.STATUS_FULL_INTERNET
             return
         }
         if (DesktopTunManager.isTunActive) return
+        val primaryDomain = networkCheckPrimaryDomain.value.trim().ifBlank { "google.com" }
+        val fallbackDomain = networkCheckFallbackDomain.value.trim().ifBlank { "ya.ru" }
         val client = NetworkStatusChecker.createCheckClient(timeoutMs = timeoutMs)
         try {
             val status = withContext(Dispatchers.IO) {
                 val ya = async {
                     NetworkStatusChecker.checkHttpAccess(
                         client,
-                        "https://${networkCheckFallbackDomain.value.trim().ifBlank { "ya.ru" }}"
+                        "https://$fallbackDomain"
                     )
                 }
                 val google = async {
                     NetworkStatusChecker.checkHttpAccess(
                         client,
-                        "https://${networkCheckPrimaryDomain.value.trim().ifBlank { "google.com" }}"
+                        "https://$primaryDomain"
                     )
                 }
                 val yaOk = ya.await()
@@ -2119,6 +2320,17 @@ class DesktopAppState(
                     else -> NetworkStatusChecker.STATUS_NO_INTERNET
                 }
             }
+            ServiceNetworkAuditLog.record(
+                ServiceNetworkModule.NETWORK_CHECK,
+                "$primaryDomain, $fallbackDomain",
+                NetworkAuditRoute.DIRECT,
+                if (status == NetworkStatusChecker.STATUS_NO_INTERNET) NetworkAuditStatus.ERROR else NetworkAuditStatus.OK,
+                when (status) {
+                    NetworkStatusChecker.STATUS_FULL_INTERNET -> "FULL_INTERNET"
+                    NetworkStatusChecker.STATUS_WHITELIST_ONLY -> "WHITELIST_ONLY"
+                    else -> "NO_INTERNET"
+                }
+            )
             if (allowNoInternet || status != NetworkStatusChecker.STATUS_NO_INTERNET) {
                 networkStatus.value = status
             }
@@ -2137,7 +2349,9 @@ class DesktopAppState(
                 if (!DesktopTunManager.isTunActive && coreState.value != DesktopCoreState.RUNNING) {
                     detectAndUpdatePhysicalNetworkStatus(timeoutMs = 3000L, allowNoInternet = true)
                 }
-                fetchExitIp()
+                if (networkPolicy.value.exitIpPolicy == ExitIpPolicy.AUTO) {
+                    fetchExitIp(manual = false)
+                }
             } catch (e: Exception) {
                 GeekModeLogger.log("NetworkStatus", "Ошибка проверки сети: ${e.message}")
             } finally {
@@ -2969,9 +3183,26 @@ class DesktopAppState(
                             ),
                             directDns = internalDns.value.trim().ifBlank { null },
                             allowServiceMode = !windowsServiceDisabledByUser.value,
-                            selfTestUrl = tunSelfTestUrl.value,
+                            selfTestUrl = when (networkPolicy.value.winTunSelfTestPolicy) {
+                                WinTunSelfTestPolicy.FULL, WinTunSelfTestPolicy.CUSTOM_URL_ONLY -> tunSelfTestUrl.value
+                                WinTunSelfTestPolicy.DISABLED -> ""
+                            },
                             bypassLan = vpnBypassLan.value,
                             dnsServers = parsedTunDns
+                        )
+                    }
+                    if (DesktopTunManager.isWindows && !windowsServiceDisabledByUser.value) {
+                        val stPolicy = networkPolicy.value.winTunSelfTestPolicy
+                        ServiceNetworkAuditLog.record(
+                            ServiceNetworkModule.TUN_SELF_TEST,
+                            tunSelfTestUrl.value.ifBlank { "1.1.1.1 / cp.cloudflare.com" },
+                            if (stPolicy == WinTunSelfTestPolicy.DISABLED) NetworkAuditRoute.BLOCKED else NetworkAuditRoute.VPN,
+                            when {
+                                stPolicy == WinTunSelfTestPolicy.DISABLED -> NetworkAuditStatus.BLOCKED_BY_POLICY
+                                tunStarted -> NetworkAuditStatus.OK
+                                else -> NetworkAuditStatus.ERROR
+                            },
+                            stPolicy.name
                         )
                     }
                     if (tunStarted) {
@@ -3021,15 +3252,17 @@ class DesktopAppState(
                         }
                     }
                 }
-                fetchExitIp()
+                fetchExitIp(manual = false)
                 _smartConnectStatus.value = null
                 onEsapSessionStarted(guid, profile)
                 if (canMultiTunnel && xrayRunner.isApiReady()) {
+                    val pol = networkPolicy.value
                     multiTunnelCoordinator.start(
                         config = MultiTunnelConfig(
                             enabled = true,
                             tunnelCount = multiTunnelCount.value,
-                            autoReplenish = multiTunnelAutoReplenish.value
+                            autoReplenish = pol.multiTunnelAutoReplenish,
+                            standbyCheckIntervalMs = pol.multiTunnelStandbyIntervalSec.coerceAtLeast(10) * 1000L
                         ),
                         primaryGuid = guid,
                         primaryRemarks = profile.remarks.ifBlank { profile.server.orEmpty() }
@@ -3047,8 +3280,8 @@ class DesktopAppState(
 
     private fun startFailoverWatchdog() {
         failoverJob?.cancel()
-        if (!autoFailover.value) {
-            GeekModeLogger.log("Failover", "Auto-Failover отключён в настройках.")
+        if (!networkPolicy.value.heartbeatEnabled) {
+            GeekModeLogger.log("Failover", "Auto-Failover отключён в настройках Контроля сети.")
             return
         }
 
@@ -3057,7 +3290,7 @@ class DesktopAppState(
             delay(10_000L)
             var consecutiveFails = 0
             while (isActive && coreState.value == DesktopCoreState.RUNNING) {
-                val intervalSec = heartbeatIntervalSeconds.value.coerceAtLeast(5)
+                val intervalSec = networkPolicy.value.heartbeatIntervalSec.coerceAtLeast(5)
                 delay(intervalSec * 1000L)
                 if (!isActive || coreState.value != DesktopCoreState.RUNNING) break
 
@@ -3085,7 +3318,8 @@ class DesktopAppState(
                             isPhysicalNetworkOffline.value = true
                             GeekModeLogger.log("Failover", "Физическая сеть недоступна, сбой не связан с сервером. Ожидание сети...")
                             while (isActive && coreState.value == DesktopCoreState.RUNNING && !isPhysicalNetworkAlive()) {
-                                delay(6_000L)
+                                val recSec = networkPolicy.value.offlineRecoveryIntervalSec.coerceAtLeast(3)
+                                delay(recSec * 1000L)
                             }
                             if (isActive && coreState.value == DesktopCoreState.RUNNING) {
                                 isPhysicalNetworkOffline.value = false
@@ -3183,12 +3417,28 @@ class DesktopAppState(
                     requestMethod = "GET"
                 }
                 val code = conn.responseCode
-                if (code in 200..399) return true
+                if (code in 200..399) {
+                    ServiceNetworkAuditLog.record(
+                        ServiceNetworkModule.HEARTBEAT,
+                        checkUrl,
+                        NetworkAuditRoute.VPN,
+                        NetworkAuditStatus.OK,
+                        "HTTP $code"
+                    )
+                    return true
+                }
             } catch (_: Exception) {
             } finally {
                 try { conn?.disconnect() } catch (_: Exception) {}
             }
         }
+        ServiceNetworkAuditLog.record(
+            ServiceNetworkModule.HEARTBEAT,
+            checkUrls.first(),
+            NetworkAuditRoute.VPN,
+            NetworkAuditStatus.ERROR,
+            "All 204 probes failed"
+        )
         return false
     }
 
@@ -3196,7 +3446,7 @@ class DesktopAppState(
     private var lastActiveNetCheckTimeMs = 0L
 
     fun refreshActivePhysicalNetworkStatus(force: Boolean = false) {
-        if (coreState.value != DesktopCoreState.RUNNING || !networkCheckEnabled.value) {
+        if (coreState.value != DesktopCoreState.RUNNING || !networkPolicy.value.networkArbitrationEnabled) {
             isPhysicalNetworkOffline.value = false
             return
         }
@@ -3214,11 +3464,11 @@ class DesktopAppState(
     }
 
     private fun isPhysicalNetworkAlive(): Boolean {
-        if (!networkCheckEnabled.value) return true
+        if (!networkPolicy.value.networkArbitrationEnabled) return true
         if (DesktopTunManager.isTunActive) {
             return DesktopTunManager.hasPhysicalDefaultGateway()
         }
-        return try {
+        val ok = try {
             java.net.Socket().use { socket ->
                 socket.connect(java.net.InetSocketAddress("1.1.1.1", 53), 2000)
                 true
@@ -3233,6 +3483,14 @@ class DesktopAppState(
                 false
             }
         }
+        ServiceNetworkAuditLog.record(
+            ServiceNetworkModule.NETWORK_CHECK,
+            "1.1.1.1:53 / 77.88.8.8:53",
+            NetworkAuditRoute.DIRECT,
+            if (ok) NetworkAuditStatus.OK else NetworkAuditStatus.ERROR,
+            "Physical arbitration"
+        )
+        return ok
     }
 
     fun toggleVip(guid: String) {
@@ -3293,13 +3551,43 @@ class DesktopAppState(
         }
     }
 
-    fun fetchExitIp() {
+    fun fetchExitIp(manual: Boolean = true) {
         scope.launch {
+            val policy = networkPolicy.value
             val isRunning = coreState.value == DesktopCoreState.RUNNING
-            val creds = if (isRunning) activeProxyCredentials() else null
-            exitIpError.value = null
             val checkUrl = connectionCheckServiceUrl.value.trim().ifBlank { "https://api.myip.la/en?json" }
-            if (isRunning && creds != null) {
+            when (policy.exitIpPolicy) {
+                ExitIpPolicy.DISABLED -> {
+                    ServiceNetworkAuditLog.record(
+                        ServiceNetworkModule.EXIT_IP,
+                        checkUrl,
+                        NetworkAuditRoute.BLOCKED,
+                        NetworkAuditStatus.BLOCKED_BY_POLICY,
+                        "Disabled in NetworkControl"
+                    )
+                    return@launch
+                }
+                ExitIpPolicy.MANUAL_ONLY -> if (!manual) return@launch
+                ExitIpPolicy.ON_VPN_CONNECT -> if (!manual && !isRunning) return@launch
+                ExitIpPolicy.AUTO -> Unit
+            }
+
+            val routePolicy = policy.exitIpRoutePolicy
+            if (routePolicy == ServiceRoutePolicy.VPN_ONLY && !isRunning) {
+                ServiceNetworkAuditLog.record(
+                    ServiceNetworkModule.EXIT_IP,
+                    checkUrl,
+                    NetworkAuditRoute.BLOCKED,
+                    NetworkAuditStatus.BLOCKED_BY_POLICY,
+                    "VPN_ONLY without active VPN"
+                )
+                return@launch
+            }
+
+            val useProxy = routePolicy != ServiceRoutePolicy.DIRECT_ONLY && isRunning
+            val creds = if (useProxy) activeProxyCredentials() else null
+            exitIpError.value = null
+            if (useProxy && creds != null) {
                 try {
                     val (code, text) = com.kiktor.v2whitelist.desktop.engine.DesktopProxyHttpClient.getText(
                         url = checkUrl,
@@ -3308,6 +3596,13 @@ class DesktopAppState(
                         proxyPass = creds.second,
                         timeoutMs = 5000L
                     ).getOrThrow()
+                    ServiceNetworkAuditLog.record(
+                        ServiceNetworkModule.EXIT_IP,
+                        checkUrl,
+                        NetworkAuditRoute.VPN,
+                        if (code in 200..299) NetworkAuditStatus.OK else NetworkAuditStatus.ERROR,
+                        "HTTP $code"
+                    )
                     if (code in 200..299) {
                         applyExitIpBody(text, isRunning = true)
                     } else {
@@ -3316,6 +3611,13 @@ class DesktopAppState(
                     }
                 } catch (e: Exception) {
                     val detail = e.message?.takeIf { it.isNotBlank() } ?: e::class.simpleName ?: "Unknown error"
+                    ServiceNetworkAuditLog.record(
+                        ServiceNetworkModule.EXIT_IP,
+                        checkUrl,
+                        NetworkAuditRoute.VPN,
+                        NetworkAuditStatus.ERROR,
+                        detail
+                    )
                     GeekModeLogger.log("GeekMode", "Не удалось определить Exit IP: $detail")
                     exitIp.value = null
                     val hasEndpoint = useCustomEndpoint.value && customEndpointUrl.value.isNotBlank()
@@ -3324,7 +3626,7 @@ class DesktopAppState(
                 return@launch
             }
 
-            val proxyP = if (isRunning) httpPort.value else 0
+            val proxyP = if (useProxy) httpPort.value else 0
             val client = SubscriptionFetcher.createHttpClient(
                 httpProxyHost = "127.0.0.1",
                 httpProxyPort = proxyP,
@@ -3332,6 +3634,13 @@ class DesktopAppState(
             )
             try {
                 val resp = client.get(checkUrl)
+                ServiceNetworkAuditLog.record(
+                    ServiceNetworkModule.EXIT_IP,
+                    checkUrl,
+                    if (proxyP > 0) NetworkAuditRoute.VPN else NetworkAuditRoute.DIRECT,
+                    if (resp.status.value in 200..299) NetworkAuditStatus.OK else NetworkAuditStatus.ERROR,
+                    "HTTP ${resp.status.value}"
+                )
                 if (resp.status.value in 200..299) {
                     applyExitIpBody(resp.bodyAsText(), isRunning)
                 } else if (isRunning) {
@@ -3340,6 +3649,13 @@ class DesktopAppState(
                 }
             } catch (e: Exception) {
                 val detail = e.message?.takeIf { it.isNotBlank() } ?: e::class.simpleName ?: "Unknown error"
+                ServiceNetworkAuditLog.record(
+                    ServiceNetworkModule.EXIT_IP,
+                    checkUrl,
+                    if (proxyP > 0) NetworkAuditRoute.VPN else NetworkAuditRoute.DIRECT,
+                    NetworkAuditStatus.ERROR,
+                    detail
+                )
                 GeekModeLogger.log("GeekMode", "Не удалось определить Exit IP: $detail")
                 if (isRunning) {
                     exitIp.value = null
@@ -3412,7 +3728,7 @@ class DesktopAppState(
             }
             _pingMap.value = _pingMap.value + (guid to ping)
             GeekModeLogger.log("GeekMode", "Результат: ${if (ping > 0) "${ping}ms" else "Ошибка (-1)"}")
-            fetchExitIp()
+            fetchExitIp(manual = true)
             isForcePinging.value = false
         }
     }
@@ -3904,6 +4220,24 @@ class DesktopAppState(
             settingsRepo.setString("pref_app_split_proxy_apps", jsonHelper.encodeToString(appSplitProxyApps.value))
             settingsRepo.setInt("pref_vip_cache_limit", vipLimit)
             settingsRepo.setInt("pref_verify_concurrency", clampedConcurrency)
+            val synced = networkPolicy.value.copy(
+                subAutoUpdateEnabled = subAutoUpdate,
+                subUpdateIntervalMinutes = subIntervalMins.coerceIn(15, 10080),
+                subUpdateOnStartup = subUpdateOnStart,
+                subRoutePolicy = when {
+                    subOnlyViaProxy -> ServiceRoutePolicy.VPN_ONLY
+                    networkPolicy.value.subRoutePolicy == ServiceRoutePolicy.VPN_ONLY -> ServiceRoutePolicy.AUTO
+                    else -> networkPolicy.value.subRoutePolicy
+                },
+                appUpdateCheckEnabled = autoCheckUpdatesVal,
+                heartbeatEnabled = autoFailoverEnabled,
+                heartbeatIntervalSec = heartbeatSec.coerceIn(5, 3600),
+                trafficStallEnabled = smartFailoverEnabled,
+                startupNetworkCheckEnabled = netCheckEnabled
+            ).normalized()
+            val syncedWithPreset = synced.copy(preset = NetworkActivityPolicy.detectPreset(synced))
+            networkPolicy.value = syncedWithPreset
+            settingsRepo.setString("pref_network_activity_policy_json", syncedWithPreset.toJson())
         }
 
         restartPeriodicSubscriptionUpdates()
@@ -4076,6 +4410,8 @@ class DesktopAppState(
         )
 
         settingsRevision.value++
+        networkPolicy.value = NetworkActivityPolicy.forPreset(NetworkActivityPreset.STANDARD)
+        settingsRepo.setString("pref_network_activity_policy_json", networkPolicy.value.toJson())
         restartPeriodicSubscriptionUpdates()
         restartPeriodicAppUpdateCheck()
 
@@ -4140,7 +4476,8 @@ class DesktopAppState(
                 proxyUser = creds?.first,
                 proxyPass = creds?.second,
                 source = geoAssetsSource.value,
-                gitTokens = currentGitTokens()
+                gitTokens = currentGitTokens(),
+                routePolicy = networkPolicy.value.geoRoutePolicy
             )
             res.updatedAtMs?.let { ts ->
                 geoAssetsLastUpdatedMs.value = ts
@@ -4197,17 +4534,22 @@ class DesktopAppState(
 
     fun restartPeriodicAppUpdateCheck() {
         periodicAppUpdateJob?.cancel()
-        if (!autoCheckUpdates.value) return
+        val pol = networkPolicy.value
+        if (!pol.appUpdateCheckEnabled) return
         periodicAppUpdateJob = scope.launch(Dispatchers.Default) {
-            delay(3000L)
-            if (autoCheckUpdates.value) {
-                checkAppUpdate(manual = false)
-            }
-            while (true) {
-                delay(30 * 60 * 1000L)
-                if (autoCheckUpdates.value) {
+            if (pol.appUpdateCheckOnStartup) {
+                delay(3000L)
+                if (networkPolicy.value.appUpdateCheckEnabled) {
                     checkAppUpdate(manual = false)
                 }
+            }
+            val hours = pol.appUpdateCheckIntervalHours
+            if (hours <= 0) return@launch
+            while (isActive) {
+                val intervalMs = networkPolicy.value.appUpdateCheckIntervalHours.coerceAtLeast(1).toLong() * 3_600_000L
+                delay(intervalMs)
+                if (!networkPolicy.value.appUpdateCheckEnabled || networkPolicy.value.appUpdateCheckIntervalHours <= 0) break
+                checkAppUpdate(manual = false)
             }
         }
     }
@@ -4251,9 +4593,25 @@ class DesktopAppState(
                 var result: CheckUpdateResult? = null
 
                 val gitProvider = gitAuthHeadersProvider()
-                // Если ядро запущено, сначала пробуем через локальный HTTP-прокси (на случай блокировок GitHub API),
-                // при ошибке или при выключенном VPN выполняем прямой запрос
-                if (coreState.value == DesktopCoreState.RUNNING) {
+                val routePolicy = networkPolicy.value.appUpdateRoutePolicy
+                val isRunning = coreState.value == DesktopCoreState.RUNNING
+                if (routePolicy == ServiceRoutePolicy.VPN_ONLY && !isRunning) {
+                    ServiceNetworkAuditLog.record(
+                        ServiceNetworkModule.APP_UPDATE,
+                        GITHUB_REPO_API,
+                        NetworkAuditRoute.BLOCKED,
+                        NetworkAuditStatus.BLOCKED_BY_POLICY,
+                        "VPN_ONLY without active VPN"
+                    )
+                    if (manual) {
+                        appUpdateCheckMessage.value = "Заблокировано Контролем сети: требуется активный VPN"
+                    }
+                    return@launch
+                }
+
+                // Если ядро запущено и не DIRECT_ONLY — пробуем через локальный прокси,
+                // при ошибке (и если разрешён DIRECT в AUTO) выполняем прямой запрос
+                if (routePolicy != ServiceRoutePolicy.DIRECT_ONLY && isRunning) {
                     val creds = activeProxyCredentials()
                     if (creds != null && socksPort.value in 1..65535) {
                         val proxyRes = UpdateChecker.checkForUpdate(
@@ -4272,6 +4630,13 @@ class DesktopAppState(
                                     extraHeadersProvider = gitProvider
                                 ).getOrNull()
                             }
+                        )
+                        ServiceNetworkAuditLog.record(
+                            ServiceNetworkModule.APP_UPDATE,
+                            GITHUB_REPO_API,
+                            NetworkAuditRoute.VPN,
+                            if (proxyRes.error == null) NetworkAuditStatus.OK else NetworkAuditStatus.ERROR,
+                            "SOCKS5"
                         )
                         if (proxyRes.hasUpdate || proxyRes.error == null) {
                             result = proxyRes
@@ -4292,6 +4657,13 @@ class DesktopAppState(
                                     client = proxyClient,
                                     extraHeadersProvider = gitProvider
                                 )
+                                ServiceNetworkAuditLog.record(
+                                    ServiceNetworkModule.APP_UPDATE,
+                                    GITHUB_REPO_API,
+                                    NetworkAuditRoute.VPN,
+                                    if (proxyRes.error == null) NetworkAuditStatus.OK else NetworkAuditStatus.ERROR,
+                                    "HTTP proxy"
+                                )
                                 if (proxyRes.hasUpdate || proxyRes.error == null) {
                                     result = proxyRes
                                 }
@@ -4302,7 +4674,7 @@ class DesktopAppState(
                     }
                 }
 
-                if (result == null) {
+                if (result == null && routePolicy != ServiceRoutePolicy.VPN_ONLY) {
                     result = UpdateChecker.checkForUpdate(
                         apiUrl = GITHUB_REPO_API,
                         currentVersion = APP_VERSION,
@@ -4310,6 +4682,15 @@ class DesktopAppState(
                         includePreRelease = receiveBetaUpdates.value,
                         extraHeadersProvider = gitProvider
                     )
+                    ServiceNetworkAuditLog.record(
+                        ServiceNetworkModule.APP_UPDATE,
+                        GITHUB_REPO_API,
+                        NetworkAuditRoute.DIRECT,
+                        if (result.error == null) NetworkAuditStatus.OK else NetworkAuditStatus.ERROR,
+                        "DIRECT"
+                    )
+                } else if (result == null) {
+                    result = CheckUpdateResult(hasUpdate = false, error = "Нет ответа через VPN (VPN_ONLY)")
                 }
 
                 if (result.error == null) {
@@ -4648,6 +5029,7 @@ class DesktopAppState(
         )
 
         loadSubscriptions()
+        networkPolicy.value = loadOrMigrateNetworkPolicy()
         syncLoopbackProxyAuthenticator()
         settingsRevision.value++
         restartPeriodicSubscriptionUpdates()

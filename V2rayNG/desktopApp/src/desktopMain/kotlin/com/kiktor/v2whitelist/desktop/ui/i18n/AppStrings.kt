@@ -276,6 +276,10 @@ interface AppStrings {
     val catProfileCheckDesc: String
     val catFailover: String
     val catFailoverDesc: String
+    val catNetworkControl: String
+    val catNetworkControlDesc: String
+    val networkControlMovedTitle: String
+    val networkControlMovedDesc: String
     val catUpdates: String
     val catUpdatesDesc: String
     val catRouting: String
@@ -894,6 +898,10 @@ object StringsRu : AppStrings {
     override val catProfileCheckDesc: String = "Smart-проверка профилей перед подключением, доступность сервисов и замер скорости"
     override val catFailover: String = "Failover"
     override val catFailoverDesc: String = "Авто-переключение серверов при сбоях соединения, Smart Failover и статус сети"
+    override val catNetworkControl: String = "Контроль сети"
+    override val catNetworkControlDesc: String = "Пресеты фоновой активности, DIRECT/VPN политики и журнал запросов"
+    override val networkControlMovedTitle: String = "Перенесено в «Контроль сети» →"
+    override val networkControlMovedDesc: String = "Фоновые интервалы, политики маршрутизации и эндпоинты теперь настраиваются в разделе «Контроль сети»"
     override val catUpdates: String = "Обновление"
     override val catUpdatesDesc: String = "Фоновое обновление подписок и проверка новых версий ПроБел на GitHub"
     override val catRouting: String = "Маршрутизация"
@@ -1498,6 +1506,10 @@ object StringsEn : AppStrings {
     override val catProfileCheckDesc: String = "Smart profile validation before connect, service availability, and speed testing"
     override val catFailover: String = "Failover"
     override val catFailoverDesc: String = "Automatic server switching on failure, traffic-based Smart Failover, and network health checks"
+    override val catNetworkControl: String = "Network Control"
+    override val catNetworkControlDesc: String = "Background activity presets, direct/VPN route policies and request log"
+    override val networkControlMovedTitle: String = "Moved to Network Control →"
+    override val networkControlMovedDesc: String = "Background intervals, routing policies and endpoints are now configured in Network Control"
     override val catUpdates: String = "Updates"
     override val catUpdatesDesc: String = "Background subscription updates and ProBel application release checks on GitHub"
     override val catRouting: String = "Routing"
@@ -2102,6 +2114,10 @@ object StringsZh : AppStrings {
     override val catProfileCheckDesc: String = "连接前智能检测、网络服务可用性校验及下载测速"
     override val catFailover: String = "故障转移"
     override val catFailoverDesc: String = "连接中断自动故障转移、基于流量的智能容灾及网络连通性监控"
+    override val catNetworkControl: String = "网络控制"
+    override val catNetworkControlDesc: String = "后台请求预设、直连/VPN 路由策略与请求日志"
+    override val networkControlMovedTitle: String = "已移至「网络控制」→"
+    override val networkControlMovedDesc: String = "后台轮询间隔、路由策略与探测端点现已在「网络控制」中统一配置"
     override val catUpdates: String = "自动更新"
     override val catUpdatesDesc: String = "后台订阅自动同步及 GitHub 新版本检测"
     override val catRouting: String = "路由与分流"
@@ -2649,6 +2665,10 @@ object StringsFa : AppStrings {
     override val catProfileCheckDesc: String = "بررسی هوشمند قبل از اتصال، تست سرویس‌ها و سرعت"
     override val catFailover: String = "تعویض خودکار (Failover)"
     override val catFailoverDesc: String = "تغییر خودکار سرور در صورت قطع ارتباط، Smart Failover و بررسی شبکه"
+    override val catNetworkControl: String = "کنترل شبکه"
+    override val catNetworkControlDesc: String = "پیش‌تنظیم‌های فعالیت پس‌زمینه، سیاست‌های مستقیم/VPN و گزارش درخواست‌ها"
+    override val networkControlMovedTitle: String = "منتقل شد به «کنترل شبکه» →"
+    override val networkControlMovedDesc: String = "بازه‌های پس‌زمینه، سیاست‌های مسیریابی و نشانی‌های بررسی اکنون در بخش «کنترل شبکه» قرار دارند"
     override val catUpdates: String = "به‌روزرسانی"
     override val catUpdatesDesc: String = "به‌روزرسانی خودکار اشتراک‌ها و بررسی نسخه جدید برنامه"
     override val catRouting: String = "مسیریابی"

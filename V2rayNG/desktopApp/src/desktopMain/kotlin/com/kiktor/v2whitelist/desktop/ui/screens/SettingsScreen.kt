@@ -63,6 +63,11 @@ enum class DesktopSettingsCategory(
         icon = Icons.Default.Bolt,
         getDesc = { it.catScannerCoreDesc }
     ),
+    NETWORK_CONTROL(
+        getTitle = { it.catNetworkControl },
+        icon = Icons.Default.Shield,
+        getDesc = { it.catNetworkControlDesc }
+    ),
     PROFILE_CHECK(
         getTitle = { it.catProfileCheck },
         icon = Icons.Default.VerifiedUser,
@@ -108,6 +113,7 @@ fun SettingsScreen(
 ) {
     val strings = LocalAppStrings.current
     var selectedCategory by remember { mutableStateOf(DesktopSettingsCategory.SCANNER_CORE) }
+    var previousCategory by remember { mutableStateOf(DesktopSettingsCategory.SCANNER_CORE) }
     var searchQuery by remember { mutableStateOf("") }
     var showResetConfirmDialog by remember { mutableStateOf(false) }
 
@@ -251,16 +257,16 @@ fun SettingsScreen(
             proxyDomains = customProxy,
             subUserAgent = userAgent,
             subThreads = (subThreads.toIntOrNull() ?: 15).coerceIn(1, 20),
-            subAutoUpdate = subAutoUpdate,
-            subIntervalMins = subIntervalMins.toIntOrNull() ?: 30,
-            subUpdateOnStart = subUpdateOnStart,
-            subOnlyViaProxy = subOnlyProxy,
+            subAutoUpdate = state.subscriptionAutoUpdate.value,
+            subIntervalMins = state.subscriptionUpdateIntervalMinutes.value,
+            subUpdateOnStart = state.subscriptionUpdateOnStartup.value,
+            subOnlyViaProxy = state.subscriptionUpdateOnlyViaProxy.value,
             customEndpoint = useCustomEp,
             customEndpointConfig = customEpConfig,
             customEndpointSub = customEpSubUrl,
             endpointE2eCheck = endpointE2eCheck,
             bypassRu = bypassRu,
-            checkUrl = connCheckUrl,
+            checkUrl = state.connectionCheckServiceUrl.value,
             smartBatch = smartBatchSize.toIntOrNull() ?: 20,
             smartPreset = smartPreset,
             v2wCore = useV2w,
@@ -275,14 +281,14 @@ fun SettingsScreen(
             speedTestBytes = (speedTestBytes.toIntOrNull() ?: 2000000).let { if (it < 10000) 2000000 else it },
             speedTestTimeout = (speedTestTimeout.toIntOrNull() ?: 3000).let { if (it < 500) 3000 else it },
             minSpeed = state.minSpeedThresholdMbps.value,
-            autoFailoverEnabled = autoFailover,
-            heartbeatSec = heartbeatSec.toIntOrNull() ?: 30,
-            smartFailoverEnabled = smartFailover,
+            autoFailoverEnabled = state.autoFailover.value,
+            heartbeatSec = state.heartbeatIntervalSeconds.value,
+            smartFailoverEnabled = state.smartFailover.value,
             degradationKb = degradationKb.toIntOrNull() ?: 3,
             stuckSec = stuckSec.toIntOrNull() ?: 3,
-            netCheckEnabled = netCheckEnabled,
-            primaryDomain = primaryDomain,
-            fallbackDomain = fallbackDomain,
+            netCheckEnabled = state.networkCheckEnabled.value,
+            primaryDomain = state.networkCheckPrimaryDomain.value,
+            fallbackDomain = state.networkCheckFallbackDomain.value,
             betaUpdates = betaUpdates,
             githubTokenVal = githubToken,
             gitlabTokenVal = gitlabToken,
@@ -316,17 +322,16 @@ fun SettingsScreen(
             domainSplitVal = domainSplit,
             domainWhitelistVal = domainWhitelist,
             vipLimit = (vipCacheLimitInput.toIntOrNull() ?: 5).coerceIn(1, 100),
-            autoCheckUpdatesVal = autoUpdateCheck,
+            autoCheckUpdatesVal = state.autoCheckUpdates.value,
             verifyConcurrencyVal = (verifyConcurrencyInput.toIntOrNull() ?: 4).coerceIn(1, 10),
             tunEnginePrefVal = tunEnginePref,
             appSplitEnabledVal = appSplitEnabled,
             appSplitModeVal = appSplitMode,
-            tunSelfTestUrlVal = tunSelfTestUrl
+            tunSelfTestUrlVal = state.tunSelfTestUrl.value
         )
         state.settingsRepo.runBatch {
             state.setMultiTunnelEnabled(multiTunnelEnabled)
             state.setMultiTunnelCount(multiTunnelCount)
-            state.setMultiTunnelAutoReplenish(multiTunnelAutoReplenish)
             state.setMinimizeToTray(minimizeToTray)
             state.setStopServiceOnExit(stopServiceOnExit)
             state.setAllowLan(allowLan)
@@ -474,21 +479,10 @@ fun SettingsScreen(
         speedTestBytes != state.speedTestDownloadBytes.value.toString() ||
         speedTestTimeout != state.speedTestTimeoutMs.value.toString() ||
         vipCacheLimitInput != state.vipCacheLimit.value.toString() ||
-        autoFailover != state.autoFailover.value ||
-        heartbeatSec != state.heartbeatIntervalSeconds.value.toString() ||
-        smartFailover != state.smartFailover.value ||
         degradationKb != state.failoverDegradationThresholdKb.value.toString() ||
         stuckSec != state.failoverStuckDurationSeconds.value.toString() ||
         multiTunnelEnabled != state.multiTunnelEnabled.value ||
         multiTunnelCount != state.multiTunnelCount.value ||
-        multiTunnelAutoReplenish != state.multiTunnelAutoReplenish.value ||
-        netCheckEnabled != state.networkCheckEnabled.value ||
-        primaryDomain != state.networkCheckPrimaryDomain.value ||
-        fallbackDomain != state.networkCheckFallbackDomain.value ||
-        subAutoUpdate != state.subscriptionAutoUpdate.value ||
-        subIntervalMins != state.subscriptionUpdateIntervalMinutes.value.toString() ||
-        subUpdateOnStart != state.subscriptionUpdateOnStartup.value ||
-        subOnlyProxy != state.subscriptionUpdateOnlyViaProxy.value ||
         subThreads != state.subscriptionThreads.value.toString() ||
         yandexUpdate != state.yandexTranslateUpdateEnabled.value ||
         domainSplit != state.domainSplitTunnelingEnabled.value ||
@@ -499,7 +493,6 @@ fun SettingsScreen(
         appSplitEnabled != state.appSplitTunnelingEnabled.value ||
         appSplitMode != state.appSplitTunnelingMode.value ||
         bypassRu != state.bypassRussianServices.value ||
-        autoUpdateCheck != state.autoCheckUpdates.value ||
         useCustomEp != state.useCustomEndpoint.value ||
         customEpConfig != state.customEndpointUrl.value ||
         customEpSubUrl != state.customEndpointSubUrl.value ||
@@ -534,8 +527,6 @@ fun SettingsScreen(
         fragmentPack != state.fragmentPackets.value ||
         minimizeToTray != state.minimizeToTray.value ||
         stopServiceOnExit != state.stopServiceOnExit.value ||
-        connCheckUrl != state.connectionCheckServiceUrl.value ||
-        tunSelfTestUrl != state.tunSelfTestUrl.value ||
         betaUpdates != state.receiveBetaUpdates.value ||
         githubToken != state.githubToken.value ||
         gitlabToken != state.gitlabToken.value ||
@@ -694,7 +685,12 @@ fun SettingsScreen(
                     ),
                     modifier = Modifier
                         .clip(RoundedCornerShape(10.dp))
-                        .clickable { selectedCategory = category }
+                        .clickable {
+                            if (selectedCategory != DesktopSettingsCategory.NETWORK_CONTROL) {
+                                previousCategory = selectedCategory
+                            }
+                            selectedCategory = category
+                        }
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
@@ -866,6 +862,15 @@ fun SettingsScreen(
                 }
             }
 
+            DesktopSettingsCategory.NETWORK_CONTROL -> {
+                if (!isSearching || cardMatches(strings.catNetworkControl, strings.catNetworkControlDesc, "network", "контроль", "сеть", "heartbeat", "журнал", "direct", "vpn")) {
+                    NetworkControlSection(
+                        state = state,
+                        onBack = { selectedCategory = previousCategory }
+                    )
+                }
+            }
+
             DesktopSettingsCategory.PROFILE_CHECK -> {
                 // 3. Проверка профилей
                 SettingsCard(
@@ -932,34 +937,19 @@ fun SettingsScreen(
             }
 
             DesktopSettingsCategory.FAILOVER -> {
-                // 4. Настройки авто-переключения (Failover)
+                // 4. Настройки порогов Smart Failover
                 SettingsCard(
                     title = strings.cardFailover,
                     icon = Icons.Default.Autorenew,
                     description = strings.cardFailoverDesc,
-                    visible = cardMatches(strings.cardFailover, strings.cardFailoverDesc, strings.autoFailoverEnable, strings.smartFailoverEnable, "failover", "heartbeat", "переключение"),
+                    visible = cardMatches(strings.cardFailover, strings.cardFailoverDesc, "failover", "порог", "затык", "переключение"),
                     highlighted = isSearching
                 ) {
-                    SettingSwitchRow(
-                        title = strings.autoFailoverEnable,
-                        desc = strings.autoFailoverEnableDesc,
-                        checked = autoFailover,
-                        onCheckedChange = { autoFailover = it }
-                    )
-                    OutlinedTextField(
-                        value = heartbeatSec,
-                        onValueChange = { heartbeatSec = it },
-                        label = { Text(strings.heartbeatLabel) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    MovedToNetworkControlBanner(strings) {
+                        previousCategory = selectedCategory
+                        selectedCategory = DesktopSettingsCategory.NETWORK_CONTROL
+                    }
                     Spacer(Modifier.height(10.dp))
-                    SettingSwitchRow(
-                        title = "Smart Failover",
-                        desc = strings.smartFailoverEnableDesc,
-                        checked = smartFailover,
-                        onCheckedChange = { smartFailover = it }
-                    )
                     OutlinedTextField(
                         value = degradationKb,
                         onValueChange = { degradationKb = it },
@@ -1013,85 +1003,24 @@ fun SettingsScreen(
                                 )
                             }
                         }
-                        Spacer(Modifier.height(6.dp))
-                        SettingSwitchRow(
-                            title = strings.modeMultiTunnelAutoReplenish,
-                            desc = strings.modeMultiTunnelToggleDesc,
-                            checked = multiTunnelAutoReplenish,
-                            onCheckedChange = { multiTunnelAutoReplenish = it }
-                        )
                     }
-                }
-
-                Spacer(Modifier.height(14.dp))
-
-                // 5. Проверка статуса сети
-                SettingsCard(
-                    title = strings.cardNetCheck,
-                    icon = Icons.Default.NetworkCheck,
-                    description = strings.cardNetCheckDesc,
-                    visible = cardMatches(strings.cardNetCheck, strings.cardNetCheckDesc, strings.netCheckEnable, "network", "сеть", "google", "ya.ru"),
-                    highlighted = isSearching
-                ) {
-                    SettingSwitchRow(
-                        title = strings.netCheckEnable,
-                        desc = strings.netCheckEnableDesc,
-                        checked = netCheckEnabled,
-                        onCheckedChange = { netCheckEnabled = it }
-                    )
-                    OutlinedTextField(
-                        value = primaryDomain,
-                        onValueChange = { primaryDomain = it },
-                        label = { Text(strings.primaryDomainLabel) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(
-                        value = fallbackDomain,
-                        onValueChange = { fallbackDomain = it },
-                        label = { Text(strings.fallbackDomainLabel) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
                 }
             }
 
             DesktopSettingsCategory.UPDATES -> {
-                // 6. Фоновое обновление подписок
+                // 6. Обновление подписок (ручное, потоки и Яндекс)
                 SettingsCard(
                     title = strings.cardSubUpdate,
                     icon = Icons.Default.Groups,
                     description = strings.cardSubUpdateDesc,
-                    visible = cardMatches(strings.cardSubUpdate, strings.cardSubUpdateDesc, strings.subAutoUpdateEnable, strings.subOnStartEnable, strings.subIntervalLabel, strings.yandexTranslateEnable, "подписк", "subscriptions", "яндекс"),
+                    visible = cardMatches(strings.cardSubUpdate, strings.cardSubUpdateDesc, strings.yandexTranslateEnable, "подписк", "subscriptions", "яндекс"),
                     highlighted = isSearching
                 ) {
-                    SettingSwitchRow(
-                        title = strings.subAutoUpdateEnable,
-                        desc = strings.subAutoUpdateEnableDesc,
-                        checked = subAutoUpdate,
-                        onCheckedChange = { subAutoUpdate = it }
-                    )
-                    SettingSwitchRow(
-                        title = strings.subOnStartEnable,
-                        desc = strings.subOnStartEnableDesc,
-                        checked = subUpdateOnStart,
-                        onCheckedChange = { subUpdateOnStart = it }
-                    )
-                    OutlinedTextField(
-                        value = subIntervalMins,
-                        onValueChange = { subIntervalMins = it },
-                        label = { Text(strings.subIntervalLabel) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    SettingSwitchRow(
-                        title = strings.subOnlyProxyEnable,
-                        desc = strings.subOnlyProxyEnableDesc,
-                        checked = subOnlyProxy,
-                        onCheckedChange = { subOnlyProxy = it }
-                    )
+                    MovedToNetworkControlBanner(strings) {
+                        previousCategory = selectedCategory
+                        selectedCategory = DesktopSettingsCategory.NETWORK_CONTROL
+                    }
+                    Spacer(Modifier.height(10.dp))
                     OutlinedTextField(
                         value = subThreads,
                         onValueChange = { subThreads = it },
@@ -1126,16 +1055,9 @@ fun SettingsScreen(
                     title = strings.cardAppUpdates,
                     icon = Icons.Default.CloudDownload,
                     description = strings.cardAppUpdatesDesc,
-                    visible = cardMatches(strings.cardAppUpdates, strings.cardAppUpdatesDesc, strings.autoCheckUpdates, strings.betaUpdates, strings.userAgentLabel, strings.gitTokensTitle, strings.hwidDeviceTitle, "github", "gitlab", "codeberg", "token", "hwid", "user-agent"),
+                    visible = cardMatches(strings.cardAppUpdates, strings.cardAppUpdatesDesc, strings.betaUpdates, strings.userAgentLabel, strings.gitTokensTitle, strings.hwidDeviceTitle, "github", "gitlab", "codeberg", "token", "hwid", "user-agent"),
                     highlighted = isSearching
                 ) {
-                    SettingSwitchRow(
-                        title = strings.autoCheckUpdates,
-                        desc = strings.autoCheckUpdatesDesc,
-                        checked = autoUpdateCheck,
-                        onCheckedChange = { autoUpdateCheck = it }
-                    )
-
                     val isCheckingUpdate by state.isCheckingAppUpdate.collectAsState()
                     val updateMessage by state.appUpdateCheckMessage.collectAsState()
 
@@ -1589,23 +1511,9 @@ fun SettingsScreen(
                         }
                     }
                     Spacer(Modifier.height(10.dp))
-                    Text(
-                        text = "Автообновление по расписанию:",
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        listOf(0 to "Выкл", 1 to "1 день", 3 to "3 дня", 7 to "7 дней").forEach { (days, label) ->
-                            SettingsChip(
-                                label = label,
-                                selected = geoIntervalDays == days,
-                                onClick = { state.setGeoAutoUpdateIntervalDays(days) }
-                            )
-                        }
+                    MovedToNetworkControlBanner(strings) {
+                        previousCategory = selectedCategory
+                        selectedCategory = DesktopSettingsCategory.NETWORK_CONTROL
                     }
                     Spacer(Modifier.height(10.dp))
                     Row(
@@ -2277,16 +2185,6 @@ fun SettingsScreen(
                             checked = stopServiceOnExit,
                             onCheckedChange = { stopServiceOnExit = it }
                         )
-                        Spacer(Modifier.height(10.dp))
-                        OutlinedTextField(
-                            value = tunSelfTestUrl,
-                            onValueChange = { tunSelfTestUrl = it.replace("\r", "").replace("\n", "") },
-                            label = { Text(strings.tunSelfTestUrlLabel) },
-                            placeholder = { Text("https://ya.ru") },
-                            supportingText = { Text(strings.tunSelfTestUrlDesc, fontSize = 11.sp) },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
                     }
                     Spacer(Modifier.height(14.dp))
                 }
@@ -2538,10 +2436,13 @@ fun SettingsScreen(
                     title = strings.cardSystemTray,
                     icon = Icons.Default.MoreHoriz,
                     description = strings.cardSystemTrayDesc,
-                    visible = cardMatches(strings.cardSystemTray, strings.cardSystemTrayDesc, strings.connCheckUrlLabel, strings.minimizeToTrayEnable, "tray", "трей"),
+                    visible = cardMatches(strings.cardSystemTray, strings.cardSystemTrayDesc, strings.minimizeToTrayEnable, "tray", "трей"),
                     highlighted = isSearching
                 ) {
-                    OutlinedTextField(value = connCheckUrl, onValueChange = { connCheckUrl = it.replace("\r", "").replace("\n", "") }, label = { Text(strings.connCheckUrlLabel) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    MovedToNetworkControlBanner(strings) {
+                        previousCategory = selectedCategory
+                        selectedCategory = DesktopSettingsCategory.NETWORK_CONTROL
+                    }
                     Spacer(Modifier.height(10.dp))
                     SettingSwitchRow(title = strings.minimizeToTrayEnable, desc = strings.minimizeToTrayEnableDesc, checked = minimizeToTray, onCheckedChange = { minimizeToTray = it })
                 }
@@ -2658,7 +2559,7 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun SettingsCard(
+internal fun SettingsCard(
     title: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     modifier: Modifier = Modifier,
@@ -2712,7 +2613,7 @@ private fun matchesSettingsQuery(query: String, vararg terms: String): Boolean {
 }
 
 @Composable
-private fun SettingSwitchRow(
+internal fun SettingSwitchRow(
     title: String,
     desc: String,
     checked: Boolean,
@@ -2775,7 +2676,7 @@ private fun SecretTokenField(
 }
 
 @Composable
-private fun SettingsChip(
+internal fun SettingsChip(
     label: String,
     selected: Boolean,
     onClick: () -> Unit
@@ -2793,6 +2694,35 @@ private fun SettingsChip(
             color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
         )
+    }
+}
+
+@Composable
+private fun MovedToNetworkControlBanner(
+    strings: AppStrings,
+    onNavigate: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onNavigate)
+    ) {
+        Row(
+            modifier = Modifier.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Icon(Icons.Default.Shield, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(strings.networkControlMovedTitle, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                Text(strings.networkControlMovedDesc, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+        }
     }
 }
 
