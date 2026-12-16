@@ -81,6 +81,13 @@ class DesktopProxyManagerTest {
         assertTrue(state.autoEnableSystemProxy.value)
         assertTrue(settingsRepo.getBoolean("auto_enable_system_proxy", false))
 
+        // При ручном отключении системного прокси предпочтение сохраняется между перезапусками
+        if (state.isSystemProxyActive.value) {
+            state.toggleSystemProxy()
+            assertFalse(state.autoEnableSystemProxy.value)
+            assertFalse(settingsRepo.getBoolean("auto_enable_system_proxy", true))
+        }
+
         state.setAllowLan(true)
         assertTrue(state.allowLan.value)
         assertTrue(settingsRepo.getBoolean("allow_lan", false))

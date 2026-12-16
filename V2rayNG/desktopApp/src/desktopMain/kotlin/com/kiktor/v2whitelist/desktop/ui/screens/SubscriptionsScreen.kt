@@ -43,6 +43,7 @@ import kotlinx.coroutines.isActive
 import com.kiktor.v2whitelist.core.model.PersonalServersConfig
 import com.kiktor.v2whitelist.core.subscription.model.CustomSubData
 import com.kiktor.v2whitelist.desktop.state.DesktopAppState
+import com.kiktor.v2whitelist.desktop.ui.components.DeviceHwidSection
 import com.kiktor.v2whitelist.desktop.ui.i18n.LocalAppStrings
 import com.kiktor.v2whitelist.desktop.ui.theme.*
 
@@ -58,6 +59,7 @@ fun SubscriptionsScreen(
 
     var editingSub by remember { mutableStateOf<CustomSubData?>(null) }
     var isAddingNew by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
 
     // Подсчет количества серверов для каждой подписки
     val serverCountBySubId = remember(servers) {
@@ -73,6 +75,7 @@ fun SubscriptionsScreen(
     if (editingSub != null || isAddingNew) {
         val target = editingSub ?: CustomSubData()
         SubscriptionEditDialog(
+            state = state,
             initialData = target,
             isNew = isAddingNew,
             onDismiss = {
@@ -154,10 +157,36 @@ fun SubscriptionsScreen(
             }
         }
 
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(14.dp))
+
+        OutlinedTextField(
+            value = searchQuery,
+            onValueChange = { searchQuery = it },
+            placeholder = { Text(strings.searchSubsHint, fontSize = 13.sp) },
+            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
+            trailingIcon = {
+                if (searchQuery.isNotEmpty()) {
+                    IconButton(onClick = { searchQuery = "" }) {
+                        Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(18.dp))
+                    }
+                }
+            },
+            singleLine = true,
+            shape = RoundedCornerShape(10.dp),
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        Spacer(Modifier.height(14.dp))
 
         val publicSubscriptions = remember(subscriptions) {
             subscriptions.filter { !PersonalServersConfig.isPersonalServer(it.id) }
+        }
+        val filteredPublicSubscriptions = remember(publicSubscriptions, searchQuery) {
+            val q = searchQuery.trim().lowercase()
+            if (q.isEmpty()) publicSubscriptions
+            else publicSubscriptions.filter {
+                it.name.lowercase().contains(q) || it.url.lowercase().contains(q)
+            }
         }
 
         // Баннер сбойных подписок (как на Android)
@@ -216,9 +245,21 @@ fun SubscriptionsScreen(
                     fontSize = 14.sp
                 )
             }
+        } else if (filteredPublicSubscriptions.isEmpty()) {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = strings.searchNoMatches,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 14.sp
+                )
+            }
         } else {
             val listState = rememberLazyListState()
-            val currentPublicSubs by rememberUpdatedState(publicSubscriptions)
+            val isSearchActive = searchQuery.isNotBlank()
+            val currentPublicSubs by rememberUpdatedState(filteredPublicSubscriptions)
             val updatingSubs by state.updatingSubIds.collectAsState()
             val density = LocalDensity.current
             val handleHitPadPx = with(density) { 8.dp.toPx() }
@@ -315,7 +356,8 @@ fun SubscriptionsScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .onGloballyPositioned { listCoordinates = it }
-                    .pointerInput(Unit) {
+                    .pointerInput(isSearchActive) {
+                        if (isSearchActive) return@pointerInput
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = false)
                             val hitSubId = handleRects.entries.firstOrNull { (_, rect) ->
@@ -351,7 +393,7 @@ fun SubscriptionsScreen(
                         }
                     }
             ) {
-                itemsIndexed(publicSubscriptions, key = { _, sub -> sub.id }) { idx, sub ->
+                itemsIndexed(filteredPublicSubscriptions, key = { _, sub -> sub.id }) { idx, sub ->
                     DisposableEffect(sub.id) {
                         onDispose { handleRects.remove(sub.id) }
                     }
@@ -705,6 +747,7 @@ private fun CategoryBadge(label: String, color: Color) {
 
 @Composable
 private fun SubscriptionEditDialog(
+    state: DesktopAppState,
     initialData: CustomSubData,
     isNew: Boolean,
     onDismiss: () -> Unit,
@@ -716,6 +759,7 @@ private fun SubscriptionEditDialog(
     var filter by remember { mutableStateOf(initialData.filter) }
     var groupRegex by remember { mutableStateOf(initialData.groupRegex) }
     var sharePercentStr by remember { mutableStateOf(initialData.sharePercent?.toString() ?: "") }
+    var sendHwid by remember { mutableStateOf(initialData.sendHwid) }
 
     val initialScenarios = CustomSubData.normalizeScenarios(initialData.targetScenarios)
     var isWhitelist by remember { mutableStateOf(initialScenarios.contains(CustomSubData.SCENARIO_WHITELIST)) }
@@ -826,6 +870,39 @@ private fun SubscriptionEditDialog(
                         Checkbox(checked = isBlacklist, onCheckedChange = { isBlacklist = it })
                         Text(strings.subCatBlacklist, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface)
                     }
+
+                    Spacer(Modifier.height(10.dp))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
+                    Spacer(Modifier.height(10.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                            Text(
+                                text = strings.subSendHwidLabel,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = strings.subSendHwidDesc,
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = sendHwid,
+                            onCheckedChange = { sendHwid = it }
+                        )
+                    }
+
+                    if (sendHwid) {
+                        Spacer(Modifier.height(10.dp))
+                        DeviceHwidSection(state = state)
+                    }
                 }
 
                 Spacer(Modifier.height(16.dp))
@@ -854,7 +931,8 @@ private fun SubscriptionEditDialog(
                                 filter = filter.trim(),
                                 groupRegex = groupRegex.trim(),
                                 sharePercent = percent,
-                                targetScenarios = newScenarios
+                                targetScenarios = newScenarios,
+                                sendHwid = sendHwid
                             )
                             onSave(result)
                         },

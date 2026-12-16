@@ -19,9 +19,48 @@ import kotlin.test.assertTrue
 class DesktopProxyAuthTest {
 
     @Test
-    fun `activeProxyCredentials returns credentials only in PROXY mode with non-blank login and password`() {
+    fun `activeProxyCredentials is disabled by default and requires explicit toggle in PROXY mode`() {
+        val settingsRepo = InMemorySettingsRepository().apply {
+            setString("pref_routing_mode", "PROXY")
+        }
+        val state = DesktopAppState(
+            serverRepo = InMemoryServerRepository(),
+            settingsRepo = settingsRepo,
+            xrayRunner = XrayDesktopRunner(),
+            autoCheckNetworkOnStart = false
+        )
+
+        assertEquals(false, state.localProxyAuthEnabled.value)
+        assertNull(state.activeProxyCredentials())
+
+        state.saveSettings(
+            subUrl = "",
+            xrayPath = "",
+            v2wPath = "",
+            httpP = 10809,
+            socksP = 10808,
+            localAuthEnabledVal = true
+        )
+        assertTrue(state.localProxyAuthEnabled.value)
+        val creds = state.activeProxyCredentials()
+        assertNotNull(creds)
+
+        // При пересоздании DesktopAppState с тем же хранилищем креды не меняются
+        val reloaded = DesktopAppState(
+            serverRepo = InMemoryServerRepository(),
+            settingsRepo = settingsRepo,
+            xrayRunner = XrayDesktopRunner(),
+            autoCheckNetworkOnStart = false
+        )
+        assertTrue(reloaded.localProxyAuthEnabled.value)
+        assertEquals(creds, reloaded.activeProxyCredentials())
+    }
+
+    @Test
+    fun `activeProxyCredentials returns credentials only in PROXY mode with auth enabled and non-blank login and password`() {
         val settingsRepo = InMemorySettingsRepository().apply {
             setString("pref_routing_mode", "TUN")
+            setBoolean("pref_local_proxy_auth_enabled", true)
             setString("pref_local_proxy_login", "user1")
             setString("pref_local_proxy_pass", "pass1")
         }

@@ -357,6 +357,24 @@ interface AppStrings {
     val autoCheckUpdatesDesc: String
     val betaUpdates: String
     val betaUpdatesDesc: String
+    val gitTokensTitle: String
+    val gitTokensDesc: String
+    val githubTokenLabel: String
+    val gitlabTokenLabel: String
+    val codebergTokenLabel: String
+    val subSendHwidLabel: String
+    val subSendHwidDesc: String
+    val hwidDeviceTitle: String
+    val hwidDeviceDesc: String
+    val hwidShow: String
+    val hwidHide: String
+    val hwidCopy: String
+    val hwidRegenerate: String
+    val hwidRegenerateConfirmTitle: String
+    val hwidRegenerateConfirmMsg: String
+    val searchSubsHint: String
+    val searchSettingsHint: String
+    val searchNoMatches: String
     val cardRoutingBypass: String
     val cardRoutingBypassDesc: String
     val bypassRuEnable: String
@@ -403,8 +421,11 @@ interface AppStrings {
     val allowInsecureEnable: String
     val allowInsecureEnableDesc: String
     val localProxyPortLabel: String
+    val localProxyAuthEnable: String
+    val localProxyAuthEnableDesc: String
     val localProxyLoginLabel: String
     val localProxyPasswordLabel: String
+    val localProxyRegenerate: String
     val remoteDnsLabel: String
     val internalDnsLabel: String
     val dnsHostsLabel: String
@@ -954,6 +975,24 @@ object StringsRu : AppStrings {
     override val autoCheckUpdatesDesc: String = "Уведомлять о выходе новых релизов ПроБел"
     override val betaUpdates: String = "Получать бета-версии"
     override val betaUpdatesDesc: String = "Ранний доступ к новым функциям и оптимизациям"
+    override val gitTokensTitle: String = "Персональные токены доступа (опционально)"
+    override val gitTokensDesc: String = "Снижают риск ошибки 403 (лимиты API) и открывают доступ к приватным подпискам"
+    override val githubTokenLabel: String = "GitHub Token (PAT)"
+    override val gitlabTokenLabel: String = "GitLab Token"
+    override val codebergTokenLabel: String = "Codeberg Token"
+    override val subSendHwidLabel: String = "Отправлять HWID"
+    override val subSendHwidDesc: String = "Передавать заголовки x-hwid / x-device-os при обновлении (для панелей с лимитом устройств)"
+    override val hwidDeviceTitle: String = "HWID устройства"
+    override val hwidDeviceDesc: String = "Стабильный идентификатор этого устройства для подписок с привязкой HWID"
+    override val hwidShow: String = "Показать"
+    override val hwidHide: String = "Скрыть"
+    override val hwidCopy: String = "Копировать"
+    override val hwidRegenerate: String = "Сгенерировать заново"
+    override val hwidRegenerateConfirmTitle: String = "Сбросить HWID?"
+    override val hwidRegenerateConfirmMsg: String = "После смены HWID панель подписки может посчитать устройство новым. Продолжить?"
+    override val searchSubsHint: String = "Поиск по подпискам (название или URL)..."
+    override val searchSettingsHint: String = "Поиск по настройкам (TUN, DNS, HWID, Proxy...)..."
+    override val searchNoMatches: String = "Ничего не найдено по запросу"
     override val cardRoutingBypass: String = "Обход блокировок и Proxy Chaining"
     override val cardRoutingBypassDesc: String = "Прямой доступ к локальным сервисам и цепочки прокси"
     override val bypassRuEnable: String = "Прямой доступ к сервисам РФ (Bypass RU)"
@@ -1000,8 +1039,11 @@ object StringsRu : AppStrings {
     override val allowInsecureEnable: String = "Разрешить небезопасные соединения (Allow Insecure)"
     override val allowInsecureEnableDesc: String = "Отключает проверку валидности SSL/TLS сертификатов серверов"
     override val localProxyPortLabel: String = "Порт локального SOCKS5 прокси"
+    override val localProxyAuthEnable: String = "Аутентификация локального прокси"
+    override val localProxyAuthEnableDesc: String = "Требовать логин и пароль при подключении к локальному SOCKS5/HTTP прокси (браузеры могут запрашивать пароль)"
     override val localProxyLoginLabel: String = "Логин для авторизации на локальном прокси"
     override val localProxyPasswordLabel: String = "Пароль для авторизации на локальном прокси"
+    override val localProxyRegenerate: String = "Сгенерировать заново"
     override val remoteDnsLabel: String = "Удаленный DNS (Remote DNS)"
     override val internalDnsLabel: String = "Внутренний прямой DNS (Direct DNS)"
     override val dnsHostsLabel: String = "Статические DNS сопоставления (IP domain, ...)"
@@ -1537,6 +1579,24 @@ object StringsEn : AppStrings {
     override val autoCheckUpdatesDesc: String = "Notifies when a new ProBel desktop release is published"
     override val betaUpdates: String = "Receive pre-release/beta updates"
     override val betaUpdatesDesc: String = "Early access to experimental features and improvements"
+    override val gitTokensTitle: String = "Personal access tokens (optional)"
+    override val gitTokensDesc: String = "Avoids 403 rate-limit errors and allows private repository subscriptions"
+    override val githubTokenLabel: String = "GitHub Token (PAT)"
+    override val gitlabTokenLabel: String = "GitLab Token"
+    override val codebergTokenLabel: String = "Codeberg Token"
+    override val subSendHwidLabel: String = "Send HWID"
+    override val subSendHwidDesc: String = "Send x-hwid / x-device-os headers on update (for device-limited panels)"
+    override val hwidDeviceTitle: String = "Device HWID"
+    override val hwidDeviceDesc: String = "Stable device identifier used for HWID-bound subscriptions"
+    override val hwidShow: String = "Show"
+    override val hwidHide: String = "Hide"
+    override val hwidCopy: String = "Copy"
+    override val hwidRegenerate: String = "Regenerate"
+    override val hwidRegenerateConfirmTitle: String = "Regenerate HWID?"
+    override val hwidRegenerateConfirmMsg: String = "Changing HWID may count as a new device on your subscription panel. Continue?"
+    override val searchSubsHint: String = "Search subscriptions (name or URL)..."
+    override val searchSettingsHint: String = "Search settings (TUN, DNS, HWID, Proxy...)..."
+    override val searchNoMatches: String = "No matching items found"
     override val cardRoutingBypass: String = "Routing Rules & Proxy Chaining"
     override val cardRoutingBypassDesc: String = "Direct local service access and multi-hop outbound relaying"
     override val bypassRuEnable: String = "Direct access to national services (Bypass RU)"
@@ -1583,8 +1643,11 @@ object StringsEn : AppStrings {
     override val allowInsecureEnable: String = "Allow insecure TLS certificates"
     override val allowInsecureEnableDesc: String = "Skips certificate chain validation (Use with caution)"
     override val localProxyPortLabel: String = "Local SOCKS5 proxy inbound port"
+    override val localProxyAuthEnable: String = "Local proxy authentication"
+    override val localProxyAuthEnableDesc: String = "Require username and password on local SOCKS5/HTTP proxy (browsers may prompt for credentials)"
     override val localProxyLoginLabel: String = "Local proxy username authentication"
     override val localProxyPasswordLabel: String = "Local proxy password authentication"
+    override val localProxyRegenerate: String = "Regenerate"
     override val remoteDnsLabel: String = "Remote secure DNS resolver"
     override val internalDnsLabel: String = "Internal direct DNS resolver"
     override val dnsHostsLabel: String = "Static DNS hosts map (IP domain, ...)"
@@ -2117,6 +2180,24 @@ object StringsZh : AppStrings {
     override val autoCheckUpdatesDesc: String = "发现 ПроБел 客户端更新时桌面弹窗提示"
     override val betaUpdates: String = "接收测试版 (Beta) 更新"
     override val betaUpdatesDesc: String = "抢先体验全新功能、实验性特性及性能调优"
+    override val gitTokensTitle: String = "个人访问令牌（可选）"
+    override val gitTokensDesc: String = "避免触发 API 403 限流并支持读取私有仓库订阅"
+    override val githubTokenLabel: String = "GitHub Token (PAT)"
+    override val gitlabTokenLabel: String = "GitLab Token"
+    override val codebergTokenLabel: String = "Codeberg Token"
+    override val subSendHwidLabel: String = "发送 HWID"
+    override val subSendHwidDesc: String = "更新订阅时发送 x-hwid / x-device-os 请求头（用于限制设备数的面板）"
+    override val hwidDeviceTitle: String = "设备 HWID"
+    override val hwidDeviceDesc: String = "用于 HWID 绑定订阅的稳定设备标识符"
+    override val hwidShow: String = "显示"
+    override val hwidHide: String = "隐藏"
+    override val hwidCopy: String = "复制"
+    override val hwidRegenerate: String = "重新生成"
+    override val hwidRegenerateConfirmTitle: String = "重置 HWID？"
+    override val hwidRegenerateConfirmMsg: String = "更换 HWID 后，订阅面板可能会将其视为新设备。是否继续？"
+    override val searchSubsHint: String = "搜索订阅（名称或链接）..."
+    override val searchSettingsHint: String = "搜索设置（TUN、DNS、HWID、Proxy...）..."
+    override val searchNoMatches: String = "未找到匹配项"
     override val cardRoutingBypass: String = "分流规则与链式代理"
     override val cardRoutingBypassDesc: String = "本国常用服务直连白名单及多跳出口中继配置"
     override val bypassRuEnable: String = "直连本国服务 (Bypass RU)"
@@ -2163,8 +2244,11 @@ object StringsZh : AppStrings {
     override val allowInsecureEnable: String = "允许不安全的 TLS 证书连接"
     override val allowInsecureEnableDesc: String = "跳过服务器证书权威性校验 (存在安全风险，谨慎使用)"
     override val localProxyPortLabel: String = "本地 SOCKS5 监听端口"
+    override val localProxyAuthEnable: String = "本地代理身份认证"
+    override val localProxyAuthEnableDesc: String = "连接本地 SOCKS5/HTTP 代理时需要用户名和密码（浏览器可能会弹出认证框）"
     override val localProxyLoginLabel: String = "本地代理身份认证用户名"
     override val localProxyPasswordLabel: String = "本地代理身份认证密码"
+    override val localProxyRegenerate: String = "重新生成"
     override val remoteDnsLabel: String = "远端安全 DNS (Remote DNS)"
     override val internalDnsLabel: String = "国内直连 DNS (Direct DNS)"
     override val dnsHostsLabel: String = "静态 DNS 主机映射条目 (IP domain, ...)"
@@ -2643,6 +2727,24 @@ object StringsFa : AppStrings {
     override val autoCheckUpdatesDesc: String = "اطلاع‌رسانی هنگام انتشار نسخه جدید ПроБел"
     override val betaUpdates: String = "دریافت نسخه‌های آزمایشی (Beta)"
     override val betaUpdatesDesc: String = "دسترسی زودهنگام به ویژگی‌های جدید و بهینه‌سازی‌ها"
+    override val gitTokensTitle: String = "توکن‌های دسترسی شخصی (اختیاری)"
+    override val gitTokensDesc: String = "جلوگیری از محدودیت نرخ API (خطای 403) و دسترسی به مخازن خصوصی"
+    override val githubTokenLabel: String = "توکن GitHub"
+    override val gitlabTokenLabel: String = "توکن GitLab"
+    override val codebergTokenLabel: String = "توکن Codeberg"
+    override val subSendHwidLabel: String = "ارسال HWID"
+    override val subSendHwidDesc: String = "ارسال هدرهای x-hwid و x-device-os هنگام به‌روزرسانی اشتراک"
+    override val hwidDeviceTitle: String = "HWID دستگاه"
+    override val hwidDeviceDesc: String = "شناسه ثابت دستگاه برای اشتراک‌های دارای محدودیت دستگاه"
+    override val hwidShow: String = "نمایش"
+    override val hwidHide: String = "مخفی"
+    override val hwidCopy: String = "کپی"
+    override val hwidRegenerate: String = "تولید مجدد"
+    override val hwidRegenerateConfirmTitle: String = "تولید مجدد HWID؟"
+    override val hwidRegenerateConfirmMsg: String = "تغییر HWID ممکن است باعث ثبت دستگاه جدید در پنل شود. ادامه می‌دهید؟"
+    override val searchSubsHint: String = "جستجوی اشتراک‌ها (نام یا نشانی)..."
+    override val searchSettingsHint: String = "جستجوی تنظیمات (TUN، DNS، HWID، Proxy...)..."
+    override val searchNoMatches: String = "موردی یافت نشد"
     override val cardRoutingBypass: String = "قوانین مسیریابی و زنجیره پروکسی"
     override val cardRoutingBypassDesc: String = "دسترسی مستقیم به سرویس‌های بومی و زنجیره نودها"
     override val bypassRuEnable: String = "دسترسی مستقیم به سرویس‌های داخلی (Bypass RU)"
@@ -2689,8 +2791,11 @@ object StringsFa : AppStrings {
     override val allowInsecureEnable: String = "اجازه اتصال با گواهینامه‌های نامعتبر (Allow Insecure)"
     override val allowInsecureEnableDesc: String = "نادیده گرفتن اعتبارسنجی گواهینامه SSL/TLS (با احتیاط استفاده شود)"
     override val localProxyPortLabel: String = "پورت ورودی پروکسی محلی SOCKS5"
+    override val localProxyAuthEnable: String = "احراز هویت پروکسی محلی"
+    override val localProxyAuthEnableDesc: String = "نیاز به نام کاربری و رمز عبور برای پروکسی محلی SOCKS5/HTTP (ممکن است مرورگر درخواست رمز کند)"
     override val localProxyLoginLabel: String = "نام کاربری برای اتصال به پروکسی محلی"
     override val localProxyPasswordLabel: String = "رمز عبور برای اتصال به پروکسی محلی"
+    override val localProxyRegenerate: String = "تولید مجدد"
     override val remoteDnsLabel: String = "DNS راه دور و امن (Remote DNS)"
     override val internalDnsLabel: String = "DNS مستقیم داخلی (Direct DNS)"
     override val dnsHostsLabel: String = "نگاشت دستی DNS (IP domain, ...)"

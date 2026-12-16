@@ -13,6 +13,8 @@ import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -21,6 +23,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.lazy.LazyColumn
@@ -31,6 +35,7 @@ import com.kiktor.v2whitelist.desktop.engine.TunEnginePreference
 import com.kiktor.v2whitelist.desktop.engine.WindowsServiceStatus
 import com.kiktor.v2whitelist.desktop.state.DesktopAppState
 import com.kiktor.v2whitelist.desktop.ui.components.DesktopStorageEncryptionCard
+import com.kiktor.v2whitelist.desktop.ui.components.DeviceHwidSection
 import com.kiktor.v2whitelist.desktop.ui.i18n.LocalAppStrings
 import com.kiktor.v2whitelist.desktop.ui.i18n.AppStrings
 import com.kiktor.v2whitelist.desktop.ui.theme.*
@@ -103,6 +108,7 @@ fun SettingsScreen(
 ) {
     val strings = LocalAppStrings.current
     var selectedCategory by remember { mutableStateOf(DesktopSettingsCategory.SCANNER_CORE) }
+    var searchQuery by remember { mutableStateOf("") }
     var showResetConfirmDialog by remember { mutableStateOf(false) }
 
     // SmartConnect
@@ -199,6 +205,7 @@ fun SettingsScreen(
     var autoSystemProxy by remember { mutableStateOf(state.autoEnableSystemProxy.value) }
     var allowInsecure by remember { mutableStateOf(state.allowInsecure.value) }
     var localPort by remember { mutableStateOf(state.localProxyPort.value.toString()) }
+    var localAuthEnabled by remember { mutableStateOf(state.localProxyAuthEnabled.value) }
     var localLogin by remember { mutableStateOf(state.localProxyLogin.value) }
     var localPass by remember { mutableStateOf(state.localProxyPassword.value) }
     var remoteDns by remember { mutableStateOf(state.remoteDns.value) }
@@ -220,6 +227,9 @@ fun SettingsScreen(
     var connCheckUrl by remember { mutableStateOf(state.connectionCheckServiceUrl.value) }
     var tunSelfTestUrl by remember { mutableStateOf(state.tunSelfTestUrl.value) }
     var betaUpdates by remember { mutableStateOf(state.receiveBetaUpdates.value) }
+    var githubToken by remember { mutableStateOf(state.githubToken.value) }
+    var gitlabToken by remember { mutableStateOf(state.gitlabToken.value) }
+    var codebergToken by remember { mutableStateOf(state.codebergToken.value) }
     var minimizeToTray by remember { mutableStateOf(state.minimizeToTray.value) }
     var stopServiceOnExit by remember { mutableStateOf(state.stopServiceOnExit.value) }
 
@@ -273,6 +283,9 @@ fun SettingsScreen(
             primaryDomain = primaryDomain,
             fallbackDomain = fallbackDomain,
             betaUpdates = betaUpdates,
+            githubTokenVal = githubToken,
+            gitlabTokenVal = gitlabToken,
+            codebergTokenVal = codebergToken,
             prefIpv6 = preferIpv6,
             localDnsVal = localDns,
             fakeDnsVal = fakeDns,
@@ -285,6 +298,7 @@ fun SettingsScreen(
             routeOnlyVal = routeOnly,
             allowInsecureVal = allowInsecure,
             localPortVal = parsedLocalPort,
+            localAuthEnabledVal = localAuthEnabled,
             localLoginVal = localLogin,
             localPassVal = localPass,
             remoteDnsVal = remoteDns,
@@ -401,6 +415,7 @@ fun SettingsScreen(
         autoSystemProxy = state.autoEnableSystemProxy.value
         allowInsecure = state.allowInsecure.value
         localPort = state.localProxyPort.value.toString()
+        localAuthEnabled = state.localProxyAuthEnabled.value
         localLogin = state.localProxyLogin.value
         localPass = state.localProxyPassword.value
         remoteDns = state.remoteDns.value
@@ -418,6 +433,9 @@ fun SettingsScreen(
         connCheckUrl = state.connectionCheckServiceUrl.value
         tunSelfTestUrl = state.tunSelfTestUrl.value
         betaUpdates = state.receiveBetaUpdates.value
+        githubToken = state.githubToken.value
+        gitlabToken = state.gitlabToken.value
+        codebergToken = state.codebergToken.value
     }
 
     val doDiscard = {
@@ -500,6 +518,7 @@ fun SettingsScreen(
         autoSystemProxy != state.autoEnableSystemProxy.value ||
         allowInsecure != state.allowInsecure.value ||
         localPort != state.localProxyPort.value.toString() ||
+        localAuthEnabled != state.localProxyAuthEnabled.value ||
         localLogin != state.localProxyLogin.value ||
         localPass != state.localProxyPassword.value ||
         remoteDns != state.remoteDns.value ||
@@ -517,6 +536,9 @@ fun SettingsScreen(
         connCheckUrl != state.connectionCheckServiceUrl.value ||
         tunSelfTestUrl != state.tunSelfTestUrl.value ||
         betaUpdates != state.receiveBetaUpdates.value ||
+        githubToken != state.githubToken.value ||
+        gitlabToken != state.gitlabToken.value ||
+        codebergToken != state.codebergToken.value ||
         personalEnabled != state.personalServersEnabled.value ||
         personalIgnoreExit != state.personalIgnoreExitNode.value ||
         personalAutoConnect != state.personalAutoConnectOnStartup.value ||
@@ -598,7 +620,28 @@ fun SettingsScreen(
             }
         }
 
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(12.dp))
+
+        OutlinedTextField(
+            value = searchQuery,
+            onValueChange = { searchQuery = it },
+            placeholder = { Text(strings.searchSettingsHint, fontSize = 13.sp) },
+            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
+            trailingIcon = {
+                if (searchQuery.isNotEmpty()) {
+                    IconButton(onClick = { searchQuery = "" }) {
+                        Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(18.dp))
+                    }
+                }
+            },
+            singleLine = true,
+            shape = RoundedCornerShape(10.dp),
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        Spacer(Modifier.height(12.dp))
+
+        val isSearching = searchQuery.isNotBlank()
 
         Column(
             modifier = Modifier
@@ -606,6 +649,7 @@ fun SettingsScreen(
                 .fillMaxWidth()
                 .verticalScroll(scrollState)
         ) {
+        if (!isSearching) {
         // Горизонтальный переключатель категорий настроек
         val categoryScrollState = rememberScrollState()
         val categoryScope = rememberCoroutineScope()
@@ -694,14 +738,26 @@ fun SettingsScreen(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Spacer(Modifier.height(14.dp))
+        }
 
-        when (selectedCategory) {
+        var matchedCardsCount = 0
+        fun cardMatches(vararg terms: String): Boolean {
+            val ok = !isSearching || matchesSettingsQuery(searchQuery, *terms)
+            if (ok && isSearching) matchedCardsCount++
+            return ok
+        }
+
+        val activeCategories = if (isSearching) DesktopSettingsCategory.entries else listOf(selectedCategory)
+        activeCategories.forEach { currentCategory ->
+        when (currentCategory) {
             DesktopSettingsCategory.SCANNER_CORE -> {
                 // 1. Настройка распределения SmartConnect
                 SettingsCard(
                     title = strings.cardSmartConnect,
                     icon = Icons.Default.Bolt,
-                    description = strings.cardSmartConnectDesc
+                    description = strings.cardSmartConnectDesc,
+                    visible = cardMatches(strings.cardSmartConnect, strings.cardSmartConnectDesc, strings.smartBatchLabel, strings.smartPresetLabel, "smartconnect", "потоки", "пакет"),
+                    highlighted = isSearching
                 ) {
                     OutlinedTextField(
                         value = smartBatchSize,
@@ -735,7 +791,9 @@ fun SettingsScreen(
                 SettingsCard(
                     title = strings.cardV2wCore,
                     icon = Icons.Default.Memory,
-                    description = strings.cardV2wCoreDesc
+                    description = strings.cardV2wCoreDesc,
+                    visible = cardMatches(strings.cardV2wCore, strings.cardV2wCoreDesc, strings.v2wEnable, strings.v2wFallback, strings.v2wSocketsLabel, strings.v2wFullVerifyTitle, strings.xrayPathLabel, strings.v2wPathLabel, "v2w-core", "xray", "tcp"),
+                    highlighted = isSearching
                 ) {
                     SettingSwitchRow(
                         title = strings.v2wEnable,
@@ -812,7 +870,9 @@ fun SettingsScreen(
                 SettingsCard(
                     title = strings.cardProfileCheck,
                     icon = Icons.Default.VerifiedUser,
-                    description = strings.cardProfileCheckDesc
+                    description = strings.cardProfileCheckDesc,
+                    visible = cardMatches(strings.cardProfileCheck, strings.cardProfileCheckDesc, strings.removeInsecure, strings.testBeforeConnect, strings.serviceCheckEnable, "vip", "проверка"),
+                    highlighted = isSearching
                 ) {
                     SettingSwitchRow(
                         title = strings.removeInsecure,
@@ -840,7 +900,9 @@ fun SettingsScreen(
                 SettingsCard(
                     title = strings.cardSpeedTest,
                     icon = Icons.Default.Speed,
-                    description = strings.cardSpeedTestDesc
+                    description = strings.cardSpeedTestDesc,
+                    visible = cardMatches(strings.cardSpeedTest, strings.cardSpeedTestDesc, strings.speedTestBytesLabel, strings.speedTestTimeoutLabel, strings.vipLimitLabel, "speed", "скорость"),
+                    highlighted = isSearching
                 ) {
                     OutlinedTextField(
                         value = speedTestBytes,
@@ -873,7 +935,9 @@ fun SettingsScreen(
                 SettingsCard(
                     title = strings.cardFailover,
                     icon = Icons.Default.Autorenew,
-                    description = strings.cardFailoverDesc
+                    description = strings.cardFailoverDesc,
+                    visible = cardMatches(strings.cardFailover, strings.cardFailoverDesc, strings.autoFailoverEnable, strings.smartFailoverEnable, "failover", "heartbeat", "переключение"),
+                    highlighted = isSearching
                 ) {
                     SettingSwitchRow(
                         title = strings.autoFailoverEnable,
@@ -918,7 +982,9 @@ fun SettingsScreen(
                 SettingsCard(
                     title = strings.modeSectionMultiTunnel,
                     icon = Icons.Default.SwapHoriz,
-                    description = strings.modeMultiTunnelToggleDesc
+                    description = strings.modeMultiTunnelToggleDesc,
+                    visible = cardMatches(strings.modeSectionMultiTunnel, strings.modeMultiTunnelToggleDesc, "multi-tunnel", "multitunnel", "мульти-туннель", "standby"),
+                    highlighted = isSearching
                 ) {
                     SettingSwitchRow(
                         title = strings.modeMultiTunnelToggleTitle,
@@ -962,7 +1028,9 @@ fun SettingsScreen(
                 SettingsCard(
                     title = strings.cardNetCheck,
                     icon = Icons.Default.NetworkCheck,
-                    description = strings.cardNetCheckDesc
+                    description = strings.cardNetCheckDesc,
+                    visible = cardMatches(strings.cardNetCheck, strings.cardNetCheckDesc, strings.netCheckEnable, "network", "сеть", "google", "ya.ru"),
+                    highlighted = isSearching
                 ) {
                     SettingSwitchRow(
                         title = strings.netCheckEnable,
@@ -993,7 +1061,9 @@ fun SettingsScreen(
                 SettingsCard(
                     title = strings.cardSubUpdate,
                     icon = Icons.Default.Groups,
-                    description = strings.cardSubUpdateDesc
+                    description = strings.cardSubUpdateDesc,
+                    visible = cardMatches(strings.cardSubUpdate, strings.cardSubUpdateDesc, strings.subAutoUpdateEnable, strings.subOnStartEnable, strings.subIntervalLabel, strings.yandexTranslateEnable, "подписк", "subscriptions", "яндекс"),
+                    highlighted = isSearching
                 ) {
                     SettingSwitchRow(
                         title = strings.subAutoUpdateEnable,
@@ -1054,7 +1124,9 @@ fun SettingsScreen(
                 SettingsCard(
                     title = strings.cardAppUpdates,
                     icon = Icons.Default.CloudDownload,
-                    description = strings.cardAppUpdatesDesc
+                    description = strings.cardAppUpdatesDesc,
+                    visible = cardMatches(strings.cardAppUpdates, strings.cardAppUpdatesDesc, strings.autoCheckUpdates, strings.betaUpdates, strings.userAgentLabel, strings.gitTokensTitle, strings.hwidDeviceTitle, "github", "gitlab", "codeberg", "token", "hwid", "user-agent"),
+                    highlighted = isSearching
                 ) {
                     SettingSwitchRow(
                         title = strings.autoCheckUpdates,
@@ -1126,6 +1198,42 @@ fun SettingsScreen(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
+                    Spacer(Modifier.height(12.dp))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = strings.gitTokensTitle,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = strings.gitTokensDesc,
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 2.dp, bottom = 8.dp)
+                    )
+                    SecretTokenField(
+                        value = githubToken,
+                        onValueChange = { githubToken = it.replace("\r", "").replace("\n", "") },
+                        label = strings.githubTokenLabel
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    SecretTokenField(
+                        value = gitlabToken,
+                        onValueChange = { gitlabToken = it.replace("\r", "").replace("\n", "") },
+                        label = strings.gitlabTokenLabel
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    SecretTokenField(
+                        value = codebergToken,
+                        onValueChange = { codebergToken = it.replace("\r", "").replace("\n", "") },
+                        label = strings.codebergTokenLabel
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
+                    Spacer(Modifier.height(10.dp))
+                    DeviceHwidSection(state = state)
                 }
             }
 
@@ -1134,7 +1242,9 @@ fun SettingsScreen(
                 SettingsCard(
                     title = strings.cardRoutingBypass,
                     icon = Icons.Default.Security,
-                    description = strings.cardRoutingBypassDesc
+                    description = strings.cardRoutingBypassDesc,
+                    visible = cardMatches(strings.cardRoutingBypass, strings.cardRoutingBypassDesc, strings.bypassRuEnable, strings.vpnBypassLan, "bypass", "lan", "россия", "маршрутизация"),
+                    highlighted = isSearching
                 ) {
                     SettingSwitchRow(
                         title = strings.bypassRuEnable,
@@ -1159,7 +1269,9 @@ fun SettingsScreen(
                 SettingsCard(
                     title = strings.appSplitCardTitle,
                     icon = Icons.Default.Apps,
-                    description = strings.appSplitCardDesc
+                    description = strings.appSplitCardDesc,
+                    visible = cardMatches(strings.appSplitCardTitle, strings.appSplitCardDesc, "приложения", "per-app", "split", "v2w-tun"),
+                    highlighted = isSearching
                 ) {
                     SettingSwitchRow(
                         title = strings.appSplitEnableTitle,
@@ -1229,7 +1341,9 @@ fun SettingsScreen(
                 SettingsCard(
                     title = strings.cardSplitTunneling,
                     icon = Icons.Default.AltRoute,
-                    description = strings.cardSplitTunnelingDesc
+                    description = strings.cardSplitTunnelingDesc,
+                    visible = cardMatches(strings.cardSplitTunneling, strings.cardSplitTunnelingDesc, "домен", "whitelist", "белый список", "youtube", "telegram"),
+                    highlighted = isSearching
                 ) {
                     SettingSwitchRow(
                         title = strings.cardSplitTunneling,
@@ -1316,7 +1430,9 @@ fun SettingsScreen(
                 SettingsCard(
                     title = "Проверка домена: куда пойдёт сайт?",
                     icon = Icons.Default.TravelExplore,
-                    description = "Показывает вердикт (Direct / Proxy) и правило, которое сработает при текущих настройках"
+                    description = "Показывает вердикт (Direct / Proxy) и правило, которое сработает при текущих настройках",
+                    visible = cardMatches("Проверка домена: куда пойдёт сайт?", "verdict", "direct", "proxy", "домен", "маршрутизация"),
+                    highlighted = isSearching
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -1436,7 +1552,9 @@ fun SettingsScreen(
                 SettingsCard(
                     title = "Базы маршрутизации (geoip.dat / geosite.dat)",
                     icon = Icons.Default.Update,
-                    description = "Используются для Bypass RU (geoip:ru, geosite:category-ru) и правил доменов"
+                    description = "Используются для Bypass RU (geoip:ru, geosite:category-ru) и правил доменов",
+                    visible = cardMatches("Базы маршрутизации (geoip.dat / geosite.dat)", "geoip", "geosite", "геобазы", "runetfreedom"),
+                    highlighted = isSearching
                 ) {
                     Text(
                         text = "Последнее обновление: $formattedGeoDate",
@@ -1531,7 +1649,9 @@ fun SettingsScreen(
                 SettingsCard(
                     title = "Управление доверенными серверами",
                     icon = Icons.Default.Dns,
-                    description = "Использование персональных VPS узлов, приватных подписок и автопоиска"
+                    description = "Использование персональных VPS узлов, приватных подписок и автопоиска",
+                    visible = cardMatches("Управление доверенными серверами", "персональных vps", "exit node", "конечный узел", "доверен"),
+                    highlighted = isSearching
                 ) {
                     SettingSwitchRow(
                         title = "Включить доверенные сервера",
@@ -1673,7 +1793,9 @@ fun SettingsScreen(
                 SettingsCard(
                     title = "Добавить доверенный узел или подписку",
                     icon = Icons.Default.Add,
-                    description = "Вставьте ссылку на сервер (vless://, vmess://, ...) или URL подписки (http://, https://)"
+                    description = "Вставьте ссылку на сервер (vless://, vmess://, ...) или URL подписки (http://, https://)",
+                    visible = cardMatches("Добавить доверенный узел или подписку", "vless", "vmess", "доверенный"),
+                    highlighted = isSearching
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -1734,7 +1856,9 @@ fun SettingsScreen(
                 SettingsCard(
                     title = "Список доверенных серверов (${personalServers.size})",
                     icon = Icons.Default.List,
-                    description = "Выберите сервер для прямого подключения или оставьте автовыбор"
+                    description = "Выберите сервер для прямого подключения или оставьте автовыбор",
+                    visible = cardMatches("Список доверенных серверов", "доверенных серверов", "vps", "автовыбор"),
+                    highlighted = isSearching
                 ) {
                     // Опция автовыбора
                     val selectAuto = {
@@ -1994,7 +2118,9 @@ fun SettingsScreen(
                     SettingsCard(
                         title = "Служба Windows (v2w-service)",
                         icon = Icons.Default.Security,
-                        description = "Фоновая системная служба для работы TUN-режима без запроса прав администратора (UAC)"
+                        description = "Фоновая системная служба для работы TUN-режима без запроса прав администратора (UAC)",
+                        visible = cardMatches("Служба Windows (v2w-service)", "v2w-service", "uac", "tun", "служба", "service"),
+                        highlighted = isSearching
                     ) {
                         val statusText = when (serviceInfo.status) {
                             WindowsServiceStatus.RUNNING -> "Статус: Служба активна"
@@ -2117,7 +2243,9 @@ fun SettingsScreen(
                 SettingsCard(
                     title = strings.tunEngineCardTitle,
                     icon = Icons.Default.SettingsInputComponent,
-                    description = strings.tunEngineCardDesc
+                    description = strings.tunEngineCardDesc,
+                    visible = cardMatches(strings.tunEngineCardTitle, strings.tunEngineCardDesc, "tun", "tun2socks", "v2w-tun"),
+                    highlighted = isSearching
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -2157,7 +2285,9 @@ fun SettingsScreen(
                 SettingsCard(
                     title = strings.cardVpnDns,
                     icon = Icons.Default.VpnKey,
-                    description = strings.cardVpnDnsDesc
+                    description = strings.cardVpnDnsDesc,
+                    visible = cardMatches(strings.cardVpnDns, strings.cardVpnDnsDesc, strings.preferIpv6, strings.localDns, strings.fakeDns, strings.vpnDnsLabel, strings.vpnMtuLabel, "vpn", "dns", "mtu", "ipv6", "fakedns"),
+                    highlighted = isSearching
                 ) {
                     SettingSwitchRow(title = strings.preferIpv6, desc = strings.preferIpv6Desc, checked = preferIpv6, onCheckedChange = { preferIpv6 = it })
                     SettingSwitchRow(title = strings.localDns, desc = strings.localDnsDesc, checked = localDns, onCheckedChange = { localDns = it })
@@ -2177,7 +2307,9 @@ fun SettingsScreen(
                 SettingsCard(
                     title = strings.cardCoreSocks,
                     icon = Icons.Default.DeveloperMode,
-                    description = strings.cardCoreSocksDesc
+                    description = strings.cardCoreSocksDesc,
+                    visible = cardMatches(strings.cardCoreSocks, strings.cardCoreSocksDesc, strings.sniffingEnable, strings.allowLanEnable, strings.autoSystemProxyTitle, strings.localProxyAuthEnable, strings.localProxyPortLabel, strings.remoteDnsLabel, strings.internalDnsLabel, "socks", "http", "proxy", "прокси", "аутентификация", "dns", "sniffing"),
+                    highlighted = isSearching
                 ) {
                     SettingSwitchRow(title = strings.sniffingEnable, desc = strings.sniffingEnableDesc, checked = sniffing, onCheckedChange = { sniffing = it })
                     SettingSwitchRow(title = strings.routeOnlyEnable, desc = strings.routeOnlyEnableDesc, checked = routeOnly, onCheckedChange = { routeOnly = it })
@@ -2198,9 +2330,37 @@ fun SettingsScreen(
                         color = MaterialTheme.colorScheme.primary
                     )
                     Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(value = localLogin, onValueChange = { localLogin = it.replace("\r", "").replace("\n", "") }, label = { Text(strings.localProxyLoginLabel) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(value = localPass, onValueChange = { localPass = it.replace("\r", "").replace("\n", "") }, label = { Text(strings.localProxyPasswordLabel) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    SettingSwitchRow(
+                        title = strings.localProxyAuthEnable,
+                        desc = strings.localProxyAuthEnableDesc,
+                        checked = localAuthEnabled,
+                        onCheckedChange = { enabled ->
+                            localAuthEnabled = enabled
+                            if (enabled && (localLogin.isBlank() || localPass.isBlank())) {
+                                val (genLogin, genPass) = state.generateProxyCredentials()
+                                if (localLogin.isBlank()) localLogin = genLogin
+                                if (localPass.isBlank()) localPass = genPass
+                            }
+                        }
+                    )
+                    if (localAuthEnabled) {
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedTextField(value = localLogin, onValueChange = { localLogin = it.replace("\r", "").replace("\n", "") }, label = { Text(strings.localProxyLoginLabel) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedTextField(value = localPass, onValueChange = { localPass = it.replace("\r", "").replace("\n", "") }, label = { Text(strings.localProxyPasswordLabel) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        Spacer(Modifier.height(6.dp))
+                        TextButton(
+                            onClick = {
+                                val (genLogin, genPass) = state.generateProxyCredentials()
+                                localLogin = genLogin
+                                localPass = genPass
+                            }
+                        ) {
+                            Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(strings.localProxyRegenerate)
+                        }
+                    }
                     Spacer(Modifier.height(8.dp))
                     OutlinedTextField(value = remoteDns, onValueChange = { remoteDns = it.replace("\r", "").replace("\n", "") }, label = { Text(strings.remoteDnsLabel) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     Spacer(Modifier.height(8.dp))
@@ -2215,7 +2375,9 @@ fun SettingsScreen(
                 SettingsCard(
                     title = strings.cardMux,
                     icon = Icons.Default.Layers,
-                    description = strings.cardMuxDesc
+                    description = strings.cardMuxDesc,
+                    visible = cardMatches(strings.cardMux, strings.cardMuxDesc, strings.muxEnable, "mux", "xudp", "quic"),
+                    highlighted = isSearching
                 ) {
                     SettingSwitchRow(title = strings.muxEnable, desc = strings.muxEnableDesc, checked = muxEnabled, onCheckedChange = { muxEnabled = it })
                     OutlinedTextField(value = muxTcp, onValueChange = { muxTcp = it }, label = { Text(strings.muxTcpLabel) }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -2231,7 +2393,9 @@ fun SettingsScreen(
                 SettingsCard(
                     title = strings.cardFragmentation,
                     icon = Icons.Default.CallSplit,
-                    description = strings.cardFragmentationDesc
+                    description = strings.cardFragmentationDesc,
+                    visible = cardMatches(strings.cardFragmentation, strings.cardFragmentationDesc, strings.fragmentEnable, "fragment", "tlshello", "dpi"),
+                    highlighted = isSearching
                 ) {
                     SettingSwitchRow(title = strings.fragmentEnable, desc = strings.fragmentEnableDesc, checked = fragmentEnabled, onCheckedChange = { fragmentEnabled = it })
                     OutlinedTextField(value = fragmentLen, onValueChange = { fragmentLen = it }, label = { Text(strings.fragmentLengthLabel) }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -2248,7 +2412,9 @@ fun SettingsScreen(
                 SettingsCard(
                     title = strings.cardBackup,
                     icon = Icons.Default.Backup,
-                    description = strings.cardBackupDesc
+                    description = strings.cardBackupDesc,
+                    visible = cardMatches(strings.cardBackup, strings.cardBackupDesc, "backup", "бэкап", "экспорт", "импорт", "резерв"),
+                    highlighted = isSearching
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -2310,28 +2476,31 @@ fun SettingsScreen(
                 Spacer(Modifier.height(14.dp))
 
                 // 12.1. Опциональное шифрование локального хранилища (Argon2id + AES-GCM)
-                DesktopStorageEncryptionCard()
-
-                Spacer(Modifier.height(14.dp))
+                if (cardMatches("шифрование хранилища", "пароль", "argon2", "aes", "encryption", "storage")) {
+                    DesktopStorageEncryptionCard()
+                    Spacer(Modifier.height(14.dp))
+                }
 
                 // 13. Прочее / Системные параметры
                 SettingsCard(
                     title = strings.cardSystemTray,
                     icon = Icons.Default.MoreHoriz,
-                    description = strings.cardSystemTrayDesc
+                    description = strings.cardSystemTrayDesc,
+                    visible = cardMatches(strings.cardSystemTray, strings.cardSystemTrayDesc, strings.connCheckUrlLabel, strings.minimizeToTrayEnable, "tray", "трей"),
+                    highlighted = isSearching
                 ) {
                     OutlinedTextField(value = connCheckUrl, onValueChange = { connCheckUrl = it.replace("\r", "").replace("\n", "") }, label = { Text(strings.connCheckUrlLabel) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     Spacer(Modifier.height(10.dp))
                     SettingSwitchRow(title = strings.minimizeToTrayEnable, desc = strings.minimizeToTrayEnableDesc, checked = minimizeToTray, onCheckedChange = { minimizeToTray = it })
                 }
 
-                Spacer(Modifier.height(14.dp))
-
                 // 14. Сброс всех настроек и данных
                 SettingsCard(
                     title = strings.cardReset,
                     icon = Icons.Default.DeleteForever,
-                    description = strings.cardResetDesc
+                    description = strings.cardResetDesc,
+                    visible = cardMatches(strings.cardReset, strings.cardResetDesc, strings.resetAllSettings, "сброс", "reset"),
+                    highlighted = isSearching
                 ) {
                     Text(
                         text = strings.cardResetDesc,
@@ -2348,6 +2517,22 @@ fun SettingsScreen(
                         Text(strings.resetAllSettings)
                     }
                 }
+            }
+        }
+        }
+
+        if (isSearching && matchedCardsCount == 0) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 48.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = strings.searchNoMatches,
+                    fontSize = 14.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
 
@@ -2426,12 +2611,18 @@ private fun SettingsCard(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     modifier: Modifier = Modifier,
     description: String? = null,
+    visible: Boolean = true,
+    highlighted: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    if (!visible) return
     Surface(
         shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.surfaceVariant,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        border = BorderStroke(
+            width = if (highlighted) 1.5.dp else 1.dp,
+            color = if (highlighted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+        ),
         modifier = modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
@@ -2458,6 +2649,14 @@ private fun SettingsCard(
             content()
         }
     }
+    Spacer(Modifier.height(14.dp))
+}
+
+private fun matchesSettingsQuery(query: String, vararg terms: String): Boolean {
+    val tokens = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
+    if (tokens.isEmpty()) return true
+    val combined = terms.joinToString(" ").lowercase()
+    return tokens.all { token -> combined.contains(token) }
 }
 
 @Composable
@@ -2495,6 +2694,32 @@ private fun SettingSwitchRow(
             onCheckedChange = onCheckedChange
         )
     }
+}
+
+@Composable
+private fun SecretTokenField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String
+) {
+    var visible by remember { mutableStateOf(false) }
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = { Text(label) },
+        singleLine = true,
+        visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
+        trailingIcon = {
+            IconButton(onClick = { visible = !visible }) {
+                Icon(
+                    imageVector = if (visible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        },
+        modifier = Modifier.fillMaxWidth()
+    )
 }
 
 @Composable

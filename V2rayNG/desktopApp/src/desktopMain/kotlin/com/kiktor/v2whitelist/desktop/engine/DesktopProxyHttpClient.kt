@@ -1,6 +1,8 @@
 package com.kiktor.v2whitelist.desktop.engine
 
 import com.kiktor.v2whitelist.core.domain.security.LoopbackProxyAuthenticator
+import com.kiktor.v2whitelist.core.subscription.network.HwidResponseError
+import com.kiktor.v2whitelist.core.subscription.network.HwidSupport
 import com.kiktor.v2whitelist.core.subscription.network.NetworkSecurityGuard
 import com.kiktor.v2whitelist.core.subscription.network.SubscriptionFetchResult
 import com.kiktor.v2whitelist.core.subscription.network.SubscriptionFetcher
@@ -64,7 +66,8 @@ object DesktopProxyHttpClient {
         proxyPass: String?,
         timeoutMs: Long,
         headers: Map<String, String> = emptyMap(),
-        maxBytes: Long = NetworkSecurityGuard.MAX_RESPONSE_BYTES
+        maxBytes: Long = NetworkSecurityGuard.MAX_RESPONSE_BYTES,
+        extraHeadersProvider: ((String) -> Map<String, String>)? = null
     ): Triple<Int, String, Map<String, String>> {
         if (socksPort <= 0) throw IllegalArgumentException("Invalid socksPort: $socksPort")
         ensureAuthenticator(socksPort, proxyUser, proxyPass)
@@ -77,6 +80,7 @@ object DesktopProxyHttpClient {
         repeat(NetworkSecurityGuard.MAX_REDIRECTS + 1) {
             var conn: HttpURLConnection? = null
             try {
+                val dynamicHeaders = extraHeadersProvider?.invoke(currentUrl.toString()).orEmpty()
                 conn = (URI.create(currentUrl.toString()).toURL().openConnection(proxy) as HttpURLConnection).apply {
                     connectTimeout = timeoutInt
                     readTimeout = timeoutInt
@@ -85,6 +89,7 @@ object DesktopProxyHttpClient {
                     requestMethod = "GET"
                     setRequestProperty("Connection", "close")
                     headers.forEach { (k, v) -> setRequestProperty(k, v) }
+                    dynamicHeaders.forEach { (k, v) -> setRequestProperty(k, v) }
                 }
                 val code = conn.responseCode
                 if (code in setOf(301, 302, 303, 307, 308)) {
@@ -100,7 +105,15 @@ object DesktopProxyHttpClient {
                 val body = stream?.use { readStreamLimited(it, maxBytes).decodeToString() }.orEmpty()
                 val userInfoHeader = conn.getHeaderField("subscription-userinfo")
                     ?: conn.getHeaderField("Subscription-Userinfo")
-                val respHeaders = if (userInfoHeader != null) mapOf("subscription-userinfo" to userInfoHeader) else emptyMap()
+                val respHeaders = buildMap {
+                    if (userInfoHeader != null) put("subscription-userinfo", userInfoHeader)
+                    conn.getHeaderField(HwidSupport.HEADER_RESP_MAX_DEVICES)?.let {
+                        put(HwidSupport.HEADER_RESP_MAX_DEVICES, it)
+                    }
+                    conn.getHeaderField(HwidSupport.HEADER_RESP_NOT_SUPPORTED)?.let {
+                        put(HwidSupport.HEADER_RESP_NOT_SUPPORTED, it)
+                    }
+                }
                 return Triple(code, body, respHeaders)
             } finally {
                 try {
@@ -119,7 +132,8 @@ object DesktopProxyHttpClient {
         proxyPass: String?,
         timeoutMs: Long = 6_000L,
         headers: Map<String, String> = emptyMap(),
-        maxBytes: Long = NetworkSecurityGuard.MAX_RESPONSE_BYTES
+        maxBytes: Long = NetworkSecurityGuard.MAX_RESPONSE_BYTES,
+        extraHeadersProvider: ((String) -> Map<String, String>)? = null
     ): Result<Pair<Int, String>> = withContext(Dispatchers.IO) {
         runCatching {
             val (code, body, _) = executeRequest(
@@ -129,7 +143,8 @@ object DesktopProxyHttpClient {
                 proxyPass = proxyPass,
                 timeoutMs = timeoutMs,
                 headers = headers,
-                maxBytes = maxBytes
+                maxBytes = maxBytes,
+                extraHeadersProvider = extraHeadersProvider
             )
             code to body
         }
@@ -162,7 +177,8 @@ object DesktopProxyHttpClient {
         socksPort: Int,
         proxyUser: String?,
         proxyPass: String?,
-        timeoutMs: Long = SubscriptionFetcher.DEFAULT_TIMEOUT_MS
+        timeoutMs: Long = SubscriptionFetcher.DEFAULT_TIMEOUT_MS,
+        extraHeadersProvider: ((String) -> Map<String, String>)? = null
     ): Result<SubscriptionFetchResult> = withContext(Dispatchers.IO) {
         runCatching {
             val ua = userAgent?.takeIf { it.isNotBlank() } ?: SubscriptionFetcher.DEFAULT_USER_AGENT
@@ -172,8 +188,16 @@ object DesktopProxyHttpClient {
                 proxyUser = proxyUser,
                 proxyPass = proxyPass,
                 timeoutMs = timeoutMs,
-                headers = mapOf("User-Agent" to ua)
+                headers = mapOf("User-Agent" to ua),
+                extraHeadersProvider = extraHeadersProvider
             )
+            val hwidErr = HwidSupport.detectResponseError(headers)
+            if (hwidErr != null) {
+                return@runCatching SubscriptionFetchResult(
+                    content = "",
+                    hwidError = hwidErr
+                )
+            }
             if (code !in 200..299) {
                 error("HTTP error: $code")
             }
@@ -190,7 +214,8 @@ object DesktopProxyHttpClient {
         socksPort: Int,
         proxyUser: String?,
         proxyPass: String?,
-        timeoutMs: Long = SubscriptionFetcher.DEFAULT_TIMEOUT_MS
+        timeoutMs: Long = SubscriptionFetcher.DEFAULT_TIMEOUT_MS,
+        extraHeadersProvider: ((String) -> Map<String, String>)? = null
     ): Result<SubscriptionFetchResult> = withContext(Dispatchers.IO) {
         if (urls.isEmpty()) {
             return@withContext Result.failure(IllegalArgumentException("No URLs provided"))
@@ -202,12 +227,14 @@ object DesktopProxyHttpClient {
                 socksPort = socksPort,
                 proxyUser = proxyUser,
                 proxyPass = proxyPass,
-                timeoutMs = timeoutMs
+                timeoutMs = timeoutMs,
+                extraHeadersProvider = extraHeadersProvider
             )
         }
 
         coroutineScope {
             val winnerDeferred = CompletableDeferred<SubscriptionFetchResult>()
+            var detectedHwidError: HwidResponseError? = null
             val jobs = urls.map { url ->
                 launch {
                     try {
@@ -217,9 +244,13 @@ object DesktopProxyHttpClient {
                             socksPort = socksPort,
                             proxyUser = proxyUser,
                             proxyPass = proxyPass,
-                            timeoutMs = timeoutMs
+                            timeoutMs = timeoutMs,
+                            extraHeadersProvider = extraHeadersProvider
                         )
                         val value = res.getOrNull()
+                        if (value?.hwidError != null) {
+                            detectedHwidError = value.hwidError
+                        }
                         if (value != null && value.content.isNotBlank()) {
                             winnerDeferred.complete(value)
                         }
@@ -232,7 +263,12 @@ object DesktopProxyHttpClient {
             val monitorJob = launch {
                 jobs.joinAll()
                 if (!winnerDeferred.isCompleted) {
-                    winnerDeferred.completeExceptionally(IllegalStateException("All mirrors failed (parallel SOCKS5)"))
+                    val hwidErr = detectedHwidError
+                    if (hwidErr != null) {
+                        winnerDeferred.complete(SubscriptionFetchResult(content = "", hwidError = hwidErr))
+                    } else {
+                        winnerDeferred.completeExceptionally(IllegalStateException("All mirrors failed (parallel SOCKS5)"))
+                    }
                 }
             }
 
@@ -247,7 +283,7 @@ object DesktopProxyHttpClient {
                 jobs.forEach { it.cancel() }
             }
 
-            if (winningResult != null && winningResult.content.isNotBlank()) {
+            if (winningResult != null && (winningResult.content.isNotBlank() || winningResult.hwidError != null)) {
                 Result.success(winningResult)
             } else {
                 for (url in urls) {
@@ -257,14 +293,23 @@ object DesktopProxyHttpClient {
                         socksPort = socksPort,
                         proxyUser = proxyUser,
                         proxyPass = proxyPass,
-                        timeoutMs = 5_000L
+                        timeoutMs = 5_000L,
+                        extraHeadersProvider = extraHeadersProvider
                     )
                     val value = res.getOrNull()
+                    if (value?.hwidError != null) {
+                        detectedHwidError = value.hwidError
+                    }
                     if (res.isSuccess && value != null && value.content.isNotBlank()) {
                         return@coroutineScope Result.success(value)
                     }
                 }
-                Result.failure(IllegalStateException("All mirrors failed (SOCKS5)"))
+                val hwidErr = detectedHwidError
+                if (hwidErr != null) {
+                    Result.success(SubscriptionFetchResult(content = "", hwidError = hwidErr))
+                } else {
+                    Result.failure(IllegalStateException("All mirrors failed (SOCKS5)"))
+                }
             }
         }
     }

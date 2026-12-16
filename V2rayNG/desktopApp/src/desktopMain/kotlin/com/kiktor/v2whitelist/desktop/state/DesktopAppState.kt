@@ -26,6 +26,11 @@ import com.kiktor.v2whitelist.core.repository.ServerRepository
 import com.kiktor.v2whitelist.core.repository.SettingsRepository
 import com.kiktor.v2whitelist.core.subscription.defaults.DefaultSubscriptions
 import com.kiktor.v2whitelist.core.subscription.model.CustomSubData
+import com.kiktor.v2whitelist.core.subscription.network.DeviceHwidInfo
+import com.kiktor.v2whitelist.core.subscription.network.GitHostAuthHelper
+import com.kiktor.v2whitelist.core.subscription.network.GitHostAuthTokens
+import com.kiktor.v2whitelist.core.subscription.network.HwidResponseError
+import com.kiktor.v2whitelist.core.subscription.network.HwidSupport
 import com.kiktor.v2whitelist.core.subscription.network.SubscriptionFetcher
 import com.kiktor.v2whitelist.core.subscription.parser.SubscriptionParser
 import com.kiktor.v2whitelist.core.subscription.status.SubStaleMode
@@ -445,6 +450,71 @@ class DesktopAppState(
 
     val autoCheckUpdates = MutableStateFlow(settingsRepo.getBoolean("pref_auto_check_updates", true))
     val receiveBetaUpdates = MutableStateFlow(settingsRepo.getBoolean("pref_receive_beta_updates", false))
+    val githubToken = MutableStateFlow(settingsRepo.getString("pref_token_github", ""))
+    val gitlabToken = MutableStateFlow(settingsRepo.getString("pref_token_gitlab", ""))
+    val codebergToken = MutableStateFlow(settingsRepo.getString("pref_token_codeberg", ""))
+    val deviceHwid = MutableStateFlow(loadOrCreateDeviceHwid())
+
+    private fun loadOrCreateDeviceHwid(): String {
+        val existing = settingsRepo.getString("pref_device_hwid", "")
+        if (HwidSupport.isValidHwid(existing)) return existing.trim().lowercase()
+        val bytes = ByteArray(16)
+        java.security.SecureRandom().nextBytes(bytes)
+        val generated = HwidSupport.generateHwid(bytes)
+        settingsRepo.setString("pref_device_hwid", generated)
+        return generated
+    }
+
+    fun regenerateDeviceHwid(): String {
+        val bytes = ByteArray(16)
+        java.security.SecureRandom().nextBytes(bytes)
+        val generated = HwidSupport.generateHwid(bytes)
+        settingsRepo.setString("pref_device_hwid", generated)
+        deviceHwid.value = generated
+        return generated
+    }
+
+    internal fun currentDeviceHwidInfo(): DeviceHwidInfo {
+        val os = when {
+            DesktopProxyManager.isWindows -> "windows"
+            DesktopProxyManager.isMac -> "macos"
+            else -> "linux"
+        }
+        val verOs = System.getProperty("os.version").orEmpty()
+        val model = "${System.getProperty("os.name").orEmpty()} (${System.getProperty("os.arch").orEmpty()})".trim()
+        return DeviceHwidInfo(
+            hwid = deviceHwid.value,
+            deviceOs = os,
+            verOs = verOs,
+            deviceModel = model
+        )
+    }
+
+    internal fun subscriptionHeadersProvider(sub: CustomSubData): (String) -> Map<String, String> {
+        val tokens = currentGitTokens()
+        val hwidHeaders = if (sub.sendHwid) HwidSupport.buildHeaders(currentDeviceHwidInfo()) else emptyMap()
+        return { url ->
+            val gitHeaders = GitHostAuthHelper.authHeadersForUrl(url, tokens)
+            if (gitHeaders.isEmpty()) hwidHeaders
+            else hwidHeaders + gitHeaders
+        }
+    }
+
+    private fun formatHwidErrorMessage(subName: String, err: HwidResponseError): String = when (err) {
+        HwidResponseError.MAX_DEVICES_REACHED -> "$subName: Достигнут лимит устройств по этой подписке"
+        HwidResponseError.NOT_SUPPORTED -> "$subName: Сервер не поддерживает HWID"
+    }
+
+    internal fun currentGitTokens(): GitHostAuthTokens = GitHostAuthTokens(
+        githubToken = githubToken.value,
+        gitlabToken = gitlabToken.value,
+        codebergToken = codebergToken.value
+    )
+
+    internal fun gitAuthHeadersProvider(): (String) -> Map<String, String> {
+        val tokens = currentGitTokens()
+        return { url -> GitHostAuthHelper.authHeadersForUrl(url, tokens) }
+    }
     val connectionCheckServiceUrl = MutableStateFlow(settingsRepo.getString("pref_conn_check_url", "https://api.ip.sb/geoip"))
     val tunSelfTestUrl = MutableStateFlow(settingsRepo.getString("pref_tun_self_test_url", ""))
 
@@ -490,8 +560,9 @@ class DesktopAppState(
     val routeOnly = MutableStateFlow(settingsRepo.getBoolean("pref_route_only", false))
     val allowInsecure = MutableStateFlow(settingsRepo.getBoolean("pref_allow_insecure", false))
     val localProxyPort = MutableStateFlow(settingsRepo.getInt("pref_local_proxy_port", settingsRepo.getSocksPort()))
-    val localProxyLogin = MutableStateFlow(settingsRepo.getString("pref_local_proxy_login", "v2w_${UUID.randomUUID().toString().take(6)}"))
-    val localProxyPassword = MutableStateFlow(settingsRepo.getString("pref_local_proxy_pass", UUID.randomUUID().toString().take(10)))
+    val localProxyAuthEnabled = MutableStateFlow(settingsRepo.getBoolean("pref_local_proxy_auth_enabled", false))
+    val localProxyLogin = MutableStateFlow(settingsRepo.getString("pref_local_proxy_login", ""))
+    val localProxyPassword = MutableStateFlow(settingsRepo.getString("pref_local_proxy_pass", ""))
     val remoteDns = MutableStateFlow(settingsRepo.getString("pref_remote_dns", "1.1.1.1"))
     val internalDns = MutableStateFlow(settingsRepo.getString("pref_internal_dns", "77.88.8.8"))
     val dnsHosts = MutableStateFlow(settingsRepo.getString("pref_dns_hosts", ""))
@@ -603,6 +674,9 @@ class DesktopAppState(
         com.kiktor.v2whitelist.desktop.util.DesktopLogExporter.initFileLogging(
             java.io.File(DesktopStorageManager.baseDir, "logs")
         )
+        if (localProxyAuthEnabled.value) {
+            ensureLocalProxyCredentialsGenerated()
+        }
         syncLoopbackProxyAuthenticator()
         notifyEsapPrecompute()
         GeekModeLogger.log("DesktopApp", "v2whitelist Desktop инициализирован по спецификации UI ПроБел.")
@@ -939,7 +1013,8 @@ class DesktopAppState(
                 val fetched = withContext(Dispatchers.IO) {
                     com.kiktor.v2whitelist.core.subscription.defaults.RemoteDefaultSubscriptionsSync.fetchManifest(
                         httpProxyHost = "127.0.0.1",
-                        httpProxyPort = proxyPort
+                        httpProxyPort = proxyPort,
+                        extraHeadersProvider = gitAuthHeadersProvider()
                     )
                 } ?: return@launch
 
@@ -1704,6 +1779,7 @@ class DesktopAppState(
 
                                 GeekModeLogger.log("Subscriptions", "Загрузка: ${sub.name} (зеркал: ${mirrors.size})")
 
+                                val subHeadersProvider = subscriptionHeadersProvider(sub)
                                 val creds = activeProxyCredentials()
                                 var result = if (useYandex) {
                                     fetchViaYandexFirstMirror(mirrors, ua, timeoutMs = 12000L)
@@ -1715,7 +1791,8 @@ class DesktopAppState(
                                         socksPort = socksPort.value,
                                         proxyUser = creds.first,
                                         proxyPass = creds.second,
-                                        timeoutMs = 12000L
+                                        timeoutMs = 12000L,
+                                        extraHeadersProvider = subHeadersProvider
                                     )
                                 } else {
                                     SubscriptionFetcher.fetchParallelWithMeta(
@@ -1723,7 +1800,8 @@ class DesktopAppState(
                                         userAgent = ua,
                                         httpProxyHost = "127.0.0.1",
                                         httpProxyPort = proxyP,
-                                        timeoutMs = 12000L
+                                        timeoutMs = 12000L,
+                                        extraHeadersProvider = subHeadersProvider
                                     )
                                 }
 
@@ -1763,7 +1841,15 @@ class DesktopAppState(
                                 synchronized(updatedSubsLock) {
                                     val subIdx = updatedSubsList.indexOfFirst { it.id == sub.id }
                                     val userInfo = fetchValue?.userInfo
-                                    if (result.isSuccess) {
+                                    val hwidErr = fetchValue?.hwidError
+                                    if (hwidErr != null) {
+                                        val msg = formatHwidErrorMessage(sub.name, hwidErr)
+                                        GeekModeLogger.log("Subscriptions", msg)
+                                        clipboardNotice.value = msg
+                                        if (subIdx >= 0) {
+                                            updatedSubsList[subIdx] = updatedSubsList[subIdx].copy(lastUpdateFailed = true)
+                                        }
+                                    } else if (result.isSuccess) {
                                         if (batch.isNotEmpty()) {
                                             pendingBatches.add(oldForSub to batch)
                                             if (subIdx >= 0) {
@@ -1859,6 +1945,7 @@ class DesktopAppState(
                     return@launch
                 }
 
+                val subHeadersProvider = subscriptionHeadersProvider(targetSub)
                 val creds = activeProxyCredentials()
                 var result = if (useYandex) {
                     fetchViaYandexFirstMirror(mirrors, ua, timeoutMs = 12000L)
@@ -1870,7 +1957,8 @@ class DesktopAppState(
                         socksPort = socksPort.value,
                         proxyUser = creds.first,
                         proxyPass = creds.second,
-                        timeoutMs = 12000L
+                        timeoutMs = 12000L,
+                        extraHeadersProvider = subHeadersProvider
                     )
                 } else {
                     SubscriptionFetcher.fetchParallelWithMeta(
@@ -1878,7 +1966,8 @@ class DesktopAppState(
                         userAgent = ua,
                         httpProxyHost = "127.0.0.1",
                         httpProxyPort = proxyP,
-                        timeoutMs = 12000L
+                        timeoutMs = 12000L,
+                        extraHeadersProvider = subHeadersProvider
                     )
                 }
 
@@ -1891,7 +1980,18 @@ class DesktopAppState(
                 val updatedSubsList = _subscriptions.value.toMutableList()
                 val subIdx = updatedSubsList.indexOfFirst { it.id == subId }
 
-                if (result.isSuccess) {
+                val hwidErr = result.getOrNull()?.hwidError
+                if (hwidErr != null) {
+                    val msg = formatHwidErrorMessage(targetSub.name, hwidErr)
+                    if (subIdx >= 0) {
+                        updatedSubsList[subIdx] = updatedSubsList[subIdx].copy(lastUpdateFailed = true)
+                    }
+                    _subscriptions.value = updatedSubsList
+                    saveSubscriptionsToStorage(updatedSubsList)
+                    GeekModeLogger.log("Subscriptions", msg)
+                    clipboardNotice.value = msg
+                    onComplete?.invoke(false, 0)
+                } else if (result.isSuccess) {
                     val fetchValue = result.getOrNull()
                     val content = fetchValue?.content.orEmpty()
                     val userInfo = fetchValue?.userInfo
@@ -2673,6 +2773,7 @@ class DesktopAppState(
             val success = DesktopProxyManager.enableSystemProxy(socksPort.value, httpPort.value)
             isSystemProxyActive.value = success
             if (success) {
+                setAutoEnableSystemProxy(true)
                 GeekModeLogger.log("Proxy", "Системный прокси ОС включён (SOCKS=${socksPort.value}, HTTP=${httpPort.value})")
             } else {
                 GeekModeLogger.log("Proxy", "Не удалось включить системный прокси ОС")
@@ -2681,6 +2782,7 @@ class DesktopAppState(
         } else {
             DesktopProxyManager.disableSystemProxy()
             isSystemProxyActive.value = false
+            setAutoEnableSystemProxy(false)
             GeekModeLogger.log("Proxy", "Системный прокси ОС отключён")
         }
     }
@@ -2772,6 +2874,7 @@ class DesktopAppState(
             multiTunnelBridge.clearTrackedSlots()
             val canMultiTunnel = multiTunnelEnabled.value &&
                 !com.kiktor.v2whitelist.core.model.PersonalServersConfig.isPersonalServer(profile.subscriptionId)
+            val activeProxyCreds = activeProxyCredentials()
             val started = xrayRunner.start(
                 profile = profile,
                 scenario = _scenario.value,
@@ -2786,8 +2889,8 @@ class DesktopAppState(
                 upstreamProxyPort = null,
                 upstreamProxyType = null,
                 sudoPassword = null,
-                socksUsername = if (routingMode.value != "PROXY") null else localProxyLogin.value.ifBlank { null }, // TUN: tun2socks без авторизации
-                socksPassword = if (routingMode.value != "PROXY") null else localProxyPassword.value.ifBlank { null },
+                socksUsername = activeProxyCreds?.first,
+                socksPassword = activeProxyCreds?.second,
                 remoteDns = remoteDns.value.ifBlank { null },
                 internalDns = internalDns.value.ifBlank { null },
                 dnsHosts = dnsHosts.value.ifBlank { null },
@@ -3013,8 +3116,34 @@ class DesktopAppState(
         return false
     }
 
+    internal fun generateProxyCredentials(): Pair<String, String> {
+        val login = "v2w_${UUID.randomUUID().toString().replace("-", "").take(6)}"
+        val pass = UUID.randomUUID().toString().replace("-", "").take(10)
+        return login to pass
+    }
+
+    internal fun ensureLocalProxyCredentialsGenerated(): Pair<String, String> {
+        val currentLogin = localProxyLogin.value.trim()
+        val currentPass = localProxyPassword.value.trim()
+        val (login, pass) = if (currentLogin.isNotBlank() && currentPass.isNotBlank()) {
+            currentLogin to currentPass
+        } else {
+            val generated = generateProxyCredentials()
+            (currentLogin.ifBlank { generated.first }) to (currentPass.ifBlank { generated.second })
+        }
+        if (login != localProxyLogin.value || pass != localProxyPassword.value) {
+            localProxyLogin.value = login
+            localProxyPassword.value = pass
+            settingsRepo.runBatch {
+                settingsRepo.setString("pref_local_proxy_login", login)
+                settingsRepo.setString("pref_local_proxy_pass", pass)
+            }
+        }
+        return login to pass
+    }
+
     internal fun activeProxyCredentials(): Pair<String, String>? {
-        if (routingMode.value != "PROXY") return null
+        if (routingMode.value != "PROXY" || !localProxyAuthEnabled.value) return null
         val user = localProxyLogin.value
         val pass = localProxyPassword.value
         return if (user.isNotBlank() && pass.isNotBlank()) user to pass else null
@@ -3521,6 +3650,9 @@ class DesktopAppState(
         primaryDomain: String = networkCheckPrimaryDomain.value,
         fallbackDomain: String = networkCheckFallbackDomain.value,
         betaUpdates: Boolean = receiveBetaUpdates.value,
+        githubTokenVal: String = githubToken.value,
+        gitlabTokenVal: String = gitlabToken.value,
+        codebergTokenVal: String = codebergToken.value,
         prefIpv6: Boolean = preferIpv6.value,
         localDnsVal: Boolean = useLocalDns.value,
         fakeDnsVal: Boolean = useFakeDns.value,
@@ -3533,6 +3665,7 @@ class DesktopAppState(
         routeOnlyVal: Boolean = routeOnly.value,
         allowInsecureVal: Boolean = allowInsecure.value,
         localPortVal: Int = socksP,
+        localAuthEnabledVal: Boolean = localProxyAuthEnabled.value,
         localLoginVal: String = localProxyLogin.value,
         localPassVal: String = localProxyPassword.value,
         remoteDnsVal: String = remoteDns.value,
@@ -3613,6 +3746,12 @@ class DesktopAppState(
         networkCheckPrimaryDomain.value = primaryDomain
         networkCheckFallbackDomain.value = fallbackDomain
         receiveBetaUpdates.value = betaUpdates
+        val cleanGithubToken = sanitizeSingleLineInput(githubTokenVal)
+        val cleanGitlabToken = sanitizeSingleLineInput(gitlabTokenVal)
+        val cleanCodebergToken = sanitizeSingleLineInput(codebergTokenVal)
+        githubToken.value = cleanGithubToken
+        gitlabToken.value = cleanGitlabToken
+        codebergToken.value = cleanCodebergToken
         preferIpv6.value = prefIpv6
         useLocalDns.value = localDnsVal
         useFakeDns.value = fakeDnsVal
@@ -3643,8 +3782,19 @@ class DesktopAppState(
         socksPort.value = effectiveSocks
         httpPort.value = effectiveHttp
 
-        localProxyLogin.value = cleanLocalLogin
-        localProxyPassword.value = cleanLocalPass
+        localProxyAuthEnabled.value = localAuthEnabledVal
+        val finalLocalLogin = if (localAuthEnabledVal && cleanLocalLogin.isBlank()) {
+            generateProxyCredentials().first
+        } else {
+            cleanLocalLogin
+        }
+        val finalLocalPass = if (localAuthEnabledVal && cleanLocalPass.isBlank()) {
+            generateProxyCredentials().second
+        } else {
+            cleanLocalPass
+        }
+        localProxyLogin.value = finalLocalLogin
+        localProxyPassword.value = finalLocalPass
         remoteDns.value = cleanRemoteDns
         internalDns.value = cleanInternalDns
         dnsHosts.value = cleanDnsHosts
@@ -3716,6 +3866,9 @@ class DesktopAppState(
             settingsRepo.setString("pref_net_check_primary", primaryDomain)
             settingsRepo.setString("pref_net_check_fallback", fallbackDomain)
             settingsRepo.setBoolean("pref_receive_beta_updates", betaUpdates)
+            settingsRepo.setString("pref_token_github", cleanGithubToken)
+            settingsRepo.setString("pref_token_gitlab", cleanGitlabToken)
+            settingsRepo.setString("pref_token_codeberg", cleanCodebergToken)
             settingsRepo.setBoolean("pref_auto_check_updates", autoCheckUpdatesVal)
             settingsRepo.setBoolean("pref_prefer_ipv6", prefIpv6)
             settingsRepo.setBoolean("pref_use_local_dns", localDnsVal)
@@ -3728,8 +3881,9 @@ class DesktopAppState(
             settingsRepo.setBoolean("pref_sniffing_enabled", sniffingVal)
             settingsRepo.setBoolean("pref_route_only", routeOnlyVal)
             settingsRepo.setBoolean("pref_allow_insecure", allowInsecureVal)
-            settingsRepo.setString("pref_local_proxy_login", cleanLocalLogin)
-            settingsRepo.setString("pref_local_proxy_pass", cleanLocalPass)
+            settingsRepo.setBoolean("pref_local_proxy_auth_enabled", localAuthEnabledVal)
+            settingsRepo.setString("pref_local_proxy_login", finalLocalLogin)
+            settingsRepo.setString("pref_local_proxy_pass", finalLocalPass)
             settingsRepo.setString("pref_remote_dns", cleanRemoteDns)
             settingsRepo.setString("pref_internal_dns", cleanInternalDns)
             settingsRepo.setString("pref_dns_hosts", cleanDnsHosts)
@@ -3884,6 +4038,9 @@ class DesktopAppState(
         networkCheckFallbackDomain.value = "ya.ru"
         autoCheckUpdates.value = true
         receiveBetaUpdates.value = false
+        githubToken.value = ""
+        gitlabToken.value = ""
+        codebergToken.value = ""
         connectionCheckServiceUrl.value = "https://api.ip.sb/geoip"
         tunSelfTestUrl.value = ""
         settingsRepo.setString("pref_tun_self_test_url", "")
@@ -3899,8 +4056,9 @@ class DesktopAppState(
         sniffingEnabled.value = true
         routeOnly.value = false
         allowInsecure.value = false
-        localProxyLogin.value = "v2w_${UUID.randomUUID().toString().take(6)}"
-        localProxyPassword.value = UUID.randomUUID().toString().take(10)
+        localProxyAuthEnabled.value = false
+        localProxyLogin.value = ""
+        localProxyPassword.value = ""
         remoteDns.value = "1.1.1.1"
         internalDns.value = "77.88.8.8"
         dnsHosts.value = ""
@@ -3981,7 +4139,8 @@ class DesktopAppState(
                 httpProxyPort = proxyPort,
                 proxyUser = creds?.first,
                 proxyPass = creds?.second,
-                source = geoAssetsSource.value
+                source = geoAssetsSource.value,
+                gitTokens = currentGitTokens()
             )
             res.updatedAtMs?.let { ts ->
                 geoAssetsLastUpdatedMs.value = ts
@@ -4091,6 +4250,7 @@ class DesktopAppState(
                 val platform = getDesktopTargetPlatform()
                 var result: CheckUpdateResult? = null
 
+                val gitProvider = gitAuthHeadersProvider()
                 // Если ядро запущено, сначала пробуем через локальный HTTP-прокси (на случай блокировок GitHub API),
                 // при ошибке или при выключенном VPN выполняем прямой запрос
                 if (coreState.value == DesktopCoreState.RUNNING) {
@@ -4108,7 +4268,8 @@ class DesktopAppState(
                                     proxyUser = creds.first,
                                     proxyPass = creds.second,
                                     timeoutMs = 10000L,
-                                    headers = mapOf("User-Agent" to "v2whitelist-updater")
+                                    headers = mapOf("User-Agent" to "v2whitelist-updater"),
+                                    extraHeadersProvider = gitProvider
                                 ).getOrNull()
                             }
                         )
@@ -4128,7 +4289,8 @@ class DesktopAppState(
                                     currentVersion = APP_VERSION,
                                     targetPlatform = platform,
                                     includePreRelease = receiveBetaUpdates.value,
-                                    client = proxyClient
+                                    client = proxyClient,
+                                    extraHeadersProvider = gitProvider
                                 )
                                 if (proxyRes.hasUpdate || proxyRes.error == null) {
                                     result = proxyRes
@@ -4145,7 +4307,8 @@ class DesktopAppState(
                         apiUrl = GITHUB_REPO_API,
                         currentVersion = APP_VERSION,
                         targetPlatform = platform,
-                        includePreRelease = receiveBetaUpdates.value
+                        includePreRelease = receiveBetaUpdates.value,
+                        extraHeadersProvider = gitProvider
                     )
                 }
 
@@ -4442,6 +4605,10 @@ class DesktopAppState(
         networkCheckFallbackDomain.value = settingsRepo.getString("pref_net_check_fallback", "ya.ru")
         autoCheckUpdates.value = settingsRepo.getBoolean("pref_auto_check_updates", true)
         receiveBetaUpdates.value = settingsRepo.getBoolean("pref_receive_beta_updates", false)
+        githubToken.value = settingsRepo.getString("pref_token_github", "")
+        gitlabToken.value = settingsRepo.getString("pref_token_gitlab", "")
+        codebergToken.value = settingsRepo.getString("pref_token_codeberg", "")
+        deviceHwid.value = loadOrCreateDeviceHwid()
         connectionCheckServiceUrl.value = settingsRepo.getString("pref_conn_check_url", "https://api.ip.sb/geoip")
         tunSelfTestUrl.value = settingsRepo.getString("pref_tun_self_test_url", "")
 
@@ -4456,8 +4623,9 @@ class DesktopAppState(
         sniffingEnabled.value = settingsRepo.getBoolean("pref_sniffing_enabled", true)
         routeOnly.value = settingsRepo.getBoolean("pref_route_only", false)
         allowInsecure.value = settingsRepo.getBoolean("pref_allow_insecure", false)
-        localProxyLogin.value = settingsRepo.getString("pref_local_proxy_login", localProxyLogin.value)
-        localProxyPassword.value = settingsRepo.getString("pref_local_proxy_pass", localProxyPassword.value)
+        localProxyAuthEnabled.value = settingsRepo.getBoolean("pref_local_proxy_auth_enabled", false)
+        localProxyLogin.value = settingsRepo.getString("pref_local_proxy_login", "")
+        localProxyPassword.value = settingsRepo.getString("pref_local_proxy_pass", "")
         remoteDns.value = settingsRepo.getString("pref_remote_dns", "1.1.1.1")
         internalDns.value = settingsRepo.getString("pref_internal_dns", "77.88.8.8")
         dnsHosts.value = settingsRepo.getString("pref_dns_hosts", "")

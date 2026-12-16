@@ -2,6 +2,9 @@ package com.kiktor.v2whitelist.desktop.engine
 
 import com.kiktor.v2whitelist.core.domain.security.LoopbackProxyAuthPolicy
 import com.kiktor.v2whitelist.core.model.logger.GeekModeLogger
+import com.kiktor.v2whitelist.core.subscription.network.GitHostAuthHelper
+import com.kiktor.v2whitelist.core.subscription.network.GitHostAuthTokens
+import com.kiktor.v2whitelist.core.subscription.network.NetworkSecurityGuard
 import java.io.File
 import java.io.FileOutputStream
 import java.net.Authenticator
@@ -81,7 +84,8 @@ object DesktopGeoAssetsUpdater {
         httpProxyPort: Int? = null,
         proxyUser: String? = null,
         proxyPass: String? = null,
-        source: String = DEFAULT_GEO_SOURCE
+        source: String = DEFAULT_GEO_SOURCE,
+        gitTokens: GitHostAuthTokens = GitHostAuthTokens()
     ): GeoAssetsUpdateResult {
         val targetDir = DesktopBinaryResolver.getUserAssetsDir()
         if (!targetDir.exists() && !targetDir.mkdirs()) {
@@ -102,7 +106,7 @@ object DesktopGeoAssetsUpdater {
                 add(null)
             }
             val downloaded = portsToTry.any { proxyPort ->
-                downloadSingleFile(url, File(targetDir, fileName), proxyPort, proxyUser, proxyPass)
+                downloadSingleFile(url, File(targetDir, fileName), proxyPort, proxyUser, proxyPass, gitTokens)
             }
             if (downloaded) {
                 updated.add(fileName)
@@ -135,13 +139,14 @@ object DesktopGeoAssetsUpdater {
         target: File,
         httpProxyPort: Int?,
         proxyUser: String?,
-        proxyPass: String?
+        proxyPass: String?,
+        gitTokens: GitHostAuthTokens = GitHostAuthTokens()
     ): Boolean {
         val tempFile = File(target.parentFile, "${target.name}.tmp")
         return try {
             val builder = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(20))
-                .followRedirects(HttpClient.Redirect.NORMAL)
+                .followRedirects(HttpClient.Redirect.NEVER)
             if (httpProxyPort != null && httpProxyPort > 0) {
                 builder.proxy(ProxySelector.of(InetSocketAddress("127.0.0.1", httpProxyPort)))
                 if (!proxyUser.isNullOrEmpty() && !proxyPass.isNullOrEmpty()) {
@@ -160,20 +165,15 @@ object DesktopGeoAssetsUpdater {
                 }
             }
             val client = builder.build()
-            val request = HttpRequest.newBuilder()
-                .uri(URI.create(url))
-                .timeout(Duration.ofSeconds(180))
-                .header("User-Agent", "v2whitelist-desktop")
-                .GET()
-                .build()
+            val response = sendWithSafeRedirects(
+                client = client,
+                url = url,
+                gitTokens = gitTokens,
+                timeout = Duration.ofSeconds(180),
+                bodyHandler = HttpResponse.BodyHandlers.ofInputStream()
+            ) ?: return false
 
-            val response = client.send(request, HttpResponse.BodyHandlers.ofInputStream())
-            if (response.statusCode() !in 200..299) {
-                response.body().close()
-                return false
-            }
-
-            val expectedHash = fetchExpectedSha256(client, "$url.sha256sum", target.name)
+            val expectedHash = fetchExpectedSha256(client, "$url.sha256sum", target.name, gitTokens)
             val digest = MessageDigest.getInstance("SHA-256")
             var totalBytes = 0L
 
@@ -227,16 +227,55 @@ object DesktopGeoAssetsUpdater {
         }
     }
 
-    private fun fetchExpectedSha256(client: HttpClient, shaUrl: String, fileName: String): String? {
-        return runCatching {
-            val req = HttpRequest.newBuilder()
-                .uri(URI.create(shaUrl))
-                .timeout(Duration.ofSeconds(25))
+    private fun <T> sendWithSafeRedirects(
+        client: HttpClient,
+        url: String,
+        gitTokens: GitHostAuthTokens,
+        timeout: Duration,
+        bodyHandler: HttpResponse.BodyHandler<T>
+    ): HttpResponse<T>? {
+        var currentUrl = NetworkSecurityGuard.validateExternalUrl(url, allowHttp = false) ?: return null
+        repeat(NetworkSecurityGuard.MAX_REDIRECTS + 1) {
+            val reqBuilder = HttpRequest.newBuilder()
+                .uri(URI.create(currentUrl.toString()))
+                .timeout(timeout)
                 .header("User-Agent", "v2whitelist-desktop")
-                .GET()
-                .build()
-            val resp = client.send(req, HttpResponse.BodyHandlers.ofString())
-            if (resp.statusCode() !in 200..299) return@runCatching null
+            GitHostAuthHelper.authHeadersForUrl(currentUrl.toString(), gitTokens).forEach { (k, v) ->
+                reqBuilder.header(k, v)
+            }
+            val resp = client.send(reqBuilder.GET().build(), bodyHandler)
+            val code = resp.statusCode()
+            if (code in setOf(301, 302, 303, 307, 308)) {
+                val body = resp.body()
+                if (body is java.io.Closeable) runCatching { body.close() }
+                val location = resp.headers().firstValue("Location").orElse(null)
+                currentUrl = NetworkSecurityGuard.validateRedirect(currentUrl, location, allowHttp = false)
+                return@repeat
+            }
+            if (code !in 200..299) {
+                val body = resp.body()
+                if (body is java.io.Closeable) runCatching { body.close() }
+                return null
+            }
+            return resp
+        }
+        return null
+    }
+
+    private fun fetchExpectedSha256(
+        client: HttpClient,
+        shaUrl: String,
+        fileName: String,
+        gitTokens: GitHostAuthTokens = GitHostAuthTokens()
+    ): String? {
+        return runCatching {
+            val resp = sendWithSafeRedirects(
+                client = client,
+                url = shaUrl,
+                gitTokens = gitTokens,
+                timeout = Duration.ofSeconds(25),
+                bodyHandler = HttpResponse.BodyHandlers.ofString()
+            ) ?: return@runCatching null
             for (line in resp.body().lines()) {
                 val parts = line.trim().split(Regex("\\s+"), limit = 2)
                 if (parts.size == 2 && SHA256_REGEX.matches(parts[0])) {
