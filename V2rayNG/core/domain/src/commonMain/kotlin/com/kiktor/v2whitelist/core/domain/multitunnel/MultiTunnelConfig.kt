@@ -26,7 +26,8 @@ object MultiTunnelConstants {
 data class MultiTunnelConfig(
     val enabled: Boolean = false,
     val tunnelCount: Int = MultiTunnelConstants.MIN_TUNNEL_COUNT,
-    val autoReplenish: Boolean = true
+    val autoReplenish: Boolean = true,
+    val standbyCheckIntervalMs: Long? = null
 ) {
     val effectiveTunnelCount: Int
         get() = tunnelCount.coerceIn(

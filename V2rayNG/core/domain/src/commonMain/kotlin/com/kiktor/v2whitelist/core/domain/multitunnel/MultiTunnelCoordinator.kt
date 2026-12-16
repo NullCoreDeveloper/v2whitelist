@@ -323,7 +323,9 @@ class MultiTunnelCoordinator(
         healthJob?.cancel()
         healthJob = scope.launch {
             while (isActive) {
-                delay(healthCheckIntervalMs)
+                val intervalMs = (_snapshot.value.config.standbyCheckIntervalMs
+                    ?.takeIf { it > 0L } ?: healthCheckIntervalMs).coerceAtLeast(1_000L)
+                delay(intervalMs)
                 val standbys = mutex.withLock {
                     val snap = _snapshot.value
                     if (sessionGeneration != generation || !snap.isActive) return@launch
