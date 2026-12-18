@@ -96,4 +96,18 @@ class NetworkActivityPolicyTest {
         ServiceNetworkAuditLog.clear()
         assertEquals(0, ServiceNetworkAuditLog.snapshot().size)
     }
+
+    @Test
+    fun testAuditLogExtractsCommaSeparatedUrls() {
+        ServiceNetworkAuditLog.record(
+            module = ServiceNetworkModule.NETWORK_CHECK,
+            hostOrUrl = "https://google.com/generate_204, https://ya.ru/favicon.ico",
+            route = NetworkAuditRoute.DIRECT,
+            status = NetworkAuditStatus.OK,
+            detail = "FULL_INTERNET"
+        )
+        val latest = ServiceNetworkAuditLog.snapshot().first()
+        assertEquals("google.com, ya.ru", latest.host)
+        ServiceNetworkAuditLog.clear()
+    }
 }

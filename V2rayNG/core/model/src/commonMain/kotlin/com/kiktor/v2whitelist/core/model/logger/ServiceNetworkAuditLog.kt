@@ -1,6 +1,7 @@
 package com.kiktor.v2whitelist.core.model.logger
 
 import com.kiktor.v2whitelist.core.model.currentTimeMillis
+import com.kiktor.v2whitelist.core.model.formatLocalTime
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -128,20 +129,24 @@ object ServiceNetworkAuditLog {
         }
     }
 
-    fun formatTime(millis: Long): String {
-        val totalSecs = millis / 1000L
-        val sec = (totalSecs % 60L).toString().padStart(2, '0')
-        val min = ((totalSecs / 60L) % 60L).toString().padStart(2, '0')
-        val hour = ((totalSecs / 3600L) % 24L).toString().padStart(2, '0')
-        return "$hour:$min:$sec"
-    }
+    fun formatTime(millis: Long): String = formatLocalTime(millis)
 
     private fun extractSafeHost(raw: String): String {
         val sanitized = GeekModeLogger.sanitizeLogLine(raw.trim())
         if (sanitized.isEmpty()) return "unknown"
-        val afterScheme = sanitized.substringAfter("://", sanitized)
-        val authority = afterScheme.substringBefore('/').substringBefore('?')
+        // Поддерживаем списки вида "https://google.com/..., https://ya.ru/..." —
+        // извлекаем безопасный хост из каждого элемента, чтобы второй URL не обрезался до "https:".
+        val parts = sanitized.split(',')
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .map { extractSingleHost(it) }
+        return if (parts.isEmpty()) sanitized.take(64) else parts.joinToString(", ")
+    }
+
+    private fun extractSingleHost(item: String): String {
+        val afterScheme = item.substringAfter("://", item)
+        val authority = afterScheme.substringBefore('/').substringBefore('?').substringBefore('#')
         val withoutUserInfo = authority.substringAfterLast('@', authority)
-        return withoutUserInfo.ifBlank { sanitized.take(64) }
+        return withoutUserInfo.ifBlank { item.take(64) }
     }
 }

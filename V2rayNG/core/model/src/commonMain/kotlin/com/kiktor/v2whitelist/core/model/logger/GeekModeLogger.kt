@@ -1,6 +1,7 @@
 package com.kiktor.v2whitelist.core.model.logger
 
 import com.kiktor.v2whitelist.core.model.currentTimeMillis
+import com.kiktor.v2whitelist.core.model.formatLocalTime
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -73,11 +74,7 @@ object GeekModeLogger {
     }
 
     private fun formatTime(millis: Long): String {
-        val totalSecs = millis / 1000
-        val ms = (millis % 1000).toString().padStart(3, '0')
-        val sec = (totalSecs % 60).toString().padStart(2, '0')
-        val min = ((totalSecs / 60) % 60).toString().padStart(2, '0')
-        val hour = ((totalSecs / 3600) % 24).toString().padStart(2, '0')
-        return "$hour:$min:$sec.$ms"
+        val ms = (millis % 1000).coerceAtLeast(0).toString().padStart(3, '0')
+        return "${formatLocalTime(millis)}.$ms"
     }
 }
