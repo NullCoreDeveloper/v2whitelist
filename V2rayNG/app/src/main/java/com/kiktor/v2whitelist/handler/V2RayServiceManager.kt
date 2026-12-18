@@ -34,9 +34,20 @@ object V2RayServiceManager {
     private val coreController: CoreController = V2RayNativeManager.newCoreController(CoreCallback())
     private val mMsgReceive = ReceiveMessageHandler()
     private var currentConfig: ProfileItem? = null
+    private val lifecycleEpoch = java.util.concurrent.atomic.AtomicLong(0L)
+    private val watchdogHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var stopWatchdogRunnable: Runnable? = null
+    private var restartRunnable: Runnable? = null
 
     @Volatile
     private var isHotSwapping = false
+
+    private fun cancelPendingLifecycleCallbacks() {
+        stopWatchdogRunnable?.let { watchdogHandler.removeCallbacks(it) }
+        stopWatchdogRunnable = null
+        restartRunnable?.let { watchdogHandler.removeCallbacks(it) }
+        restartRunnable = null
+    }
 
     fun isKillswitchHoldActive(): Boolean =
         MmkvManager.decodeSettingsBool(AppConfig.PREF_VPN_KILLSWITCH_HOLD, false)
@@ -89,18 +100,17 @@ object V2RayServiceManager {
     /**
      * Stops the V2Ray service.
      * @param context The context from which the service is stopped.
+     * @param scheduleWatchdog Whether to schedule a delayed cleanup watchdog if TUN lingers.
      */
-    /**
-     * Stops the V2Ray service.
-     * @param context The context from which the service is stopped.
-     */
-    fun stopVService(context: Context) {
-        Log.i(AppConfig.TAG, "stopVService called")
-        MessageUtil.sendMsg2Service(context, AppConfig.MSG_STATE_STOP, "")
+    fun stopVService(context: Context, scheduleWatchdog: Boolean = true) {
+        val appContext = context.applicationContext
+        val epoch = lifecycleEpoch.incrementAndGet()
+        cancelPendingLifecycleCallbacks()
+        Log.i(AppConfig.TAG, "stopVService called (epoch=$epoch, scheduleWatchdog=$scheduleWatchdog)")
+        MessageUtil.sendMsg2Service(appContext, AppConfig.MSG_STATE_STOP, "")
 
         // Надежный fallback: явно просим систему остановить сервисы через Context
         try {
-            val appContext = context.applicationContext
             appContext.stopService(Intent(appContext, V2RayVpnService::class.java))
             appContext.stopService(Intent(appContext, V2RayProxyOnlyService::class.java))
         } catch (e: Exception) {
@@ -115,16 +125,56 @@ object V2RayServiceManager {
         MmkvManager.encodeCoreDelayResult(-1L)
         NotificationManager.setKillswitchHoldState(false)
         NotificationManager.cancelNotification()
-        MessageUtil.sendMsg2UI(context, AppConfig.MSG_STATE_STOP_SUCCESS, "")
+        MessageUtil.sendMsg2UI(appContext, AppConfig.MSG_STATE_STOP_SUCCESS, "")
 
-        // Сторожевой таймер: если через 500 мс интерфейс tun всё еще висит в системе,
-        // принудительно подчищаем зависший подпроцесс демона
-        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-            if (NetworkManager.hasTunInterface()) {
-                Log.w(AppConfig.TAG, "stopVService watchdog: detected lingering TUN interface after stop, killing daemon process")
-                killDaemonProcess(context)
+        if (scheduleWatchdog) {
+            // Сторожевой таймер: если через 500 мс интерфейс tun всё еще висит в системе
+            // и новый старт за это время не запрашивался, принудительно подчищаем подпроцесс демона.
+            val runnable = Runnable {
+                stopWatchdogRunnable = null
+                if (lifecycleEpoch.get() != epoch) {
+                    Log.d(AppConfig.TAG, "stopVService watchdog cancelled: superseded epoch (expected=$epoch, current=${lifecycleEpoch.get()})")
+                    return@Runnable
+                }
+                if (MmkvManager.decodeSettingsBool(AppConfig.PREF_IS_SERVICE_RUNNING, false)) {
+                    Log.d(AppConfig.TAG, "stopVService watchdog skipped: service is running again")
+                    return@Runnable
+                }
+                if (NetworkManager.hasTunInterface()) {
+                    Log.w(AppConfig.TAG, "stopVService watchdog: detected lingering TUN interface after stop, killing daemon process")
+                    killDaemonProcess(appContext)
+                }
             }
-        }, 500L)
+            stopWatchdogRunnable = runnable
+            watchdogHandler.postDelayed(runnable, 500L)
+        }
+    }
+
+    /**
+     * Корректно перезапускает сервис без гонки со сторожевым таймером остановки.
+     */
+    fun restartVService(context: Context) {
+        val appContext = context.applicationContext
+        val epoch = lifecycleEpoch.incrementAndGet()
+        cancelPendingLifecycleCallbacks()
+        if (isRunning()) {
+            Log.i(AppConfig.TAG, "restartVService: requesting MSG_STATE_RESTART (epoch=$epoch)")
+            MessageUtil.sendMsg2Service(appContext, AppConfig.MSG_STATE_RESTART, "")
+            // Fallback на случай, если сервис не получил IPC-сообщение: если через 900 мс не работает, стартуем заново
+            val fallback = Runnable {
+                restartRunnable = null
+                if (lifecycleEpoch.get() != epoch) return@Runnable
+                if (!MmkvManager.decodeSettingsBool(AppConfig.PREF_IS_SERVICE_RUNNING, false)) {
+                    Log.w(AppConfig.TAG, "restartVService fallback: service did not restart, starting directly")
+                    startVService(appContext)
+                }
+            }
+            restartRunnable = fallback
+            watchdogHandler.postDelayed(fallback, 1500L)
+        } else {
+            Log.i(AppConfig.TAG, "restartVService: service is not running, starting directly")
+            startVService(appContext)
+        }
     }
 
     /**
@@ -152,7 +202,7 @@ object V2RayServiceManager {
      */
     fun forceCleanupZombieVpn(context: Context) {
         Log.w(AppConfig.TAG, "forceCleanupZombieVpn: Cleaning up dead/zombie VPN state")
-        stopVService(context)
+        stopVService(context, scheduleWatchdog = false)
         killDaemonProcess(context)
         MmkvManager.encodeSettings(AppConfig.PREF_IS_SERVICE_RUNNING, false)
         NotificationManager.cancelNotification()
@@ -311,6 +361,8 @@ object V2RayServiceManager {
      * @param context The context from which the service is started.
      */
     private fun startContextService(context: Context) {
+        lifecycleEpoch.incrementAndGet()
+        cancelPendingLifecycleCallbacks()
         // Не делаем ранний выход при coreController.isRunning — startCoreLoop сам разберётся.
         // Ранний выход здесь был причиной бага: сервис стартовал, но startCoreLoop видел
         // isRunning==true и возвращал false, что вызывало мгновенную остановку VPN.
@@ -851,10 +903,20 @@ object V2RayServiceManager {
 
                 AppConfig.MSG_STATE_RESTART -> {
                     Log.i(AppConfig.TAG, "Restart Service")
+                    val appCtx = serviceControl.getService().applicationContext
+                    val restartEpoch = lifecycleEpoch.incrementAndGet()
+                    cancelPendingLifecycleCallbacks()
                     serviceControl.stopService()
-                    android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-                        startVService(serviceControl.getService())
-                    }, 500L)
+                    val runnable = Runnable {
+                        restartRunnable = null
+                        if (lifecycleEpoch.get() != restartEpoch) {
+                            Log.d(AppConfig.TAG, "MSG_STATE_RESTART cancelled: superseded epoch")
+                            return@Runnable
+                        }
+                        startVService(appCtx)
+                    }
+                    restartRunnable = runnable
+                    watchdogHandler.postDelayed(runnable, 500L)
                 }
 
                 AppConfig.MSG_STATE_SWITCH_SERVER -> {

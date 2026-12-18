@@ -12,7 +12,9 @@ import com.kiktor.v2whitelist.handler.V2RayServiceManager
 import com.kiktor.v2whitelist.util.MessageUtil
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicBoolean
 
 class NotificationReceiver : BroadcastReceiver() {
     companion object {
@@ -20,6 +22,9 @@ class NotificationReceiver : BroadcastReceiver() {
         const val ACTION_RESUME = "com.kiktor.v2whitelist.action.notification.resume"
         const val ACTION_STOP = "com.kiktor.v2whitelist.action.notification.stop"
         const val ACTION_RESTART = "com.kiktor.v2whitelist.action.notification.restart"
+
+        private val receiverScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        private val isSwitching = AtomicBoolean(false)
     }
 
     override fun onReceive(context: Context, intent: Intent?) {
@@ -28,9 +33,14 @@ class NotificationReceiver : BroadcastReceiver() {
         when (action) {
             ACTION_NEXT -> {
                 Log.i(AppConfig.TAG, "NotificationReceiver: ACTION_NEXT triggered from notification shade")
-                val pendingResult = goAsync()
+                if (!isSwitching.compareAndSet(false, true)) {
+                    Log.d(AppConfig.TAG, "NotificationReceiver: ACTION_NEXT ignored (switch already in progress)")
+                    return
+                }
+                // Не удерживаем goAsync(): на Android BroadcastReceiver убивается по ANR (signal 3) через ~10с,
+                // а поиск следующего рабочего сервера может идти до 30с. Процесс :RunSoLibV2RayDaemon живёт как ForegroundService.
                 val appContext = context.applicationContext
-                CoroutineScope(Dispatchers.IO).launch {
+                receiverScope.launch {
                     try {
                         kotlinx.coroutines.withTimeout(30_000L) {
                             MessageUtil.sendMsg2UI(appContext, AppConfig.MSG_UI_STATUS_UPDATE, appContext.getString(R.string.status_switching_server))
@@ -44,9 +54,7 @@ class NotificationReceiver : BroadcastReceiver() {
                         Log.e(AppConfig.TAG, "NotificationReceiver: switchServer failed", e)
                         com.kiktor.v2whitelist.handler.SmartConnectManager.isScanning.forceReset()
                     } finally {
-                        try {
-                            pendingResult.finish()
-                        } catch (_: Exception) {}
+                        isSwitching.set(false)
                     }
                 }
             }
@@ -67,10 +75,7 @@ class NotificationReceiver : BroadcastReceiver() {
             ACTION_RESTART -> {
                 NotificationManager.cancelPausedNotification(context)
                 MmkvManager.encodeSettings(AppConfig.PREF_IS_PAUSED, false)
-                V2RayServiceManager.stopVService(context.applicationContext)
-                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-                    V2RayServiceManager.startVService(context.applicationContext)
-                }, 500L)
+                V2RayServiceManager.restartVService(context.applicationContext)
             }
         }
     }

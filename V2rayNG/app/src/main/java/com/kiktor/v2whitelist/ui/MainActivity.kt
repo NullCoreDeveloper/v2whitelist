@@ -1165,10 +1165,22 @@ class MainActivity : HelperBaseActivity() {
     }
 
     fun restartV2Ray() {
-        if (mainViewModel.isRunning.value == true) {
-            V2RayServiceManager.stopVService(this)
+        if (SettingsManager.isVpnMode()) {
+            val intent = android.net.VpnService.prepare(this)
+            if (intent != null) {
+                if (!isVpnPermissionPending) {
+                    isVpnPermissionPending = true
+                    pendingActionAfterVpnPermission = { restartV2Ray() }
+                    requestVpnPermission.launch(intent)
+                }
+                return
+            }
         }
-        startV2Ray()
+        if (mainViewModel.isRunning.value == true) {
+            V2RayServiceManager.restartVService(this)
+        } else {
+            startV2Ray()
+        }
     }
 
     private fun isSubTopStatusVisible(): Boolean =
