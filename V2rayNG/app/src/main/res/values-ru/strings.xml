@@ -557,6 +557,10 @@
 
     <!-- Geek Mode -->
     <string name="geek_mode_btn_ping_test">Пинг-тест</string>
+    <string name="geek_mode_btn_speed_test">Тест скорости</string>
+    <string name="geek_mode_speed_testing">Измерение скорости…</string>
+    <string name="geek_mode_speed_result">Скорость: %1$s Мбит/с</string>
+    <string name="geek_mode_speed_failed">Не удалось измерить скорость</string>
     <string name="geek_mode_btn_find_vip">Найти топ</string>
     <string name="geek_mode_btn_ping_vip">Пинг топа</string>
     <string name="geek_mode_vip_cache">Топ-кэш:</string>
@@ -1030,7 +1034,7 @@
     <string name="server_filter_status_label">Статус</string>
     <string name="server_status_all">Все</string>
     <string name="server_status_alive">Только рабочие</string>
-    <string name="server_status_hide_dead">Скрыть нерабочие</string>
+    <string name="server_status_hide_dead">Рабочие и непровер.</string>
     <string name="server_filter_endpoint_label">Конечный узел</string>
     <string name="server_endpoint_any">Любой</string>
     <string name="server_endpoint_passed">Прошёл</string>
@@ -1189,8 +1193,8 @@
     <string name="network_preset_minimum">Минимум</string>
     <string name="network_preset_custom">Пользовательский</string>
     <string name="network_preset_desc_standard">Сбалансированная работа по умолчанию: штатные интервалы и полный контроль.</string>
-    <string name="network_preset_desc_restrained">Меньше фонового шума (подписки раз в 6 ч, Heartbeat 120 с, Exit IP при VPN) без потери удобства.</string>
-    <string name="network_preset_desc_minimum">Максимальное ограничение фона: критичные проверки (БС/ЧС, обновления, Heartbeat, арбитраж) сохранены с редкими интервалами.</string>
+    <string name="network_preset_desc_restrained">Меньше фонового шума (подписки раз в 6 ч, Heartbeat 120 с, проверка Exit IP только при активном VPN) без потери удобства.</string>
+    <string name="network_preset_desc_minimum">Минимум фона: автоподписки и geo-базы выкл., Heartbeat 300 с, повтор сети 60 с, Killswitch 120 с, Observatory 600 с.</string>
     <string name="network_preset_desc_custom">Пользовательская конфигурация (изменена вручную).</string>
     <string name="network_control_reset_standard">Сбросить к Стандартному</string>
     <string name="network_log_filter_all">Все</string>
@@ -1220,7 +1224,7 @@
     <string name="nc_route_app_update">Обновления приложения (GitHub)</string>
     <string name="nc_route_geo">Обновление Geo-баз (geoip / geosite)</string>
     <string name="nc_route_exit_ip">Определение Exit IP</string>
-    <string name="nc_route_other">Прочее служебное (WARP, PerApp список)</string>
+    <string name="nc_route_other">Прочее служебное (PerApp список)</string>
     <string name="nc_dns_fallback_title">Прямой DNS-fallback на DNS оператора и IP Яндекса</string>
     <string name="nc_dns_fallback_sub">Обходит блокировку DoT/Private DNS при проверке БС (UDP:53 + TLS:443)</string>
     <string name="nc_net_cb_failover_title">NetworkCallback только при вкл. Heartbeat</string>
@@ -1232,6 +1236,8 @@
     <string name="nc_sub_interval_title">Интервал обновления подписок</string>
     <string name="nc_sub_bg_closed_title">Обновление при закрытом приложении (WorkManager)</string>
     <string name="nc_sub_bg_closed_sub">Разрешить фонового воркера Android, когда UI закрыт</string>
+    <string name="nc_sub_allow_external_vpn_title">Обновлять через сторонний VPN</string>
+    <string name="nc_sub_allow_external_vpn_sub">Считать чужой активный VPN безопасным для VPN_ONLY. Выключайте при раздельной маршрутизации, чтобы запросы не уходили напрямую</string>
     <string name="nc_sub_startup_title">Подкачка новых/изменённых подписок при старте</string>
     <string name="nc_sub_startup_sub">Автозагрузка дефолтных подписок при запуске приложения</string>
     <string name="nc_remote_defaults_title">Синхронизация списка дефолтных подписок (subscriptions.json)</string>

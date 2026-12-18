@@ -477,6 +477,10 @@
     <string name="location_filter_empty">موقعیتی در دسترس نیست. اشتراک را به‌روزرسانی کنید.</string>
     <string name="location_filter_server_count">سرورها: %d</string>
     <string name="geek_mode_btn_ping_test">تست پینگ</string>
+    <string name="geek_mode_btn_speed_test">تست سرعت</string>
+    <string name="geek_mode_speed_testing">در حال اندازه‌گیری سرعت…</string>
+    <string name="geek_mode_speed_result">سرعت: %1$s مگابیت/ثانیه</string>
+    <string name="geek_mode_speed_failed">تست سرعت ناموفق بود</string>
     <string name="geek_mode_btn_find_vip">یافتن برتر</string>
     <string name="geek_mode_btn_ping_vip">پینگ برتر</string>
     <string name="geek_mode_vip_cache">حافظه پنهان سرورهای برتر:</string>
@@ -991,8 +995,8 @@
     <string name="network_preset_minimum">حداقل</string>
     <string name="network_preset_custom">سفارشی</string>
     <string name="network_preset_desc_standard">عملکرد متعادل پیش‌فرض، بازه‌های معمول و کنترل کامل.</string>
-    <string name="network_preset_desc_restrained">نویز پس‌زمینه کمتر (اشتراک‌ها هر ۶ ساعت، Heartbeat ۱۲۰ ثانیه، Exit IP فقط در VPN) با حفظ کارایی.</string>
-    <string name="network_preset_desc_minimum">محدودیت حداکثری پس‌زمینه همراه با حفظ بررسی ضروری WL/BL، به‌روزرسانی، Heartbeat و داوری.</string>
+    <string name="network_preset_desc_restrained">نویز پس‌زمینه کمتر (اشتراک‌ها هر ۶ ساعت، Heartbeat ۱۲۰ ثانیه، بررسی Exit IP فقط هنگام فعال بودن VPN) با حفظ کارایی.</string>
+    <string name="network_preset_desc_minimum">حداقل پس‌زمینه: اشتراک خودکار و geo خاموش، Heartbeat ۳۰۰ ثانیه، تلاش مجدد آفلاین ۶۰ ثانیه، Killswitch ۱۲۰ ثانیه، Observatory ۶۰۰ ثانیه.</string>
     <string name="network_preset_desc_custom">سیاست سفارشی تغییریافته به‌صورت دستی.</string>
     <string name="network_control_reset_standard">بازنشانی به استاندارد</string>
     <string name="network_log_filter_all">همه</string>
@@ -1022,7 +1026,7 @@
     <string name="nc_route_app_update">به‌روزرسانی برنامه (GitHub)</string>
     <string name="nc_route_geo">به‌روزرسانی Geo (geoip / geosite)</string>
     <string name="nc_route_exit_ip">دریافت Exit IP</string>
-    <string name="nc_route_other">سایر درخواست‌های سرویس (WARP، فهرست PerApp)</string>
+    <string name="nc_route_other">سایر درخواست‌های سرویس (فهرست PerApp)</string>
     <string name="nc_dns_fallback_title">جایگزین مستقیم DNS (DNS اپراتور و IPهای یاندکس)</string>
     <string name="nc_dns_fallback_sub">دور زدن مسدودیت DoT/Private DNS در تشخیص لیست سفید (UDP:53 + TLS:443)</string>
     <string name="nc_net_cb_failover_title">NetworkCallback فقط هنگام فعال بودن Heartbeat</string>
@@ -1034,6 +1038,8 @@
     <string name="nc_sub_interval_title">بازه به‌روزرسانی اشتراک‌ها</string>
     <string name="nc_sub_bg_closed_title">به‌روزرسانی در پس‌زمینه هنگام بسته بودن برنامه (WorkManager)</string>
     <string name="nc_sub_bg_closed_sub">اجازه اجرای سرویس پس‌زمینه اندروید در زمان بسته بودن UI</string>
+    <string name="nc_sub_allow_external_vpn_title">اجازه به‌روزرسانی از طریق VPN خارجی</string>
+    <string name="nc_sub_allow_external_vpn_sub">در نظر گرفتن VPN شخص ثالث به عنوان مجاز برای VPN_ONLY. هنگام استفاده از مسیریابی تفکیک‌شده خاموش بگذارید</string>
     <string name="nc_sub_startup_title">دریافت اشتراک‌های جدید/تغییریافته هنگام شروع</string>
     <string name="nc_sub_startup_sub">بارگیری خودکار اشتراک‌های پیش‌فرض در اجرای برنامه</string>
     <string name="nc_remote_defaults_title">همگام‌سازی فهرست اشتراک‌های پیش‌فرض (subscriptions.json)</string>

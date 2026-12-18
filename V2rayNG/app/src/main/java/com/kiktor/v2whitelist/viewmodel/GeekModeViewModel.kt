@@ -41,6 +41,16 @@ class GeekModeViewModel(application: Application) : AndroidViewModel(application
     private val _serviceCheckState = MutableStateFlow(ServiceCheckState())
     val serviceCheckState: StateFlow<ServiceCheckState> = _serviceCheckState.asStateFlow()
 
+    sealed class SpeedTestState {
+        object Idle : SpeedTestState()
+        object Testing : SpeedTestState()
+        data class Success(val mbps: Double) : SpeedTestState()
+        object Failed : SpeedTestState()
+    }
+
+    private val _speedTestState = MutableStateFlow<SpeedTestState>(SpeedTestState.Idle)
+    val speedTestState: StateFlow<SpeedTestState> = _speedTestState.asStateFlow()
+
     fun checkServicesAvailability() {
         viewModelScope.launch(Dispatchers.IO) {
             val enabledServices = com.kiktor.v2whitelist.handler.ServiceCheckManager.loadServices().filter { it.enabled }
@@ -246,6 +256,71 @@ class GeekModeViewModel(application: Application) : AndroidViewModel(application
 
             _pingUpdated.value = System.currentTimeMillis()
             fetchExitIp()
+        }
+    }
+
+    fun runSpeedTest() {
+        if (_speedTestState.value is SpeedTestState.Testing) return
+        val serverGuid = MmkvManager.getSelectServer()
+        if (serverGuid.isNullOrEmpty()) {
+            GeekModeLogger.log("GeekMode", "No server selected for speed test")
+            return
+        }
+        _speedTestState.value = SpeedTestState.Testing
+        GeekModeLogger.log("GeekMode", "Starting speed test for current server...")
+
+        viewModelScope.launch(Dispatchers.IO) {
+            val mbps: Double? = try {
+                val isRunning = V2RayServiceManager.isRunning()
+                val hideTunnel = SettingsManager.isVpnMode() &&
+                    !SettingsManager.isUsingHevTun() &&
+                    SettingsManager.isHideTunnelEnabled()
+                if (isRunning && !hideTunnel) {
+                    SpeedtestManager.measureSpeedThroughProxy(SettingsManager.getSocksPort())
+                } else {
+                    measureIsolatedSpeed(serverGuid)
+                }
+            } catch (e: Exception) {
+                GeekModeLogger.log("GeekMode", "Speed test error: ${e.message}")
+                null
+            }
+
+            if (mbps != null && mbps > 0.0) {
+                val formatted = String.format(java.util.Locale.getDefault(), "%.2f", mbps)
+                GeekModeLogger.log("GeekMode", "Speed test result: $formatted Mbps")
+                _speedTestState.value = SpeedTestState.Success(mbps)
+            } else {
+                GeekModeLogger.log("GeekMode", "Speed test failed (timeout or no data)")
+                _speedTestState.value = SpeedTestState.Failed
+            }
+        }
+    }
+
+    private suspend fun measureIsolatedSpeed(guid: String): Double? {
+        var coreController: CoreController? = null
+        return try {
+            val ephemeralPort = java.net.ServerSocket(0).use { it.localPort }
+            val speedtestConfig = V2rayConfigManager.getV2rayConfig4Speedtest(
+                getApplication(),
+                guid,
+                ephemeralPort,
+                ignoreCustomEndpoint = false
+            )
+            if (!speedtestConfig.status) return null
+
+            coreController = V2RayNativeManager.newCoreController(object : CoreCallbackHandler {
+                override fun startup(): Long = 0
+                override fun shutdown(): Long = 0
+                override fun onEmitStatus(p0: Long, p1: String?): Long = 0
+            })
+            coreController.startLoop(speedtestConfig.content, 0)
+            kotlinx.coroutines.delay(500L)
+            SpeedtestManager.measureSpeedThroughProxy(ephemeralPort)
+        } finally {
+            try {
+                coreController?.stopLoop()
+            } catch (_: Exception) {
+            }
         }
     }
 }

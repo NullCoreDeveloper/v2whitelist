@@ -575,6 +575,10 @@
 
     <!-- Geek Mode -->
     <string name="geek_mode_btn_ping_test">Ping Test</string>
+    <string name="geek_mode_btn_speed_test">Speed Test</string>
+    <string name="geek_mode_speed_testing">Measuring speed…</string>
+    <string name="geek_mode_speed_result">Speed: %1$s Mbps</string>
+    <string name="geek_mode_speed_failed">Speed test failed</string>
     <string name="geek_mode_btn_find_vip">Find Top</string>
     <string name="geek_mode_btn_ping_vip">Ping Top</string>
     <string name="geek_mode_vip_cache">Top Cache:</string>
@@ -1037,7 +1041,7 @@
     <string name="server_filter_status_label">Status</string>
     <string name="server_status_all">All</string>
     <string name="server_status_alive">Alive only</string>
-    <string name="server_status_hide_dead">Hide dead</string>
+    <string name="server_status_hide_dead">Alive &amp; untested</string>
     <string name="server_filter_endpoint_label">Exit node test</string>
     <string name="server_endpoint_any">Any</string>
     <string name="server_endpoint_passed">Passed</string>
@@ -1196,8 +1200,8 @@
     <string name="network_preset_minimum">Minimum</string>
     <string name="network_preset_custom">Custom</string>
     <string name="network_preset_desc_standard">Default balanced background intervals, full detection and failover.</string>
-    <string name="network_preset_desc_restrained">Less background noise (6h subs, 120s heartbeat, Exit IP only on VPN), keeps full usability.</string>
-    <string name="network_preset_desc_minimum">Maximum background restriction while keeping critical WL/BL check, updates, heartbeat and arbitration alive.</string>
+    <string name="network_preset_desc_restrained">Less background noise (6h subs, 120s heartbeat, Exit IP check only while VPN is active), keeps full usability.</string>
+    <string name="network_preset_desc_minimum">Minimal background: auto subs &amp; geo off, 300s heartbeat, 60s offline retry, 120s killswitch retry, 600s observatory.</string>
     <string name="network_preset_desc_custom">Custom policy modified manually.</string>
     <string name="network_control_reset_standard">Reset to Standard</string>
     <string name="network_log_filter_all">All</string>
@@ -1227,7 +1231,7 @@
     <string name="nc_route_app_update">App updates (GitHub)</string>
     <string name="nc_route_geo">Geo assets update (geoip / geosite)</string>
     <string name="nc_route_exit_ip">Exit IP lookup</string>
-    <string name="nc_route_other">Other service requests (WARP, PerApp list)</string>
+    <string name="nc_route_other">Other service requests (PerApp list)</string>
     <string name="nc_dns_fallback_title">Direct DNS fallback (operator DNS &amp; Yandex IPs)</string>
     <string name="nc_dns_fallback_sub">Bypasses DoT/Private DNS blocks during WL detection (UDP:53 + TLS:443)</string>
     <string name="nc_net_cb_failover_title">NetworkCallback only when Heartbeat is enabled</string>
@@ -1239,6 +1243,8 @@
     <string name="nc_sub_interval_title">Subscription update interval</string>
     <string name="nc_sub_bg_closed_title">Background update when app is closed (WorkManager)</string>
     <string name="nc_sub_bg_closed_sub">Allow Android background worker while UI is closed</string>
+    <string name="nc_sub_allow_external_vpn_title">Allow update via external VPN</string>
+    <string name="nc_sub_allow_external_vpn_sub">Treat a third-party active VPN as valid for VPN_ONLY. Keep disabled when using split tunneling to avoid direct leaks</string>
     <string name="nc_sub_startup_title">Fetch new/changed subscriptions on startup</string>
     <string name="nc_sub_startup_sub">Auto-fetch default subscriptions on app launch</string>
     <string name="nc_remote_defaults_title">Default subscriptions manifest sync (subscriptions.json)</string>

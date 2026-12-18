@@ -470,6 +470,10 @@
     <string name="location_filter_server_count">节点数: %d</string>
     <string name="location_filter_unknown">未知地区</string>
     <string name="geek_mode_btn_ping_test">Ping 测试</string>
+    <string name="geek_mode_btn_speed_test">速度测试</string>
+    <string name="geek_mode_speed_testing">正在测速…</string>
+    <string name="geek_mode_speed_result">速度：%1$s Mbps</string>
+    <string name="geek_mode_speed_failed">测速失败</string>
     <string name="geek_mode_btn_find_vip">查找优选</string>
     <string name="geek_mode_btn_ping_vip">测速优选</string>
     <string name="geek_mode_vip_cache">优选缓存:</string>
@@ -995,8 +999,8 @@
     <string name="network_preset_minimum">最小</string>
     <string name="network_preset_custom">自定义</string>
     <string name="network_preset_desc_standard">默认平衡模式：常规轮询间隔与完整检测。</string>
-    <string name="network_preset_desc_restrained">减少后台静默请求（订阅 6 小时，Heartbeat 120 秒，仅 VPN 时查 Exit IP），兼顾体验。</string>
-    <string name="network_preset_desc_minimum">最大限度限制后台流量，同时保留白名单检测、更新、Heartbeat 与仲裁。</string>
+    <string name="network_preset_desc_restrained">减少后台静默请求（订阅 6 小时，Heartbeat 120 秒，仅在 VPN 活跃时查 Exit IP），兼顾体验。</string>
+    <string name="network_preset_desc_minimum">最小后台活动：自动订阅和 geo 关闭，Heartbeat 300 秒，离线重试 60 秒，Killswitch 120 秒，Observatory 600 秒。</string>
     <string name="network_preset_desc_custom">已手动修改的自定义策略。</string>
     <string name="network_control_reset_standard">重置为标准预设</string>
     <string name="network_log_filter_all">全部</string>
@@ -1026,7 +1030,7 @@
     <string name="nc_route_app_update">应用更新 (GitHub)</string>
     <string name="nc_route_geo">Geo 资源更新 (geoip / geosite)</string>
     <string name="nc_route_exit_ip">出口 IP (Exit IP) 查询</string>
-    <string name="nc_route_other">其他服务请求 (WARP、分应用列表)</string>
+    <string name="nc_route_other">其他服务请求 (分应用列表)</string>
     <string name="nc_dns_fallback_title">直连 DNS 回退（运营商 DNS 与 Yandex IP）</string>
     <string name="nc_dns_fallback_sub">白名单检测时绕过 DoT/Private DNS 封锁 (UDP:53 + TLS:443)</string>
     <string name="nc_net_cb_failover_title">仅在开启 Heartbeat 时监听 NetworkCallback</string>
@@ -1038,6 +1042,8 @@
     <string name="nc_sub_interval_title">订阅更新间隔</string>
     <string name="nc_sub_bg_closed_title">关闭应用后继续后台更新 (WorkManager)</string>
     <string name="nc_sub_bg_closed_sub">允许 Android 后台任务在界面关闭时运行</string>
+    <string name="nc_sub_allow_external_vpn_title">允许通过外部 VPN 更新</string>
+    <string name="nc_sub_allow_external_vpn_sub">将第三方活跃 VPN 视为满足 VPN_ONLY。使用分应用代理时请保持关闭以防直连泄露</string>
     <string name="nc_sub_startup_title">启动时拉取新增/变更的订阅</string>
     <string name="nc_sub_startup_sub">应用启动时自动下载默认订阅</string>
     <string name="nc_remote_defaults_title">默认订阅清单同步 (subscriptions.json)</string>

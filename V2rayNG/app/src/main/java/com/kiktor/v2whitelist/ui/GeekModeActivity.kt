@@ -47,6 +47,10 @@ class GeekModeActivity : BaseActivity() {
             viewModel.forcePingTest()
         }
 
+        binding.btnSpeedTest.setOnClickListener {
+            viewModel.runSpeedTest()
+        }
+
         binding.btnCheckServices.setOnClickListener {
             viewModel.checkServicesAvailability()
         }
@@ -140,6 +144,30 @@ class GeekModeActivity : BaseActivity() {
                 launch {
                     viewModel.pingUpdated.collect {
                         updateNodeInfo()
+                    }
+                }
+
+                launch {
+                    viewModel.speedTestState.collect { state ->
+                        when (state) {
+                            is com.kiktor.v2whitelist.viewmodel.GeekModeViewModel.SpeedTestState.Idle -> {
+                                binding.btnSpeedTest.isEnabled = true
+                                binding.btnSpeedTest.text = getString(R.string.geek_mode_btn_speed_test)
+                            }
+                            is com.kiktor.v2whitelist.viewmodel.GeekModeViewModel.SpeedTestState.Testing -> {
+                                binding.btnSpeedTest.isEnabled = false
+                                binding.btnSpeedTest.text = getString(R.string.geek_mode_speed_testing)
+                            }
+                            is com.kiktor.v2whitelist.viewmodel.GeekModeViewModel.SpeedTestState.Success -> {
+                                binding.btnSpeedTest.isEnabled = true
+                                val speedStr = String.format(java.util.Locale.getDefault(), "%.2f", state.mbps)
+                                binding.btnSpeedTest.text = getString(R.string.geek_mode_speed_result, speedStr)
+                            }
+                            is com.kiktor.v2whitelist.viewmodel.GeekModeViewModel.SpeedTestState.Failed -> {
+                                binding.btnSpeedTest.isEnabled = true
+                                binding.btnSpeedTest.text = getString(R.string.geek_mode_speed_failed)
+                            }
+                        }
                     }
                 }
 
