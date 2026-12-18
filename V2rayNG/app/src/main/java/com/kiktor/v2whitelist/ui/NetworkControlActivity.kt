@@ -283,6 +283,14 @@ class NetworkControlActivity : BaseActivity() {
                 }
                 addSwitchRow(
                     content,
+                    getString(R.string.nc_sub_allow_external_vpn_title),
+                    getString(R.string.nc_sub_allow_external_vpn_sub),
+                    policy.subAllowViaExternalVpn
+                ) { checked ->
+                    updatePolicy { it.copy(subAllowViaExternalVpn = checked) }
+                }
+                addSwitchRow(
+                    content,
                     getString(R.string.nc_sub_startup_title),
                     getString(R.string.nc_sub_startup_sub),
                     policy.subUpdateOnStartup

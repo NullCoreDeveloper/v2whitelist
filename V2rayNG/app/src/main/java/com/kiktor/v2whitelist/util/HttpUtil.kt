@@ -414,6 +414,12 @@ object HttpUtil {
                     }
                 }
 
+                in 400..599 -> {
+                    val errMsg = conn.responseMessage?.takeIf { it.isNotBlank() }?.let { " $it" }.orEmpty()
+                    conn.disconnect()
+                    throw IOException("HTTP $responseCode$errMsg")
+                }
+
                 else -> try {
                     val contentLen = conn.contentLengthLong
                     if (contentLen > NetworkSecurityGuard.MAX_RESPONSE_BYTES) {

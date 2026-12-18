@@ -138,6 +138,8 @@ object SubscriptionHelper {
                                 Log.w(AppConfig.TAG, "withSubscriptionProxy: ephemeral SOCKS proxy failed to start on port $ephemeralPort")
                                 block(SubscriptionProxySession(0, 0, allowDirectViaSystemVpn = false))
                             }
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
                         } catch (e: Exception) {
                             Log.w(AppConfig.TAG, "withSubscriptionProxy: ephemeral proxy error: ${e.message}")
                             block(SubscriptionProxySession(0, 0, allowDirectViaSystemVpn = false))
@@ -173,7 +175,8 @@ object SubscriptionHelper {
             socksPort = candidateSocksPort
         }
         val httpPort = if (socksPort > 0) SettingsManager.getHttpPort() else 0
-        val allowDirectViaSystemVpn = !V2RayServiceManager.isRunning() && NetworkManager.isSystemVpnTransport(context)
+        val allowViaExternalVpn = NetworkControlManager.getPolicy().subAllowViaExternalVpn
+        val allowDirectViaSystemVpn = allowViaExternalVpn && !V2RayServiceManager.isRunning() && NetworkManager.isSystemVpnTransport(context)
         return block(SubscriptionProxySession(socksPort, httpPort, allowDirectViaSystemVpn))
     }
 

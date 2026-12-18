@@ -95,7 +95,9 @@ object AngConfigManager {
                     false,
                     e.message ?: "SOCKS5 error"
                 )
-                Log.d(AppConfig.TAG, "SOCKS5 ($socksPort) failed for $singleUrl: ${e.message}")
+                val safeHost = singleUrl.substringAfter("://", singleUrl).substringBefore('/').substringBefore('?')
+                Log.w(AppConfig.TAG, "SOCKS5 ($socksPort) failed for $safeHost: ${e.message}")
+                GeekModeLogger.log("Subscriptions", "SOCKS5 error for $safeHost: ${e.javaClass.simpleName}: ${e.message}")
             }
         }
         if (result.isEmpty() && httpPort > 0) {
@@ -118,7 +120,9 @@ object AngConfigManager {
                     false,
                     e.message ?: "HTTP proxy error"
                 )
-                Log.d(AppConfig.TAG, "HTTP ($httpPort) failed for $singleUrl: ${e.message}")
+                val safeHost = singleUrl.substringAfter("://", singleUrl).substringBefore('/').substringBefore('?')
+                Log.w(AppConfig.TAG, "HTTP ($httpPort) failed for $safeHost: ${e.message}")
+                GeekModeLogger.log("Subscriptions", "HTTP proxy error for $safeHost: ${e.javaClass.simpleName}: ${e.message}")
             }
         }
         if (result.isEmpty() && allowDirect) {
@@ -141,7 +145,9 @@ object AngConfigManager {
                     false,
                     e.message ?: "DIRECT error"
                 )
-                Log.d(AppConfig.TAG, "Direct failed for $singleUrl: ${e.message}")
+                val safeHost = singleUrl.substringAfter("://", singleUrl).substringBefore('/').substringBefore('?')
+                Log.w(AppConfig.TAG, "Direct failed for $safeHost: ${e.message}")
+                GeekModeLogger.log("Subscriptions", "DIRECT error for $safeHost: ${e.javaClass.simpleName}: ${e.message}")
             }
             if (allowYandexFallback && result.isEmpty() && !onlyViaVpn && MmkvManager.decodeSettingsBool(AppConfig.PREF_UPDATE_VIA_YANDEX_ON_BS, false)) {
                 try {
@@ -868,7 +874,8 @@ object AngConfigManager {
                                 GeekModeLogger.log("Subscriptions", "${it.subscription.remarks}: HWID error ${e.error}")
                                 channel.trySend("")
                             } catch (e: Exception) {
-                                Log.d(AppConfig.TAG, "Mirror failed: $singleUrl")
+                                val safeHost = singleUrl.substringAfter("://", singleUrl).substringBefore('/').substringBefore('?')
+                                Log.w(AppConfig.TAG, "Mirror failed: $safeHost — ${e.javaClass.simpleName}: ${e.message}")
                             } finally {
                                 if (activeJobs.decrementAndGet() == 0) {
                                     channel.trySend("")

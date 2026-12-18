@@ -671,8 +671,10 @@ class PersonalServersActivity : BaseActivity() {
             val hwidErr = AngConfigManager.consumeLastHwidErrorMessage(this@PersonalServersActivity, subId)
             if (hwidErr != null) {
                 toast(hwidErr)
-            } else {
+            } else if (count > 0) {
                 toast(getString(R.string.personal_sub_single_updated, name, count))
+            } else {
+                toast(R.string.sub_update_failed)
             }
             loadData()
         }
