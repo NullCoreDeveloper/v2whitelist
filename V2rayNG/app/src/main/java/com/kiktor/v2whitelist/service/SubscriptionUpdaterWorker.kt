@@ -68,7 +68,8 @@ class SubscriptionUpdaterWorker(
             val isVpnActive = NetworkManager.isVpnActive(applicationContext)
             val socksPort = SettingsManager.getSocksPort()
             val hasActiveProxy = socksPort > 0 && SmartConnectManager.isProxyRunning(socksPort)
-            val hasSystemVpn = policy.subAllowViaExternalVpn && NetworkManager.isSystemVpnTransport(applicationContext)
+            val hasSystemVpn = policy.allowExternalVpnForVpnOnly &&
+                com.kiktor.v2whitelist.handler.ExternalVpnGuard.isExternalVpnCarryingOurTraffic(applicationContext)
             val isVpnRunning = V2RayServiceManager.isRunning()
             if (!isVpnActive || (!hasActiveProxy && !hasSystemVpn && !isVpnRunning)) {
                 com.kiktor.v2whitelist.handler.NetworkControlManager.recordBlocked(

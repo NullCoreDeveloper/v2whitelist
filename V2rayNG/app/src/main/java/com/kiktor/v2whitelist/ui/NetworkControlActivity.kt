@@ -221,6 +221,15 @@ class NetworkControlActivity : BaseActivity() {
                 }
                 addSwitchRow(
                     content,
+                    getString(R.string.nc_allow_external_vpn_title),
+                    getString(R.string.nc_allow_external_vpn_sub),
+                    policy.allowExternalVpnForVpnOnly
+                ) { checked ->
+                    com.kiktor.v2whitelist.handler.ExternalVpnGuard.invalidateCache()
+                    updatePolicy { it.copy(allowExternalVpnForVpnOnly = checked) }
+                }
+                addSwitchRow(
+                    content,
                     getString(R.string.nc_dns_fallback_title),
                     getString(R.string.nc_dns_fallback_sub),
                     policy.whitelistDnsFallbackEnabled
@@ -280,14 +289,6 @@ class NetworkControlActivity : BaseActivity() {
                     policy.subBackgroundWhenAppClosed
                 ) { checked ->
                     updatePolicy { it.copy(subBackgroundWhenAppClosed = checked) }
-                }
-                addSwitchRow(
-                    content,
-                    getString(R.string.nc_sub_allow_external_vpn_title),
-                    getString(R.string.nc_sub_allow_external_vpn_sub),
-                    policy.subAllowViaExternalVpn
-                ) { checked ->
-                    updatePolicy { it.copy(subAllowViaExternalVpn = checked) }
                 }
                 addSwitchRow(
                     content,

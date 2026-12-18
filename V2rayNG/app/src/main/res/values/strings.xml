@@ -1243,8 +1243,8 @@
     <string name="nc_sub_interval_title">Subscription update interval</string>
     <string name="nc_sub_bg_closed_title">Background update when app is closed (WorkManager)</string>
     <string name="nc_sub_bg_closed_sub">Allow Android background worker while UI is closed</string>
-    <string name="nc_sub_allow_external_vpn_title">Allow update via external VPN</string>
-    <string name="nc_sub_allow_external_vpn_sub">Treat a third-party active VPN as valid for VPN_ONLY. Keep disabled when using split tunneling to avoid direct leaks</string>
+    <string name="nc_allow_external_vpn_title">Use external VPN (for VPN_ONLY)</string>
+    <string name="nc_allow_external_vpn_sub">Compares external IP via direct network and VPN (if equal, traffic bypasses VPN and is blocked). If direct fails but VPN works, allows it. Aborts immediately if TUN drops</string>
     <string name="nc_sub_startup_title">Fetch new/changed subscriptions on startup</string>
     <string name="nc_sub_startup_sub">Auto-fetch default subscriptions on app launch</string>
     <string name="nc_remote_defaults_title">Default subscriptions manifest sync (subscriptions.json)</string>

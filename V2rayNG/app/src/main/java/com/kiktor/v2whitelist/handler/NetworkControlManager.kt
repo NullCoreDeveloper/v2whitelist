@@ -89,11 +89,16 @@ object NetworkControlManager {
         routePolicy: ServiceRoutePolicy,
         proxyPort: Int,
         isVpnRunning: Boolean,
-        preferDirectInAuto: Boolean = false
+        preferDirectInAuto: Boolean = false,
+        allowDirectViaExternalVpn: Boolean = false
     ): List<Int> {
         return when (routePolicy) {
             ServiceRoutePolicy.VPN_ONLY -> {
-                if (isVpnRunning && proxyPort > 0) listOf(proxyPort) else emptyList()
+                when {
+                    isVpnRunning && proxyPort > 0 -> listOf(proxyPort)
+                    allowDirectViaExternalVpn -> listOf(0)
+                    else -> emptyList()
+                }
             }
             ServiceRoutePolicy.DIRECT_ONLY -> listOf(0)
             ServiceRoutePolicy.AUTO -> {
@@ -106,6 +111,30 @@ object NetworkControlManager {
                 }
             }
         }
+    }
+
+    /**
+     * Разрешает список портов для служебного запроса с учётом глобальной политики `allowExternalVpnForVpnOnly`.
+     * Возвращает пару `(ports, usingExternalVpn)`.
+     */
+    suspend fun resolvePortsWithExternalVpn(
+        context: Context,
+        routePolicy: ServiceRoutePolicy,
+        proxyPort: Int,
+        isVpnRunning: Boolean,
+        preferDirectInAuto: Boolean = false
+    ): Pair<List<Int>, Boolean> {
+        val usingExternalVpn = routePolicy == ServiceRoutePolicy.VPN_ONLY &&
+            !(isVpnRunning && proxyPort > 0) &&
+            ExternalVpnGuard.isExternalVpnCarryingOurTraffic(context)
+        val ports = resolvePorts(
+            routePolicy = routePolicy,
+            proxyPort = proxyPort,
+            isVpnRunning = isVpnRunning,
+            preferDirectInAuto = preferDirectInAuto,
+            allowDirectViaExternalVpn = usingExternalVpn
+        )
+        return ports to usingExternalVpn
     }
 
     fun recordBlocked(module: ServiceNetworkModule, hostOrUrl: String, detail: String = "VPN_ONLY without active proxy") {

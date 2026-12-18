@@ -89,12 +89,15 @@ object GeoAssetsAutoUpdater {
         val policy = NetworkControlManager.getPolicy()
         val vpnRunning = MmkvManager.decodeSettingsBool(AppConfig.PREF_IS_SERVICE_RUNNING, false)
         val httpPort = if (vpnRunning) SettingsManager.getHttpPort() else 0
-        val portsToTry = NetworkControlManager.resolvePorts(
-            routePolicy = policy.geoRoutePolicy,
-            proxyPort = httpPort,
-            isVpnRunning = vpnRunning,
-            preferDirectInAuto = false
-        )
+        val (portsToTry, usingExternalVpn) = kotlinx.coroutines.runBlocking {
+            NetworkControlManager.resolvePortsWithExternalVpn(
+                context = context,
+                routePolicy = policy.geoRoutePolicy,
+                proxyPort = httpPort,
+                isVpnRunning = vpnRunning,
+                preferDirectInAuto = false
+            )
+        }
         if (portsToTry.isEmpty()) {
             NetworkControlManager.recordBlocked(
                 com.kiktor.v2whitelist.core.model.logger.ServiceNetworkModule.GEO_ASSETS,
@@ -111,6 +114,15 @@ object GeoAssetsAutoUpdater {
             val url = baseUrl.concatUrl(fileName)
             var downloaded = false
             for (port in portsToTry) {
+                if (usingExternalVpn && !ExternalVpnGuard.isExternalVpnStillAlive(context)) {
+                    ExternalVpnGuard.invalidateCache()
+                    NetworkControlManager.recordBlocked(
+                        com.kiktor.v2whitelist.core.model.logger.ServiceNetworkModule.GEO_ASSETS,
+                        url,
+                        "Aborted: external VPN TUN dropped"
+                    )
+                    return UpdateResult(successCount, builtInGeoFiles.size, failures + fileName)
+                }
                 val ok = tryDownload(fileName, url, extDir, port)
                 NetworkControlManager.recordAttempt(
                     com.kiktor.v2whitelist.core.model.logger.ServiceNetworkModule.GEO_ASSETS,

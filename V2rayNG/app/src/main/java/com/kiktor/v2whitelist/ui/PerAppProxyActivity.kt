@@ -220,7 +220,8 @@ class PerAppProxyActivity : BaseActivity() {
             val policy = com.kiktor.v2whitelist.handler.NetworkControlManager.getPolicy()
             val isRunning = com.kiktor.v2whitelist.handler.V2RayServiceManager.isRunning()
             val httpPort = if (isRunning) SettingsManager.getHttpPort() else 0
-            val ports = com.kiktor.v2whitelist.handler.NetworkControlManager.resolvePorts(
+            val (ports, usingExternalVpn) = com.kiktor.v2whitelist.handler.NetworkControlManager.resolvePortsWithExternalVpn(
+                context = this@PerAppProxyActivity,
                 routePolicy = policy.otherServiceRoutePolicy,
                 proxyPort = httpPort,
                 isVpnRunning = isRunning,
@@ -240,6 +241,15 @@ class PerAppProxyActivity : BaseActivity() {
             }
             var content = ""
             for (port in ports) {
+                if (usingExternalVpn && !com.kiktor.v2whitelist.handler.ExternalVpnGuard.isExternalVpnStillAlive(this@PerAppProxyActivity)) {
+                    com.kiktor.v2whitelist.handler.ExternalVpnGuard.invalidateCache()
+                    com.kiktor.v2whitelist.handler.NetworkControlManager.recordBlocked(
+                        com.kiktor.v2whitelist.core.model.logger.ServiceNetworkModule.OTHER,
+                        url,
+                        "Aborted: external VPN TUN dropped"
+                    )
+                    break
+                }
                 val res = HttpUtil.getUrlContent(url, 5000, port).orEmpty()
                 com.kiktor.v2whitelist.handler.NetworkControlManager.recordAttempt(
                     com.kiktor.v2whitelist.core.model.logger.ServiceNetworkModule.OTHER,

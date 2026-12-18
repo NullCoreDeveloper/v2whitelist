@@ -175,9 +175,21 @@ object SubscriptionHelper {
             socksPort = candidateSocksPort
         }
         val httpPort = if (socksPort > 0) SettingsManager.getHttpPort() else 0
-        val allowViaExternalVpn = NetworkControlManager.getPolicy().subAllowViaExternalVpn
-        val allowDirectViaSystemVpn = allowViaExternalVpn && !V2RayServiceManager.isRunning() && NetworkManager.isSystemVpnTransport(context)
-        return block(SubscriptionProxySession(socksPort, httpPort, allowDirectViaSystemVpn))
+        val policy = NetworkControlManager.getPolicy()
+        val shouldCheckExternalVpn = socksPort == 0 &&
+            policy.subRoutePolicy == com.kiktor.v2whitelist.core.model.network.ServiceRoutePolicy.VPN_ONLY &&
+            policy.allowExternalVpnForVpnOnly &&
+            !V2RayServiceManager.isRunning() &&
+            NetworkManager.isSystemVpnTransport(context)
+        val allowDirectViaSystemVpn = shouldCheckExternalVpn && ExternalVpnGuard.isExternalVpnCarryingOurTraffic(context)
+        return ExternalVpnGuard.withExternalVpnDropGuard(
+            context = context,
+            active = allowDirectViaSystemVpn,
+            module = com.kiktor.v2whitelist.core.model.logger.ServiceNetworkModule.SUBSCRIPTION,
+            target = "subscriptions"
+        ) {
+            block(SubscriptionProxySession(socksPort, httpPort, allowDirectViaSystemVpn))
+        }
     }
 
     /**
@@ -760,7 +772,8 @@ object SubscriptionHelper {
                 V2RayServiceManager.forceCleanupZombieVpn(context)
             }
 
-            val updated = withSubscriptionProxy(context, isStartup) { rawProxy ->
+            val updated = try {
+                withSubscriptionProxy(context, isStartup) { rawProxy ->
                 val proxy = if (directOnly) {
                     SubscriptionProxySession(0, 0, allowDirectViaSystemVpn = false)
                 } else {
@@ -895,6 +908,15 @@ object SubscriptionHelper {
                     }.awaitAll()
                 }
                 true
+            }
+            } catch (e: ExternalVpnDroppedException) {
+                Log.w(AppConfig.TAG, "updateSubscription aborted: external VPN TUN dropped (${e.message})")
+                if (!sequential) {
+                    withContext(Dispatchers.Main) {
+                        Toast.makeText(context, "Обновление прервано: сторонний VPN отключился", Toast.LENGTH_LONG).show()
+                    }
+                }
+                false
             }
 
             if (!updated) {

@@ -1038,8 +1038,8 @@
     <string name="nc_sub_interval_title">بازه به‌روزرسانی اشتراک‌ها</string>
     <string name="nc_sub_bg_closed_title">به‌روزرسانی در پس‌زمینه هنگام بسته بودن برنامه (WorkManager)</string>
     <string name="nc_sub_bg_closed_sub">اجازه اجرای سرویس پس‌زمینه اندروید در زمان بسته بودن UI</string>
-    <string name="nc_sub_allow_external_vpn_title">اجازه به‌روزرسانی از طریق VPN خارجی</string>
-    <string name="nc_sub_allow_external_vpn_sub">در نظر گرفتن VPN شخص ثالث به عنوان مجاز برای VPN_ONLY. هنگام استفاده از مسیریابی تفکیک‌شده خاموش بگذارید</string>
+    <string name="nc_allow_external_vpn_title">استفاده از VPN خارجی (برای VPN_ONLY)</string>
+    <string name="nc_allow_external_vpn_sub">IP خارجی را به صورت مستقیم و از طریق VPN مقایسه می‌کند (اگر یکسان باشد مسدود می‌شود؛ اگر مستقیم ناموفق و VPN موفق بود مجاز است). با قطع TUN فوراً متوقف می‌شود</string>
     <string name="nc_sub_startup_title">دریافت اشتراک‌های جدید/تغییریافته هنگام شروع</string>
     <string name="nc_sub_startup_sub">بارگیری خودکار اشتراک‌های پیش‌فرض در اجرای برنامه</string>
     <string name="nc_remote_defaults_title">همگام‌سازی فهرست اشتراک‌های پیش‌فرض (subscriptions.json)</string>

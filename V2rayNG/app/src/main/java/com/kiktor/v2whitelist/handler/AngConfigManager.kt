@@ -126,6 +126,13 @@ object AngConfigManager {
             }
         }
         if (result.isEmpty() && allowDirect) {
+            if (onlyViaVpn && socksPort == 0 && httpPort == 0) {
+                ExternalVpnGuard.ensureExternalVpnAliveOrThrow(
+                    com.kiktor.v2whitelist.AngApplication.application,
+                    com.kiktor.v2whitelist.core.model.logger.ServiceNetworkModule.SUBSCRIPTION,
+                    singleUrl
+                )
+            }
             try {
                 result = HttpUtil.getUrlContentWithUserAgent(urlFixed, userAgent, timeoutMs, extraHeaders = extraHeaders)
                 NetworkControlManager.recordAttempt(
@@ -136,6 +143,10 @@ object AngConfigManager {
                     "DIRECT"
                 )
             } catch (e: HwidException) {
+                throw e
+            } catch (e: ExternalVpnDroppedException) {
+                throw e
+            } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
                 NetworkControlManager.recordAttempt(
@@ -831,6 +842,10 @@ object AngConfigManager {
                             lastHwidErrors[it.guid] = e.error
                             GeekModeLogger.log("Subscriptions", "${it.subscription.remarks}: HWID error ${e.error}")
                             return@runBlocking
+                        } catch (e: ExternalVpnDroppedException) {
+                            throw e
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
                         } catch (e: Exception) {
                             Log.d(AppConfig.TAG, "Sequential mirror error: $singleUrl — ${e.message}")
                         }
@@ -873,6 +888,10 @@ object AngConfigManager {
                                 lastHwidErrors[it.guid] = e.error
                                 GeekModeLogger.log("Subscriptions", "${it.subscription.remarks}: HWID error ${e.error}")
                                 channel.trySend("")
+                            } catch (e: ExternalVpnDroppedException) {
+                                channel.close(e)
+                            } catch (e: kotlinx.coroutines.CancellationException) {
+                                throw e
                             } catch (e: Exception) {
                                 val safeHost = singleUrl.substringAfter("://", singleUrl).substringBefore('/').substringBefore('?')
                                 Log.w(AppConfig.TAG, "Mirror failed: $safeHost — ${e.javaClass.simpleName}: ${e.message}")

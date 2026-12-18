@@ -292,12 +292,15 @@ object SpeedtestManager {
             else -> 0
         }
         val effectiveHasProxy = hasProxyOverride || (isRunning && candidateSocks > 0)
-        val ports = NetworkControlManager.resolvePorts(
-            routePolicy = policy.exitIpRoutePolicy,
-            proxyPort = candidateSocks,
-            isVpnRunning = effectiveHasProxy,
-            preferDirectInAuto = false
-        )
+        val (ports, usingExternalVpn) = kotlinx.coroutines.runBlocking {
+            NetworkControlManager.resolvePortsWithExternalVpn(
+                context = com.kiktor.v2whitelist.AngApplication.application,
+                routePolicy = policy.exitIpRoutePolicy,
+                proxyPort = candidateSocks,
+                isVpnRunning = effectiveHasProxy,
+                preferDirectInAuto = false
+            )
+        }
         if (ports.isEmpty()) {
             NetworkControlManager.recordBlocked(
                 com.kiktor.v2whitelist.core.model.logger.ServiceNetworkModule.EXIT_IP,
@@ -309,6 +312,15 @@ object SpeedtestManager {
 
         var content: String? = null
         for (port in ports) {
+            if (usingExternalVpn && !ExternalVpnGuard.isExternalVpnStillAlive(com.kiktor.v2whitelist.AngApplication.application)) {
+                ExternalVpnGuard.invalidateCache()
+                NetworkControlManager.recordBlocked(
+                    com.kiktor.v2whitelist.core.model.logger.ServiceNetworkModule.EXIT_IP,
+                    url,
+                    "Aborted: external VPN TUN dropped"
+                )
+                return null
+            }
             val res = if (port > 0) {
                 try {
                     HttpUtil.getUrlContentViaSocks(url, null, 5000, port)

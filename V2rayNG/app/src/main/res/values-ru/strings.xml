@@ -1236,8 +1236,8 @@
     <string name="nc_sub_interval_title">Интервал обновления подписок</string>
     <string name="nc_sub_bg_closed_title">Обновление при закрытом приложении (WorkManager)</string>
     <string name="nc_sub_bg_closed_sub">Разрешить фонового воркера Android, когда UI закрыт</string>
-    <string name="nc_sub_allow_external_vpn_title">Обновлять через сторонний VPN</string>
-    <string name="nc_sub_allow_external_vpn_sub">Считать чужой активный VPN безопасным для VPN_ONLY. Выключайте при раздельной маршрутизации, чтобы запросы не уходили напрямую</string>
+    <string name="nc_allow_external_vpn_title">Использовать сторонний VPN (для VPN_ONLY)</string>
+    <string name="nc_allow_external_vpn_sub">Сверяет внешний IP напрямую и через VPN (если совпал — трафик идёт мимо VPN и блокируется). Если напрямую не вышло, а через VPN удалось — разрешает. При падении TUN сразу обрывает запрос</string>
     <string name="nc_sub_startup_title">Подкачка новых/изменённых подписок при старте</string>
     <string name="nc_sub_startup_sub">Автозагрузка дефолтных подписок при запуске приложения</string>
     <string name="nc_remote_defaults_title">Синхронизация списка дефолтных подписок (subscriptions.json)</string>

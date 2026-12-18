@@ -1042,8 +1042,8 @@
     <string name="nc_sub_interval_title">订阅更新间隔</string>
     <string name="nc_sub_bg_closed_title">关闭应用后继续后台更新 (WorkManager)</string>
     <string name="nc_sub_bg_closed_sub">允许 Android 后台任务在界面关闭时运行</string>
-    <string name="nc_sub_allow_external_vpn_title">允许通过外部 VPN 更新</string>
-    <string name="nc_sub_allow_external_vpn_sub">将第三方活跃 VPN 视为满足 VPN_ONLY。使用分应用代理时请保持关闭以防直连泄露</string>
+    <string name="nc_allow_external_vpn_title">使用外部 VPN（适用于 VPN_ONLY）</string>
+    <string name="nc_allow_external_vpn_sub">对比直连与 VPN 的外部 IP（相同则视为绕过 VPN 并拦截；直连失败但 VPN 可用时放行）。TUN 断开时立即中止</string>
     <string name="nc_sub_startup_title">启动时拉取新增/变更的订阅</string>
     <string name="nc_sub_startup_sub">应用启动时自动下载默认订阅</string>
     <string name="nc_remote_defaults_title">默认订阅清单同步 (subscriptions.json)</string>

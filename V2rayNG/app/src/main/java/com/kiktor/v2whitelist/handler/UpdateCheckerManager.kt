@@ -42,7 +42,7 @@ object UpdateCheckerManager {
         // чтобы на Android соблюдался hostname-aware checkServerTrusted при <domain-config>
         // в network_security_config.xml и поддерживался локальный прокси при активном VPN.
         var lastError: String? = null
-        val ports = getGithubConnectionPorts(preferProxy = false)
+        val (ports, usingExternalVpn) = getGithubConnectionPorts(preferProxy = false)
         if (ports.isEmpty()) {
             NetworkControlManager.recordBlocked(
                 com.kiktor.v2whitelist.core.model.logger.ServiceNetworkModule.APP_UPDATE,
@@ -51,18 +51,33 @@ object UpdateCheckerManager {
             )
             return@withContext CheckUpdateResult(hasUpdate = false, error = "Blocked by Network Control policy")
         }
-        for (port in ports) {
-            var connection: HttpURLConnection? = null
-            try {
-                connection = HttpUtil.createProxyConnection(targetUrl, port, 6000, 6000, false)
+        return@withContext try {
+            ExternalVpnGuard.withExternalVpnDropGuard(
+                context = com.kiktor.v2whitelist.AngApplication.application,
+                active = usingExternalVpn,
+                module = com.kiktor.v2whitelist.core.model.logger.ServiceNetworkModule.APP_UPDATE,
+                target = targetUrl
+            ) {
+                for (port in ports) {
+                    if (usingExternalVpn) {
+                        ExternalVpnGuard.ensureExternalVpnAliveOrThrow(
+                            com.kiktor.v2whitelist.AngApplication.application,
+                            com.kiktor.v2whitelist.core.model.logger.ServiceNetworkModule.APP_UPDATE,
+                            targetUrl
+                        )
+                    }
+                    var connection: HttpURLConnection? = null
+                    try {
+                        connection = HttpUtil.createProxyConnection(targetUrl, port, 6000, 6000, false)
                 if (connection == null) {
-                    lastError = "Unable to create connection (port=$port)"
+                    val err = "Unable to create connection (port=$port)"
+                    lastError = err
                     NetworkControlManager.recordAttempt(
                         com.kiktor.v2whitelist.core.model.logger.ServiceNetworkModule.APP_UPDATE,
                         targetUrl,
                         port,
                         false,
-                        lastError
+                        err
                     )
                     continue
                 }
@@ -77,13 +92,14 @@ object UpdateCheckerManager {
 
                 val code = connection.responseCode
                 if (code !in 200..299) {
-                    lastError = "HTTP error: $code"
+                    val err = "HTTP error: $code"
+                    lastError = err
                     NetworkControlManager.recordAttempt(
                         com.kiktor.v2whitelist.core.model.logger.ServiceNetworkModule.APP_UPDATE,
                         targetUrl,
                         port,
                         false,
-                        lastError
+                        err
                     )
                     continue
                 }
@@ -104,13 +120,13 @@ object UpdateCheckerManager {
                     UpdateChecker.parseLatestRelease(responseBody)
                 }
                 if (release == null) {
-                    return@withContext CheckUpdateResult(hasUpdate = false, error = "Release not found")
+                    return@withExternalVpnDropGuard CheckUpdateResult(hasUpdate = false, error = "Release not found")
                 }
 
                 val latestVersion = release.tagName.trim().removePrefix("v").removePrefix("V")
                 val hasUpdate = UpdateChecker.compareVersions(latestVersion, BuildConfig.VERSION_NAME) > 0
                 if (!hasUpdate) {
-                    return@withContext CheckUpdateResult(
+                    return@withExternalVpnDropGuard CheckUpdateResult(
                         hasUpdate = false,
                         latestVersion = latestVersion,
                         isPreRelease = release.prerelease
@@ -123,7 +139,7 @@ object UpdateCheckerManager {
                     ?.browserDownloadUrl?.takeIf { UpdateChecker.isAllowedUpdateUrl(it) }
 
                 GeekModeLogger.log("UpdateChecker", "Found new version: $latestVersion (current: ${BuildConfig.VERSION_NAME})")
-                return@withContext CheckUpdateResult(
+                return@withExternalVpnDropGuard CheckUpdateResult(
                     hasUpdate = true,
                     latestVersion = latestVersion,
                     releaseNotes = release.body,
@@ -145,17 +161,41 @@ object UpdateCheckerManager {
         val detail = lastError ?: "Unknown error"
         GeekModeLogger.log("UpdateChecker", "Error checking for update: $detail")
         CheckUpdateResult(hasUpdate = false, error = detail)
+            }
+        } catch (_: ExternalVpnDroppedException) {
+            CheckUpdateResult(hasUpdate = false, error = "External VPN TUN dropped")
+        }
     }
 
     suspend fun downloadApk(context: Context, downloadUrl: String, onProgress: ((Int) -> Unit)? = null): File? = withContext(Dispatchers.IO) {
-        for (port in getGithubConnectionPorts(preferProxy = true)) {
-            val apkFile = downloadApkViaPort(context, downloadUrl, port, onProgress)
-            if (apkFile != null) return@withContext apkFile
+        val (ports, usingExternalVpn) = getGithubConnectionPorts(preferProxy = true)
+        if (ports.isEmpty()) return@withContext null
+        try {
+            ExternalVpnGuard.withExternalVpnDropGuard(
+                context = context,
+                active = usingExternalVpn,
+                module = com.kiktor.v2whitelist.core.model.logger.ServiceNetworkModule.APP_UPDATE,
+                target = downloadUrl
+            ) {
+                for (port in ports) {
+                    if (usingExternalVpn) {
+                        ExternalVpnGuard.ensureExternalVpnAliveOrThrow(
+                            context,
+                            com.kiktor.v2whitelist.core.model.logger.ServiceNetworkModule.APP_UPDATE,
+                            downloadUrl
+                        )
+                    }
+                    val apkFile = downloadApkViaPort(context, downloadUrl, port, onProgress)
+                    if (apkFile != null) return@withExternalVpnDropGuard apkFile
+                }
+                null
+            }
+        } catch (_: ExternalVpnDroppedException) {
+            null
         }
-        null
     }
 
-    private fun getGithubConnectionPorts(preferProxy: Boolean = false): List<Int> {
+    private suspend fun getGithubConnectionPorts(preferProxy: Boolean = false): Pair<List<Int>, Boolean> {
         val policy = NetworkControlManager.getPolicy()
         val isRunning = com.kiktor.v2whitelist.handler.V2RayServiceManager.isRunning()
         val hideTunnelNoPort = isRunning &&
@@ -163,7 +203,8 @@ object UpdateCheckerManager {
             !SettingsManager.isUsingHevTun() &&
             SettingsManager.isHideTunnelEnabled()
         val httpPort = if (isRunning && !hideTunnelNoPort) SettingsManager.getHttpPort() else 0
-        return NetworkControlManager.resolvePorts(
+        return NetworkControlManager.resolvePortsWithExternalVpn(
+            context = com.kiktor.v2whitelist.AngApplication.application,
             routePolicy = policy.appUpdateRoutePolicy,
             proxyPort = httpPort,
             isVpnRunning = isRunning && !hideTunnelNoPort,
@@ -421,10 +462,20 @@ object UpdateCheckerManager {
     suspend fun verifyChecksum(apkFile: File, checksumUrl: String, apkFileName: String): Boolean = withContext(Dispatchers.IO) {
         try {
             var response = ""
-            for (port in getGithubConnectionPorts()) {
+            val (ports, usingExternalVpn) = getGithubConnectionPorts()
+            for (port in ports) {
+                if (usingExternalVpn) {
+                    ExternalVpnGuard.ensureExternalVpnAliveOrThrow(
+                        com.kiktor.v2whitelist.AngApplication.application,
+                        com.kiktor.v2whitelist.core.model.logger.ServiceNetworkModule.APP_UPDATE,
+                        checksumUrl
+                    )
+                }
                 try {
                     response = HttpUtil.getUrlContentWithUserAgent(checksumUrl, null, 10000, port)
                     if (response.isNotBlank()) break
+                } catch (e: ExternalVpnDroppedException) {
+                    throw e
                 } catch (e: Exception) {
                     Log.w(AppConfig.TAG, "Checksum fetch failed on port $port: ${e.message}")
                 }

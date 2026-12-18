@@ -68,7 +68,13 @@ object WarpGenerator {
 
         val routePolicy = policy.otherServiceRoutePolicy
         val allowProxy = routePolicy != com.kiktor.v2whitelist.core.model.network.ServiceRoutePolicy.DIRECT_ONLY
-        val allowDirect = routePolicy != com.kiktor.v2whitelist.core.model.network.ServiceRoutePolicy.VPN_ONLY
+        val usingExternalVpn = routePolicy == com.kiktor.v2whitelist.core.model.network.ServiceRoutePolicy.VPN_ONLY &&
+            activeHttpPort <= 0 &&
+            activeSocksPort <= 0 &&
+            kotlinx.coroutines.runBlocking {
+                ExternalVpnGuard.isExternalVpnCarryingOurTraffic(com.kiktor.v2whitelist.AngApplication.application)
+            }
+        val allowDirect = routePolicy != com.kiktor.v2whitelist.core.model.network.ServiceRoutePolicy.VPN_ONLY || usingExternalVpn
 
         if (!allowDirect && activeHttpPort <= 0 && activeSocksPort <= 0) {
             NetworkControlManager.recordBlocked(

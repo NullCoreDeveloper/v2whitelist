@@ -84,7 +84,7 @@ data class NetworkActivityPolicy(
     val subUpdateOnStartup: Boolean = true,
     val subUpdateOnVpnConnect: Boolean = true,
     val subRoutePolicy: ServiceRoutePolicy = ServiceRoutePolicy.AUTO,
-    val subAllowViaExternalVpn: Boolean = false,
+    val allowExternalVpnForVpnOnly: Boolean = false,
     val remoteDefaultsSyncEnabled: Boolean = true,
     val remoteDefaultsSyncIntervalDays: Int = 1,
 
