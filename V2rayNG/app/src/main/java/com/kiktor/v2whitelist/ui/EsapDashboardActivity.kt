@@ -146,17 +146,29 @@ class EsapDashboardActivity : BaseActivity() {
         val bucket = storeState.bucketFor(selectedContext)
 
         val subs = bucket.subscriptions.values
+            .filter { hasEsapEvidence(it) }
             .map { it to EsapScorer.score(it, selectedMode) }
-            .sortedByDescending { it.second.totalScore }
+            .sortedWith(
+                compareByDescending<Pair<EsapEntityStats, EsapScoreBreakdown>> { it.first.totalSamplesSeen > 0 }
+                    .thenByDescending { it.second.totalScore }
+            )
 
         val locs = bucket.globalTags.values
+            .filter { hasEsapEvidence(it) }
             .map { it to EsapScorer.score(it, selectedMode) }
-            .sortedByDescending { it.second.totalScore }
+            .sortedWith(
+                compareByDescending<Pair<EsapEntityStats, EsapScoreBreakdown>> { it.first.totalSamplesSeen > 0 }
+                    .thenByDescending { it.second.totalScore }
+            )
             .take(12)
 
         val snis = bucket.snis.values
+            .filter { hasEsapEvidence(it) }
             .map { it to EsapScorer.score(it, selectedMode) }
-            .sortedByDescending { it.second.totalScore }
+            .sortedWith(
+                compareByDescending<Pair<EsapEntityStats, EsapScoreBreakdown>> { it.first.totalSamplesSeen > 0 }
+                    .thenByDescending { it.second.totalScore }
+            )
             .take(12)
 
         val reports = storeState.reports.filter { it.networkContext == selectedContext }
@@ -171,6 +183,13 @@ class EsapDashboardActivity : BaseActivity() {
         populateEntityContainer(binding.containerEsapSnis, snis, includeExplanation = false, locale = locale)
         populateReports(reports, locale)
     }
+
+    private fun hasEsapEvidence(stats: EsapEntityStats): Boolean =
+        stats.totalSamplesSeen > 0 ||
+            stats.weightedChecked > 0.05 ||
+            stats.weightedSmartHits > 0.05 ||
+            stats.weightedSpeedCount > 0.05 ||
+            stats.weightedSessions > 0.05
 
     private fun populateEntityContainer(
         container: LinearLayout,
@@ -194,9 +213,11 @@ class EsapDashboardActivity : BaseActivity() {
         val samplesLabel = getString(R.string.esap_samples_label)
 
         items.forEachIndexed { idx, (stats, breakdown) ->
+            val hasSamples = stats.totalSamplesSeen > 0
             val scoreInt = breakdown.totalScore.roundToInt().coerceIn(0, 100)
             val alivePart = breakdown.aliveRate?.let { " • ${(it * 100.0).roundToInt()}%" } ?: ""
             val barColor = when {
+                !hasSamples -> Color.parseColor("#757575")
                 scoreInt >= 70 -> Color.parseColor("#2E7D32")
                 scoreInt >= 45 -> Color.parseColor("#EF6C00")
                 else -> Color.parseColor("#C62828")
@@ -227,7 +248,8 @@ class EsapDashboardActivity : BaseActivity() {
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             }
             val metricTv = TextView(this).apply {
-                text = "$scoreInt/100$alivePart$extra • $samplesLabel: ${stats.totalSamplesSeen}"
+                val scoreLabel = if (hasSamples) "$scoreInt/100" else "—/100"
+                text = "$scoreLabel$alivePart$extra • $samplesLabel: ${stats.totalSamplesSeen}"
                 textSize = 12f
                 setTextColor(barColor)
             }
@@ -237,7 +259,7 @@ class EsapDashboardActivity : BaseActivity() {
 
             val progress = LinearProgressIndicator(this).apply {
                 max = 100
-                progress = scoreInt.coerceAtLeast(3)
+                progress = if (hasSamples) scoreInt.coerceAtLeast(3) else 0
                 setIndicatorColor(barColor)
                 trackCornerRadius = dp4
                 layoutParams = LinearLayout.LayoutParams(
