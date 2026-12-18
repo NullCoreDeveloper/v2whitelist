@@ -103,12 +103,14 @@ object MmkvKeyManager {
     }
 
     internal fun wrapKey(masterKey: SecretKey, rawKey: ByteArray, aad: ByteArray = WRAP_AAD): ByteArray {
-        val iv = ByteArray(GCM_IV_LEN)
-        secureRandom.nextBytes(iv)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.ENCRYPT_MODE, masterKey, GCMParameterSpec(GCM_TAG_BITS, iv))
+        // Не передаём IV вручную: AndroidKeyStore (randomizedEncryptionRequired=true) запрещает caller-provided IV
+        // при ENCRYPT_MODE и сам генерирует случайный IV, доступный через cipher.iv.
+        cipher.init(Cipher.ENCRYPT_MODE, masterKey)
         cipher.updateAAD(aad)
         val encrypted = cipher.doFinal(rawKey)
+        val iv = cipher.iv
+        require(iv != null && iv.size == GCM_IV_LEN) { "Unexpected GCM IV length: ${iv?.size}" }
         return iv + encrypted
     }
 
