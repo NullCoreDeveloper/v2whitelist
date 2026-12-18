@@ -266,9 +266,10 @@ object BackupManager {
             // Снимок текущих подписок и их серверов на устройстве до очистки: встроенные и вручную добавленные подписки
             // не должны затираться или дублироваться при восстановлении бэкапа.
             val existingSubCaches = MmkvManager.decodeSubscriptions().associateBy { it.guid }
+            val existingPersonalSubs = existingSubCaches.filterKeys { it.startsWith(PersonalServersConfig.SUB_ID_PERSONAL_PREFIX) }
             val existingDeviceSubs = collectCurrentDeviceSubscriptions(existingSubCaches.values.toList())
             val existingRemovedIds = SubscriptionHelper.getRemovedSubIds()
-            val preservedSubGuids = existingDeviceSubs.map { "custom_sub_${it.id}" }.toSet()
+            val preservedSubGuids = existingDeviceSubs.map { "custom_sub_${it.id}" }.toSet() + existingPersonalSubs.keys
             val preservedDeviceServers = MmkvManager.decodeServerList()
                 .mapNotNull { MmkvManager.decodeServerConfig(it) }
                 .filter { profile -> profile.subscriptionId in preservedSubGuids }
@@ -339,6 +340,22 @@ object BackupManager {
             }
 
             persistCanonicalSubscriptions(mergedCustomSubs, existingDeviceSubs, existingSubCaches)
+
+            // Восстанавливаем личные (доверенные) подписки (personal_sub_*): сначала из бэкапа, затем локальные, чтобы не терялись
+            val backupPersonalSubs = backupData.subscriptions.orEmpty()
+                .filter { subCache ->
+                    !subCache.guid.isNullOrBlank() &&
+                        subCache.subscription != null &&
+                        subCache.guid.startsWith(PersonalServersConfig.SUB_ID_PERSONAL_PREFIX)
+                }
+            backupPersonalSubs.forEach { subCache ->
+                if (subCache.guid !in existingPersonalSubs.keys) {
+                    MmkvManager.encodeSubscription(subCache.guid, subCache.subscription)
+                }
+            }
+            existingPersonalSubs.forEach { (guid, subCache) ->
+                MmkvManager.encodeSubscription(guid, subCache.subscription)
+            }
 
             // Restore Servers: сохраняем серверы существующих подписок устройства + дозаливаем серверы восстановленных подписок
             val serversToEncode = mutableListOf<ProfileItem>()
