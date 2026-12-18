@@ -239,23 +239,37 @@ class ServerListViewModel(application: Application) : AndroidViewModel(applicati
                 }
 
                 val totalRegular = computed.viewResult.regularServers.size
-                val slicedRegular = if (totalRegular > regularLimit) {
-                    computed.viewResult.regularServers.take(regularLimit)
+                val pinnedConnectedEntry = if (computed.isVpnRunning && computed.connectedGuid != null &&
+                    computed.viewResult.vipServers.none { it.guid == computed.connectedGuid }
+                ) {
+                    computed.viewResult.regularServers.firstOrNull { it.guid == computed.connectedGuid }
+                } else {
+                    null
+                }
+                val baseRegular = if (pinnedConnectedEntry != null) {
+                    computed.viewResult.regularServers.filter { it.guid != pinnedConnectedEntry.guid }
                 } else {
                     computed.viewResult.regularServers
+                }
+                val totalRegularWithoutPinned = baseRegular.size
+                val slicedRegular = if (totalRegularWithoutPinned > regularLimit) {
+                    baseRegular.take(regularLimit)
+                } else {
+                    baseRegular
                 }
                 val slicedView = computed.viewResult.copy(regularServers = slicedRegular)
                 val rows = buildServerRows(
                     viewResult = slicedView,
                     totalRegularMatching = totalRegular,
-                    hasMoreRegular = totalRegular > slicedRegular.size,
+                    hasMoreRegular = totalRegularWithoutPinned > slicedRegular.size,
                     expandedGuids = expanded,
                     connectedGuid = computed.connectedGuid,
                     isVpnRunning = computed.isVpnRunning,
                     endpointEnabled = computed.endpointEnabled,
                     speedTestStates = speeds,
                     reinspectingGuids = reinspecting,
-                    fallbackFlags = computed.flagsByGuid
+                    fallbackFlags = computed.flagsByGuid,
+                    pinnedConnectedEntry = pinnedConnectedEntry
                 )
 
                 ListPresentationState(
@@ -326,14 +340,29 @@ class ServerListViewModel(application: Application) : AndroidViewModel(applicati
         endpointEnabled: Boolean,
         speedTestStates: Map<String, SpeedTestRowState>,
         reinspectingGuids: Set<String>,
-        fallbackFlags: Map<String, String>
+        fallbackFlags: Map<String, String>,
+        pinnedConnectedEntry: ServerListEntry? = null
     ): List<ServerListRow> {
         val vipList = viewResult.vipServers
         val regularList = viewResult.regularServers
-        if (vipList.isEmpty() && regularList.isEmpty()) return emptyList()
+        if (pinnedConnectedEntry == null && vipList.isEmpty() && regularList.isEmpty()) return emptyList()
 
         val app = getApplication<Application>()
-        val rows = ArrayList<ServerListRow>(vipList.size + regularList.size + 4)
+        val rows = ArrayList<ServerListRow>(vipList.size + regularList.size + 6)
+
+        if (pinnedConnectedEntry != null) {
+            rows.add(
+                ServerListRow.Server(
+                    entry = pinnedConnectedEntry,
+                    isExpanded = pinnedConnectedEntry.guid in expandedGuids,
+                    isConnected = true,
+                    endpointEnabled = endpointEnabled,
+                    speedTestState = speedTestStates[pinnedConnectedEntry.guid] ?: SpeedTestRowState.Idle,
+                    isReinspecting = pinnedConnectedEntry.guid in reinspectingGuids,
+                    fallbackFlagEmoji = fallbackFlags[pinnedConnectedEntry.guid].orEmpty()
+                )
+            )
+        }
 
         if (vipList.isNotEmpty()) {
             rows.add(

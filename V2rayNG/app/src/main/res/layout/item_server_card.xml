@@ -221,8 +221,14 @@
                     android:layout_height="wrap_content"
                     android:layout_marginEnd="6dp"
                     android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="10dp"
                     android:text="@string/server_list_btn_connect"
-                    app:icon="@drawable/ic_play_24dp" />
+                    android:textSize="13sp"
+                    app:icon="@drawable/ic_play_24dp"
+                    app:iconPadding="4dp" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btn_speed_test"

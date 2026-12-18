@@ -304,4 +304,23 @@ class ServerListEngineTest {
         assertFalse(ServerInspectionCachePolicy.isExpired(testedAt, expireAt))
         assertTrue(ServerInspectionCachePolicy.isExpired(testedAt, expireAt + 1L))
     }
+
+    @Test
+    fun vipCountRemainsGlobalWhenSearching() {
+        val entries = listOf(
+            makeEntry(guid = "vip1", remarks = "Germany Node", isVip = true),
+            makeEntry(guid = "vip2", remarks = "Netherlands Node", isVip = true),
+            makeEntry(guid = "reg1", remarks = "Cascade Poland", isVip = false)
+        )
+        val res = ServerListEngine.buildView(
+            entries = entries,
+            filter = ServerListFilter(searchQuery = "cascade"),
+            endpointEnabled = false
+        )
+        assertEquals(0, res.vipServers.size)
+        assertEquals(1, res.regularServers.size)
+        assertEquals(2, res.stats.vipCount)
+        assertEquals(3, res.stats.totalServers)
+        assertEquals(1, res.stats.filteredServers)
+    }
 }

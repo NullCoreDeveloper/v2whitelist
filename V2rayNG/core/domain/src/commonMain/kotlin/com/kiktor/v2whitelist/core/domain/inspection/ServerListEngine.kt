@@ -128,8 +128,10 @@ object ServerListEngine {
         var aliveTotal = 0
         var deadTotal = 0
         var untestedTotal = 0
+        var vipTotal = 0
 
         for (entry in entries) {
+            if (entry.isVip) vipTotal++
             val cc = entry.effectiveCountryCode
             if (cc.isNotEmpty()) {
                 rawCountryCounts[cc] = (rawCountryCounts[cc] ?: 0) + 1
@@ -243,7 +245,7 @@ object ServerListEngine {
         val stats = ServerListStats(
             totalServers = entries.size,
             filteredServers = vipServers.size + regularServers.size,
-            vipCount = vipServers.size,
+            vipCount = vipTotal,
             aliveCount = aliveTotal,
             deadCount = deadTotal,
             untestedCount = untestedTotal,
