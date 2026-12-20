@@ -152,15 +152,6 @@ object DefaultSubscriptions {
             targetScenarios = listOf(CustomSubData.SCENARIO_WHITELIST, CustomSubData.SCENARIO_BLACKLIST)
         ),
 
-        // --- 12. Бункер Черные списки ---
-        CustomSubData(
-            id = "def_bunker_bl",
-            name = "Бункер (Черные списки) [@akelladejavu]",
-            url = "https://hub.mos.ru/akelladejavu/bunker/-/raw/main/BLACK_LIST.txt",
-            enabled = true,
-            targetScenarios = listOf(CustomSubData.SCENARIO_BLACKLIST)
-        ),
-
         // --- 13. Generation-Liberty ---
         CustomSubData(
             id = "def_generation_lib",

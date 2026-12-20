@@ -140,17 +140,6 @@
       "targetScenarios": ["WHITELIST", "BLACKLIST"]
     },
     {
-      "id": "def_bunker_bl",
-      "name": "Бункер (Черные списки) [@akelladejavu]",
-      "urls": [
-        "https://hub.mos.ru/akelladejavu/bunker/-/raw/main/BLACK_LIST.txt"
-      ],
-      "filter": "",
-      "groupRegex": "",
-      "enabled": true,
-      "targetScenarios": ["BLACKLIST"]
-    },
-    {
       "id": "def_generation_lib",
       "name": "Generation-Liberty (Best) [@GenerationLiberty]",
       "urls": [
