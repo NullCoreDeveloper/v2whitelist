@@ -86,6 +86,118 @@ func precheckTCP(ctx context.Context, dest net.Destination, bindIface string) er
 	return nil
 }
 
+type tcpPrecheckEntry struct {
+	done chan struct{}
+	err  error
+}
+
+// tcpPrecheckCache дедуплицирует TCP pre-check по паре host:port + bindIface в рамках одного сканирования.
+type tcpPrecheckCache struct {
+	mu      sync.Mutex
+	entries map[string]*tcpPrecheckEntry
+}
+
+func newTCPPrecheckCache() *tcpPrecheckCache {
+	return &tcpPrecheckCache{
+		entries: make(map[string]*tcpPrecheckEntry),
+	}
+}
+
+func tcpPrecheckCacheKey(dest net.Destination, bindIface string) string {
+	return strings.ToLower(strings.TrimSpace(dest.Address.String())) + ":" + dest.Port.String() + "|" + strings.TrimSpace(bindIface)
+}
+
+func (c *tcpPrecheckCache) Check(
+	ctx context.Context,
+	dest net.Destination,
+	bindIface string,
+	dialFn func(context.Context, net.Destination, string) error,
+) error {
+	key := tcpPrecheckCacheKey(dest, bindIface)
+	c.mu.Lock()
+	if existing, ok := c.entries[key]; ok {
+		c.mu.Unlock()
+		select {
+		case <-existing.done:
+			return existing.err
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	entry := &tcpPrecheckEntry{done: make(chan struct{})}
+	c.entries[key] = entry
+	c.mu.Unlock()
+
+	err := dialFn(ctx, dest, bindIface)
+	entry.err = err
+	close(entry.done)
+
+	if ctx.Err() != nil {
+		c.mu.Lock()
+		delete(c.entries, key)
+		c.mu.Unlock()
+	}
+	return err
+}
+
+type fragRaceResult struct {
+	mode    internet.FragmentMode
+	tag     string
+	delayMs int64
+	err     error
+}
+
+// raceFragmentStrategies запускает FragmentTCP и FragmentRecord параллельно с общим таймаутом
+// и отменяет проигравшую стратегию сразу после первого успешного ответа.
+func raceFragmentStrategies(
+	ctx context.Context,
+	timeout time.Duration,
+	tryFn func(fragCtx context.Context, mode internet.FragmentMode) (int64, error),
+) (fragRaceResult, bool) {
+	if ctx.Err() != nil {
+		return fragRaceResult{}, false
+	}
+	if timeout <= 0 {
+		timeout = 4 * time.Second
+	}
+	steps := []struct {
+		mode internet.FragmentMode
+		tag  string
+	}{
+		{internet.FragmentTCP, "tcp"},
+		{internet.FragmentRecord, "record"},
+	}
+
+	fragCtx, cancelFrag := context.WithTimeout(ctx, timeout)
+	defer cancelFrag()
+
+	resCh := make(chan fragRaceResult, len(steps))
+	for _, st := range steps {
+		st := st
+		go func() {
+			sCtx := internet.ContextWithFragment(fragCtx, st.mode)
+			delayMs, err := tryFn(sCtx, st.mode)
+			resCh <- fragRaceResult{
+				mode:    st.mode,
+				tag:     st.tag,
+				delayMs: delayMs,
+				err:     err,
+			}
+		}()
+	}
+
+	var lastErr error
+	for i := 0; i < len(steps); i++ {
+		res := <-resCh
+		if res.err == nil {
+			cancelFrag()
+			return res, true
+		}
+		lastErr = res.err
+	}
+	return fragRaceResult{err: lastErr}, false
+}
+
 // DefaultScanOptions возвращает стандартные настройки: 100 потоков TCP pre-check, 35 потоков проверки.
 func DefaultScanOptions() ScanOptions {
 	return ScanOptions{
@@ -297,6 +409,14 @@ func shouldRetryWithFragment(err error, cand parsedCandidate) bool {
 	if errors.As(err, &httpStatusErr) {
 		return false
 	}
+	low := strings.ToLower(err.Error())
+	if strings.Contains(low, "connection refused") ||
+		strings.Contains(low, "no such host") ||
+		strings.Contains(low, "network is unreachable") ||
+		strings.Contains(low, "host is unreachable") ||
+		strings.Contains(low, "invalid ") {
+		return false
+	}
 	return cand.stream.SecurityType == "tls" || cand.stream.SecurityType == "reality"
 }
 
@@ -360,6 +480,7 @@ func RunScanPipeline(ctx context.Context, links []string, opts ScanOptions, cb S
 		precheckWorkers = len(links)
 	}
 
+	tcpCache := newTCPPrecheckCache()
 	for i := 0; i < precheckWorkers; i++ {
 		precheckWg.Add(1)
 		go func() {
@@ -379,7 +500,7 @@ func RunScanPipeline(ctx context.Context, links []string, opts ScanOptions, cb S
 				applyBindInterface(stream, opts.BindInterface)
 
 				if dest.Network == net.Network_TCP {
-					if tcpErr := precheckTCP(ctx, dest, opts.BindInterface); tcpErr != nil {
+					if tcpErr := tcpCache.Check(ctx, dest, opts.BindInterface, precheckTCP); tcpErr != nil {
 						atomic.AddInt64(&failCount, 1)
 						if cb.OnFailed != nil {
 							cb.OnFailed(linkStr, tcpErr.Error())
@@ -478,30 +599,24 @@ func RunScanPipeline(ctx context.Context, links []string, opts ScanOptions, cb S
 					continue
 				}
 
-				// Fallback на фрагментацию ClientHello при TLS/Reality ошибке внешнего узла
+				// Fallback на параллельную фрагментацию ClientHello при TLS/Reality ошибке внешнего узла
 				revived := false
 				if shouldRetryWithFragment(err, cand) && ctx.Err() == nil {
-					for _, fragStep := range []struct {
-						mode internet.FragmentMode
-						tag  string
-					}{
-						{internet.FragmentTCP, "tcp"},
-						{internet.FragmentRecord, "record"},
-					} {
-						fragCtx, cancelFrag := context.WithTimeout(ctx, time.Duration(opts.FragTimeoutSec)*time.Second)
-						fragCtx = internet.ContextWithFragment(fragCtx, fragStep.mode)
-						fDelay, fErr := verifyNode(fragCtx, cand, handler, dialer)
-						cancelFrag()
-						if fErr == nil {
-							atomic.AddInt64(&successCount, 1)
-							atomic.AddInt64(&fragRevived, 1)
-							revivedLink := tagLinkWithFragment(cand.link, fragStep.tag)
-							if cb.OnSuccess != nil {
-								cb.OnSuccess(revivedLink, fDelay, mode, fragStep.tag)
-							}
-							revived = true
-							break
+					winner, ok := raceFragmentStrategies(
+						ctx,
+						time.Duration(opts.FragTimeoutSec)*time.Second,
+						func(fragCtx context.Context, _ internet.FragmentMode) (int64, error) {
+							return verifyNode(fragCtx, cand, handler, dialer)
+						},
+					)
+					if ok {
+						atomic.AddInt64(&successCount, 1)
+						atomic.AddInt64(&fragRevived, 1)
+						revivedLink := tagLinkWithFragment(cand.link, winner.tag)
+						if cb.OnSuccess != nil {
+							cb.OnSuccess(revivedLink, winner.delayMs, mode, winner.tag)
 						}
+						revived = true
 					}
 				}
 				if !revived {

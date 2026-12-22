@@ -3,6 +3,7 @@ package v2wscanner
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -109,63 +110,62 @@ func InspectNode(
 	targetDest net.Destination,
 	enabledServices []core.ServiceCheckSpec,
 ) FullScanNodeResult {
-	// Шаг A: Живость + Exit IP + авто-фрагментация
+	// Шаг A: Живость + Exit IP + авто-фрагментация.
+	// 1) Direct ProbeExitIP (быстрый путь для живых direct-нод: сразу даёт IP и CountryCode).
 	probeCtx, cancelProbe := context.WithTimeout(ctx, time.Duration(opts.TimeoutSec)*time.Second)
 	exitInfo, err := scanner.ProbeExitIP(probeCtx, handler, dialer)
 	cancelProbe()
 
 	fragMode := ""
-	if err != nil && shouldRetryWithFragment(err, cand) && ctx.Err() == nil {
-		for _, fragStep := range []struct {
-			mode internet.FragmentMode
-			tag  string
-		}{
-			{internet.FragmentTCP, "tcp"},
-			{internet.FragmentRecord, "record"},
-		} {
-			fragCtx, cancelFrag := context.WithTimeout(ctx, time.Duration(opts.FragTimeoutSec)*time.Second)
-			fragCtx = internet.ContextWithFragment(fragCtx, fragStep.mode)
-			fInfo, fErr := scanner.ProbeExitIP(fragCtx, handler, dialer)
-			cancelFrag()
-			if fErr == nil {
-				exitInfo = fInfo
-				fragMode = fragStep.tag
+	var fallbackDelayMs int64
+
+	// 2) Если direct вернул HTTPStatusError, пустой ответ CF trace или фрагментация неприменима —
+	// проверяем лёгкий direct 204 без лишних кругов фрагментации.
+	if err != nil && ctx.Err() == nil {
+		var httpStatusErr *core.HTTPStatusError
+		cfContentErr := strings.Contains(strings.ToLower(err.Error()), "empty cloudflare trace response")
+		if errors.As(err, &httpStatusErr) || cfContentErr || !shouldRetryWithFragment(err, cand) {
+			fbCtx, cancelFb := context.WithTimeout(ctx, time.Duration(opts.TimeoutSec)*time.Second)
+			fbRes := scanner.TestNode(fbCtx, handler, dialer, targetDest)
+			cancelFb()
+			if fbRes.Error == nil {
 				err = nil
-				break
+				exitInfo = nil
+				fragMode = ""
+				fallbackDelayMs = fbRes.Latency.Milliseconds()
 			}
 		}
 	}
 
-	var fallbackDelayMs int64
-	if err != nil && ctx.Err() == nil {
-		fbCtx, cancelFb := context.WithTimeout(ctx, time.Duration(opts.TimeoutSec)*time.Second)
-		fbRes := scanner.TestNode(fbCtx, handler, dialer, targetDest)
-		cancelFb()
-		if fbRes.Error == nil {
-			err = nil
-			exitInfo = nil
-			fragMode = ""
-			fallbackDelayMs = fbRes.Latency.Milliseconds()
-		} else if shouldRetryWithFragment(fbRes.Error, cand) && ctx.Err() == nil {
-			for _, fragStep := range []struct {
-				mode internet.FragmentMode
-				tag  string
-			}{
-				{internet.FragmentTCP, "tcp"},
-				{internet.FragmentRecord, "record"},
-			} {
-				fragCtx, cancelFrag := context.WithTimeout(ctx, time.Duration(opts.FragTimeoutSec)*time.Second)
-				fragCtx = internet.ContextWithFragment(fragCtx, fragStep.mode)
+	// 3) Если direct упал и возможна блокировка DPI на TLS/Reality —
+	// запускаем FragmentTCP и FragmentRecord параллельно через лёгкий 204,
+	// а ExitIP подтягиваем только для уже пробившейся живой ноды.
+	if err != nil && shouldRetryWithFragment(err, cand) && ctx.Err() == nil {
+		winner, ok := raceFragmentStrategies(
+			ctx,
+			time.Duration(opts.FragTimeoutSec)*time.Second,
+			func(fragCtx context.Context, _ internet.FragmentMode) (int64, error) {
 				fRes := scanner.TestNode(fragCtx, handler, dialer, targetDest)
-				cancelFrag()
-				if fRes.Error == nil {
-					err = nil
-					exitInfo = nil
-					fragMode = fragStep.tag
-					fallbackDelayMs = fRes.Latency.Milliseconds()
-					break
+				if fRes.Error != nil {
+					return 0, fRes.Error
 				}
+				return fRes.Latency.Milliseconds(), nil
+			},
+		)
+		if ok {
+			err = nil
+			fragMode = winner.tag
+			fallbackDelayMs = winner.delayMs
+			exitTimeout := time.Duration(opts.FragTimeoutSec) * time.Second
+			if exitTimeout <= 0 || exitTimeout > 3*time.Second {
+				exitTimeout = 3 * time.Second
 			}
+			exCtx, cancelEx := context.WithTimeout(ctx, exitTimeout)
+			exCtx = internet.ContextWithFragment(exCtx, winner.mode)
+			if fInfo, fErr := scanner.ProbeExitIP(exCtx, handler, dialer); fErr == nil && fInfo != nil {
+				exitInfo = fInfo
+			}
+			cancelEx()
 		}
 	}
 
@@ -285,6 +285,94 @@ func (p *keyedGatePool) acquire(ctx context.Context, key string) (func(), bool) 
 	}
 }
 
+func (p *keyedGatePool) tryAcquire(key string) (func(), bool) {
+	ch := p.gateFor(key)
+	select {
+	case ch <- struct{}{}:
+		return func() { <-ch }, true
+	default:
+		return nil, false
+	}
+}
+
+type dispatchedCandidate struct {
+	cand    parsedCandidate
+	release func()
+}
+
+// dispatchCandidates распределяет кандидатов в dispatchChan без Head-of-Line blocking:
+// если у кандидата занят лимит host или SNI, он остаётся в локальной очереди pending,
+// а диспетчер сразу ищет следующего свободного кандидата.
+func dispatchCandidates(
+	ctx context.Context,
+	aliveChan <-chan parsedCandidate,
+	dispatchChan chan<- dispatchedCandidate,
+	hostGates *keyedGatePool,
+	sniGates *keyedGatePool,
+	notify <-chan struct{},
+) {
+	defer close(dispatchChan)
+
+	var pending []parsedCandidate
+	inChan := aliveChan
+
+	tryFlush := func() {
+		for len(pending) > 0 {
+			sent := false
+			for i := 0; i < len(pending); i++ {
+				cand := pending[i]
+				hostKey, sniKey := candidateHostAndSNI(cand)
+				releaseHost, ok := hostGates.tryAcquire(hostKey)
+				if !ok {
+					continue
+				}
+				releaseSNI, ok := sniGates.tryAcquire(sniKey)
+				if !ok {
+					releaseHost()
+					continue
+				}
+				releaseAll := func() {
+					releaseSNI()
+					releaseHost()
+				}
+				select {
+				case dispatchChan <- dispatchedCandidate{cand: cand, release: releaseAll}:
+					last := len(pending) - 1
+					pending[i] = pending[last]
+					pending = pending[:last]
+					sent = true
+					break
+				default:
+					releaseAll()
+					// Канал воркеров заполнен — ждём сигнала освобождения или нового кандидата.
+					return
+				}
+			}
+			if !sent {
+				return
+			}
+		}
+	}
+
+	for {
+		tryFlush()
+		if inChan == nil && len(pending) == 0 {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case cand, ok := <-inChan:
+			if !ok {
+				inChan = nil
+				continue
+			}
+			pending = append(pending, cand)
+		case <-notify:
+		}
+	}
+}
+
 func candidateHostAndSNI(cand parsedCandidate) (string, string) {
 	hostKey := ""
 	if cand.dest.Address != nil {
@@ -360,6 +448,7 @@ func RunFullScanPipeline(
 		precheckWorkers = len(links)
 	}
 
+	tcpCache := newTCPPrecheckCache()
 	for i := 0; i < precheckWorkers; i++ {
 		precheckWg.Add(1)
 		go func() {
@@ -384,7 +473,7 @@ func RunFullScanPipeline(
 				applyBindInterface(stream, opts.BindInterface)
 
 				if dest.Network == net.Network_TCP {
-					if tcpErr := precheckTCP(ctx, dest, opts.BindInterface); tcpErr != nil {
+					if tcpErr := tcpCache.Check(ctx, dest, opts.BindInterface, precheckTCP); tcpErr != nil {
 						atomic.AddInt64(&failCount, 1)
 						if onResult != nil && ctx.Err() == nil {
 							onResult(FullScanNodeResult{
@@ -423,61 +512,63 @@ func RunFullScanPipeline(
 
 	const (
 		maxPerHost = 3
-		maxPerSNI  = 6
+		maxPerSNI  = 12
 	)
 	hostGates := newKeyedGatePool(maxPerHost)
 	sniGates := newKeyedGatePool(maxPerSNI)
+
+	dispatchChan := make(chan dispatchedCandidate, verifyWorkers)
+	notify := make(chan struct{}, 1)
+	go dispatchCandidates(ctx, aliveChan, dispatchChan, hostGates, sniGates, notify)
 
 	for i := 0; i < verifyWorkers; i++ {
 		verifyWg.Add(1)
 		go func() {
 			defer verifyWg.Done()
-			for cand := range aliveChan {
-				if ctx.Err() != nil {
-					return
-				}
-				handler, hErr := BuildProxyHandler(cand.config, cand.stream)
-				if hErr != nil || handler == nil {
-					atomic.AddInt64(&failCount, 1)
-					errMsg := "failed to build proxy handler"
-					if hErr != nil {
-						errMsg = hErr.Error()
+			for item := range dispatchChan {
+				func(item dispatchedCandidate) {
+					defer func() {
+						item.release()
+						select {
+						case notify <- struct{}{}:
+						default:
+						}
+					}()
+
+					if ctx.Err() != nil {
+						return
+					}
+					cand := item.cand
+					handler, hErr := BuildProxyHandler(cand.config, cand.stream)
+					if hErr != nil || handler == nil {
+						atomic.AddInt64(&failCount, 1)
+						errMsg := "failed to build proxy handler"
+						if hErr != nil {
+							errMsg = hErr.Error()
+						}
+						if onResult != nil && ctx.Err() == nil {
+							onResult(FullScanNodeResult{
+								Link:    cand.link,
+								Alive:   false,
+								DelayMs: -1,
+								Error:   errMsg,
+							})
+						}
+						return
+					}
+					dialer := &customDialer{streamSettings: cand.stream}
+
+					res := InspectNode(ctx, coreScanner, cand, handler, dialer, opts, exitCompiled, targetDest, enabledServices)
+
+					if res.Alive {
+						atomic.AddInt64(&successCount, 1)
+					} else {
+						atomic.AddInt64(&failCount, 1)
 					}
 					if onResult != nil && ctx.Err() == nil {
-						onResult(FullScanNodeResult{
-							Link:    cand.link,
-							Alive:   false,
-							DelayMs: -1,
-							Error:   errMsg,
-						})
+						onResult(res)
 					}
-					continue
-				}
-				dialer := &customDialer{streamSettings: cand.stream}
-
-				hostKey, sniKey := candidateHostAndSNI(cand)
-				releaseHost, ok := hostGates.acquire(ctx, hostKey)
-				if !ok {
-					return
-				}
-				releaseSNI, ok := sniGates.acquire(ctx, sniKey)
-				if !ok {
-					releaseHost()
-					return
-				}
-
-				res := InspectNode(ctx, coreScanner, cand, handler, dialer, opts, exitCompiled, targetDest, enabledServices)
-				releaseSNI()
-				releaseHost()
-
-				if res.Alive {
-					atomic.AddInt64(&successCount, 1)
-				} else {
-					atomic.AddInt64(&failCount, 1)
-				}
-				if onResult != nil && ctx.Err() == nil {
-					onResult(res)
-				}
+				}(item)
 			}
 		}()
 	}
