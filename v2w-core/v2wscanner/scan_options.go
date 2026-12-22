@@ -86,20 +86,107 @@ func precheckTCP(ctx context.Context, dest net.Destination, bindIface string) er
 	return nil
 }
 
+type dnsResolveEntry struct {
+	done chan struct{}
+	ip   string
+	err  error
+}
+
+// dnsResolveCache дедуплицирует DNS-запросы по домену и ограничивает их параллелизм семафором.
+type dnsResolveCache struct {
+	mu      sync.Mutex
+	entries map[string]*dnsResolveEntry
+	sem     chan struct{}
+}
+
+func newDNSResolveCache(maxConcurrent int) *dnsResolveCache {
+	if maxConcurrent <= 0 {
+		maxConcurrent = 24
+	}
+	return &dnsResolveCache{
+		entries: make(map[string]*dnsResolveEntry),
+		sem:     make(chan struct{}, maxConcurrent),
+	}
+}
+
+func lookupIPv4(ctx context.Context, host string) (string, error) {
+	ips, err := stdnet.DefaultResolver.LookupIP(ctx, "ip4", host)
+	if err != nil {
+		return "", err
+	}
+	if len(ips) == 0 {
+		return "", fmt.Errorf("no ipv4 address for %s", host)
+	}
+	return ips[0].String(), nil
+}
+
+func (d *dnsResolveCache) ResolveIPv4(
+	ctx context.Context,
+	host string,
+	lookupFn func(context.Context, string) (string, error),
+) (string, error) {
+	key := strings.ToLower(strings.TrimSpace(host))
+	d.mu.Lock()
+	if existing, ok := d.entries[key]; ok {
+		d.mu.Unlock()
+		select {
+		case <-existing.done:
+			return existing.ip, existing.err
+		case <-ctx.Done():
+			return "", ctx.Err()
+		}
+	}
+	entry := &dnsResolveEntry{done: make(chan struct{})}
+	d.entries[key] = entry
+	d.mu.Unlock()
+
+	select {
+	case d.sem <- struct{}{}:
+	case <-ctx.Done():
+		err := ctx.Err()
+		d.mu.Lock()
+		delete(d.entries, key)
+		d.mu.Unlock()
+		entry.err = err
+		close(entry.done)
+		return "", err
+	}
+
+	dnsCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	ip, err := lookupFn(dnsCtx, key)
+	cancel()
+	<-d.sem
+
+	entry.ip = ip
+	entry.err = err
+	close(entry.done)
+
+	if ctx.Err() != nil {
+		d.mu.Lock()
+		delete(d.entries, key)
+		d.mu.Unlock()
+	}
+	return ip, err
+}
+
 type tcpPrecheckEntry struct {
 	done chan struct{}
 	err  error
 }
 
-// tcpPrecheckCache дедуплицирует TCP pre-check по паре host:port + bindIface в рамках одного сканирования.
+// tcpPrecheckCache дедуплицирует TCP pre-check по паре host:port + bindIface и кэширует DNS-резолв.
 type tcpPrecheckCache struct {
-	mu      sync.Mutex
-	entries map[string]*tcpPrecheckEntry
+	mu       sync.Mutex
+	entries  map[string]*tcpPrecheckEntry
+	dnsCache *dnsResolveCache
+	lookupFn func(context.Context, string) (string, error)
 }
 
 func newTCPPrecheckCache() *tcpPrecheckCache {
 	return &tcpPrecheckCache{
-		entries: make(map[string]*tcpPrecheckEntry),
+		entries:  make(map[string]*tcpPrecheckEntry),
+		dnsCache: newDNSResolveCache(24),
+		lookupFn: lookupIPv4,
 	}
 }
 
@@ -128,7 +215,18 @@ func (c *tcpPrecheckCache) Check(
 	c.entries[key] = entry
 	c.mu.Unlock()
 
-	err := dialFn(ctx, dest, bindIface)
+	dialDest := dest
+	var err error
+	if dest.Address.Family().IsDomain() && c.dnsCache != nil && c.lookupFn != nil {
+		var ip string
+		ip, err = c.dnsCache.ResolveIPv4(ctx, dest.Address.String(), c.lookupFn)
+		if err == nil && ip != "" {
+			dialDest = net.TCPDestination(net.ParseAddress(ip), dest.Port)
+		}
+	}
+	if err == nil {
+		err = dialFn(ctx, dialDest, bindIface)
+	}
 	entry.err = err
 	close(entry.done)
 

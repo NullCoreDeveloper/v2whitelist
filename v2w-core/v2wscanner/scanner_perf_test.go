@@ -18,7 +18,7 @@ import (
 
 func TestTCPPrecheckCacheSingleflight(t *testing.T) {
 	cache := newTCPPrecheckCache()
-	dest := xnet.TCPDestination(xnet.DomainAddress("example.org"), 443)
+	dest := xnet.TCPDestination(xnet.ParseAddress("198.51.100.1"), 443)
 	var calls int32
 
 	var wg sync.WaitGroup
@@ -45,6 +45,88 @@ func TestTCPPrecheckCacheSingleflight(t *testing.T) {
 	}
 	if got := atomic.LoadInt32(&calls); got != 1 {
 		t.Fatalf("expected exactly 1 TCP dial call, got %d", got)
+	}
+}
+
+func TestDNSPrecheckCacheSingleflightAndLimit(t *testing.T) {
+	// 1) 15 параллельных вызовов на один домен с разными портами -> ровно 1 DNS lookup.
+	var lookupCalls int32
+	var dialCalls int32
+	cache := &tcpPrecheckCache{
+		entries:  make(map[string]*tcpPrecheckEntry),
+		dnsCache: newDNSResolveCache(24),
+		lookupFn: func(ctx context.Context, host string) (string, error) {
+			atomic.AddInt32(&lookupCalls, 1)
+			time.Sleep(30 * time.Millisecond)
+			return "203.0.113.55", nil
+		},
+	}
+
+	var wg sync.WaitGroup
+	errs := make(chan error, 15)
+	for i := 0; i < 15; i++ {
+		port := xnet.Port(443 + i)
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			dest := xnet.TCPDestination(xnet.DomainAddress("multi.example.org"), port)
+			errs <- cache.Check(context.Background(), dest, "", func(ctx context.Context, d netDestAlias, bind string) error {
+				if d.Address.String() != "203.0.113.55" {
+					return fmt.Errorf("expected resolved IP 203.0.113.55, got %s", d.Address.String())
+				}
+				atomic.AddInt32(&dialCalls, 1)
+				return nil
+			})
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+	}
+	if got := atomic.LoadInt32(&lookupCalls); got != 1 {
+		t.Fatalf("expected exactly 1 DNS lookup for same domain across 15 ports, got %d", got)
+	}
+	if got := atomic.LoadInt32(&dialCalls); got != 15 {
+		t.Fatalf("expected 15 TCP dials across 15 distinct ports, got %d", got)
+	}
+
+	// 2) 40 параллельных уникальных доменов при лимите семафора 4 -> maxInFlight <= 4.
+	limited := newDNSResolveCache(4)
+	var inFlight int32
+	var maxInFlight int32
+	errs2 := make(chan error, 40)
+	for i := 0; i < 40; i++ {
+		host := fmt.Sprintf("host-%d.example.org", i)
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, err := limited.ResolveIPv4(context.Background(), host, func(ctx context.Context, h string) (string, error) {
+				cur := atomic.AddInt32(&inFlight, 1)
+				for {
+					prev := atomic.LoadInt32(&maxInFlight)
+					if cur <= prev || atomic.CompareAndSwapInt32(&maxInFlight, prev, cur) {
+						break
+					}
+				}
+				time.Sleep(15 * time.Millisecond)
+				atomic.AddInt32(&inFlight, -1)
+				return "203.0.113.99", nil
+			})
+			errs2 <- err
+		}()
+	}
+	wg.Wait()
+	close(errs2)
+	for err := range errs2 {
+		if err != nil {
+			t.Fatalf("unexpected limited lookup error: %v", err)
+		}
+	}
+	if got := atomic.LoadInt32(&maxInFlight); got > 4 {
+		t.Fatalf("expected max concurrent DNS lookups <= 4, got %d", got)
 	}
 }
 
