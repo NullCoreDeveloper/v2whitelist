@@ -837,8 +837,13 @@ object SubscriptionHelper {
             val onlyViaVpn = routePolicy == com.kiktor.v2whitelist.core.model.network.ServiceRoutePolicy.VPN_ONLY
             val directOnly = routePolicy == com.kiktor.v2whitelist.core.model.network.ServiceRoutePolicy.DIRECT_ONLY
 
-            // Если обнаружен висящий tun-интерфейс, но сервис не работает и системного VPN нет — это зомби!
-            if (NetworkManager.hasTunInterface() && !V2RayServiceManager.isRunning() && !NetworkManager.isSystemVpnTransport(context) && !V2RayServiceManager.isKillswitchHoldActive()) {
+            // Если обнаружен висящий tun-интерфейс от нашего демона, но сервис не работает и системного VPN нет — это зомби!
+            if (NetworkManager.hasTunInterface() &&
+                !V2RayServiceManager.isRunning() &&
+                !NetworkManager.isSystemVpnTransport(context) &&
+                !V2RayServiceManager.isKillswitchHoldActive() &&
+                V2RayServiceManager.isDaemonProcessAlive(context)
+            ) {
                 Log.w(AppConfig.TAG, "updateSubscription: Detected lingering zombie TUN interface before update, cleaning up...")
                 V2RayServiceManager.forceCleanupZombieVpn(context)
             }

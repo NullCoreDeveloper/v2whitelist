@@ -468,7 +468,10 @@ class MainActivity : HelperBaseActivity() {
             mainViewModel.isRunning.value = false
             uiController.updateUIState(false)
         } else {
-            if (com.kiktor.v2whitelist.handler.NetworkManager.hasTunInterface()) {
+            if (com.kiktor.v2whitelist.handler.NetworkManager.hasTunInterface() &&
+                !V2RayServiceManager.isKillswitchHoldActive() &&
+                V2RayServiceManager.isDaemonProcessAlive(this)
+            ) {
                 Log.w(AppConfig.TAG, "handleConnectAction: Cleaning up lingering zombie TUN interface before connect")
                 V2RayServiceManager.forceCleanupZombieVpn(this)
             }
@@ -592,13 +595,16 @@ class MainActivity : HelperBaseActivity() {
 
     private fun cancelActiveTask() {
         cancelWatchdog()
+        val hadActiveJob = activeJob != null
         activeJob?.cancel()
         activeJob = null
         uiController.cancelCustomEndpointCheck()
         isSubscriptionUpdating = false
         isTaskRunning = false
         isShowingError = false
-        SmartConnectManager.isScanning.set(false)
+        if (!hadActiveJob) {
+            SmartConnectManager.isScanning.forceReset()
+        }
         NotificationManager.cancelScanningNotification(this)
         uiController.updateUIState(mainViewModel.isRunning.value == true)
         uiController.updateSubscriptionStatusUI()
@@ -666,7 +672,10 @@ class MainActivity : HelperBaseActivity() {
                 val hasZombieTun = withContext(Dispatchers.IO) {
                     com.kiktor.v2whitelist.handler.NetworkManager.hasTunInterface()
                 }
-                if (hasZombieTun && !V2RayServiceManager.isKillswitchHoldActive()) {
+                if (hasZombieTun &&
+                    !V2RayServiceManager.isKillswitchHoldActive() &&
+                    V2RayServiceManager.isDaemonProcessAlive(this@MainActivity)
+                ) {
                     Log.w(AppConfig.TAG, "onResume: Detected lingering zombie TUN interface! Cleaning up to restore internet...")
                     V2RayServiceManager.forceCleanupZombieVpn(this@MainActivity)
                 }

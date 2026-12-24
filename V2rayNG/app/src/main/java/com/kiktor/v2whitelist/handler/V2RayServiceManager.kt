@@ -178,6 +178,19 @@ object V2RayServiceManager {
     }
 
     /**
+     * Проверяет, жив ли отдельный процесс демона :RunSoLibV2RayDaemon.
+     */
+    fun isDaemonProcessAlive(context: Context): Boolean {
+        return try {
+            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
+            val daemonProcName = "${context.packageName}:RunSoLibV2RayDaemon"
+            am?.runningAppProcesses?.any { it.processName == daemonProcName } == true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    /**
      * Завершает процесс демона :RunSoLibV2RayDaemon, если он завис или удерживает мертвый tun.
      * Поскольку процессы имеют одинаковый UID приложения, killProcess легален и не требует root.
      */
@@ -198,14 +211,26 @@ object V2RayServiceManager {
 
     /**
      * Принудительно очищает зависший VPN (зомби tun-интерфейс).
-     * Вызывается, если сервис выключен, но tun-интерфейс остался активен в ОС.
+     * Если процесс :RunSoLibV2RayDaemon уже не запущен (например, активен сторонний VPN),
+     * не вызывает stopService/broadcast, чтобы не будить пустой процесс демона.
      */
     fun forceCleanupZombieVpn(context: Context) {
-        Log.w(AppConfig.TAG, "forceCleanupZombieVpn: Cleaning up dead/zombie VPN state")
-        stopVService(context, scheduleWatchdog = false)
-        killDaemonProcess(context)
-        MmkvManager.encodeSettings(AppConfig.PREF_IS_SERVICE_RUNNING, false)
-        NotificationManager.cancelNotification()
+        val appContext = context.applicationContext
+        if (isDaemonProcessAlive(appContext)) {
+            Log.w(AppConfig.TAG, "forceCleanupZombieVpn: Cleaning up dead/zombie VPN daemon process")
+            stopVService(appContext, scheduleWatchdog = false)
+            killDaemonProcess(appContext)
+        } else {
+            Log.w(AppConfig.TAG, "forceCleanupZombieVpn: No daemon process running (possible external VPN tun), clearing stale state without waking daemon")
+            lifecycleEpoch.incrementAndGet()
+            cancelPendingLifecycleCallbacks()
+            MmkvManager.encodeSettings(AppConfig.PREF_IS_SERVICE_RUNNING, false)
+            MmkvManager.encodeSettings(AppConfig.PREF_VPN_KILLSWITCH_HOLD, false)
+            MmkvManager.encodeRunningServerConfig(null)
+            MmkvManager.encodeCoreDelayResult(-1L)
+            NotificationManager.setKillswitchHoldState(false)
+            NotificationManager.cancelNotification()
+        }
     }
 
     /**
@@ -237,10 +262,7 @@ object V2RayServiceManager {
     private fun isRealServiceAlive(): Boolean {
         return try {
             val app = com.kiktor.v2whitelist.AngApplication.application
-            val am = app.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
-            val daemonProcName = "${app.packageName}:RunSoLibV2RayDaemon"
-            val isProcAlive = am?.runningAppProcesses?.any { it.processName == daemonProcName } == true
-            if (!isProcAlive) {
+            if (!isDaemonProcessAlive(app)) {
                 return false
             }
 
