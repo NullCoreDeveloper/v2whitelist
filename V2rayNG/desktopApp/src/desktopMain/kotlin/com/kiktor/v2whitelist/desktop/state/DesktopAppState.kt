@@ -2830,6 +2830,17 @@ class DesktopAppState(
         esapManager.clearAll(serverRepo.serversFlow.value, buildEsapGroupRegexMap())
     }
 
+    fun updateEsapStrategyPreferences(
+        context: EsapNetworkContext,
+        prefs: com.kiktor.v2whitelist.core.domain.esap.V2WStrategyPreferences
+    ) {
+        esapManager.updateStrategyPreferences(context, prefs)
+    }
+
+    fun resetEsapStrategySnapshot(context: EsapNetworkContext) {
+        esapManager.resetStrategySnapshot(context)
+    }
+
     private fun buildMultiTunnelGeneratorOptions(): XrayGeneratorOptions {
         val endpoint = if (useCustomEndpoint.value) customEndpointUrl.value.trim().ifBlank { null } else null
         return XrayGeneratorOptions(

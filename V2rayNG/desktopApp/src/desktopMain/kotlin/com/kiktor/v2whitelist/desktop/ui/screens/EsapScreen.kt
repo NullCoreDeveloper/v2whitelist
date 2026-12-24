@@ -32,6 +32,9 @@ import com.kiktor.v2whitelist.core.domain.esap.EsapNetworkContext
 import com.kiktor.v2whitelist.core.domain.esap.EsapReport
 import com.kiktor.v2whitelist.core.domain.esap.EsapScoreBreakdown
 import com.kiktor.v2whitelist.core.domain.esap.EsapScorer
+import com.kiktor.v2whitelist.core.domain.esap.V2WStrategyMetricSnapshot
+import com.kiktor.v2whitelist.core.domain.esap.V2WStrategyPreferences
+import com.kiktor.v2whitelist.core.domain.esap.V2WStrategySnapshot
 import com.kiktor.v2whitelist.desktop.state.DesktopAppState
 import com.kiktor.v2whitelist.desktop.ui.i18n.LocalAppStrings
 import com.kiktor.v2whitelist.desktop.ui.theme.AccentAmber
@@ -191,26 +194,38 @@ fun EsapScreen(state: DesktopAppState) {
             }
         }
 
-        if (rankedSubscriptions.isEmpty() && filteredReports.isEmpty()) {
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Box(modifier = Modifier.padding(32.dp), contentAlignment = Alignment.Center) {
-                    Text(
-                        text = strings.esapEmptyState,
-                        fontSize = 14.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            // 0. Анализатор стратегий подключения v2w-core (показывается всегда)
+            item {
+                V2WStrategyAnalyzerCard(
+                    snapshot = bucket.strategySnapshot,
+                    preferences = bucket.strategyPreferences,
+                    onPreferencesChange = { prefs -> state.updateEsapStrategyPreferences(selectedContext, prefs) },
+                    onResetSnapshot = { state.resetEsapStrategySnapshot(selectedContext) }
+                )
             }
-        } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
+
+            if (rankedSubscriptions.isEmpty() && filteredReports.isEmpty()) {
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Box(modifier = Modifier.padding(32.dp), contentAlignment = Alignment.Center) {
+                            Text(
+                                text = strings.esapEmptyState,
+                                fontSize = 14.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            } else {
                 // 1. Рейтинг подписок + объяснитель
                 item {
                     EsapChartCard(title = strings.esapSectionSubscriptions) {
@@ -542,6 +557,216 @@ private fun EsapReportCard(
                     )
                 }
             }
+        }
+    }
+}
+
+private fun strategyDisplayName(name: String): String = when (name.lowercase()) {
+    "tcp" -> "TCP Fragment (50–150B)"
+    "record" -> "TLS Record"
+    else -> "Direct"
+}
+
+@Composable
+private fun V2WStrategyAnalyzerCard(
+    snapshot: V2WStrategySnapshot?,
+    preferences: V2WStrategyPreferences,
+    onPreferencesChange: (V2WStrategyPreferences) -> Unit,
+    onResetSnapshot: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "Анализатор стратегий подключения (v2w-core)",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    if (snapshot != null) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = AccentMint.copy(alpha = 0.16f)
+                        ) {
+                            Text(
+                                text = "Лидер: ${strategyDisplayName(snapshot.bestStrategy)}",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = AccentMint,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
+                }
+                if (snapshot != null) {
+                    TextButton(onClick = onResetSnapshot) {
+                        Text("Сбросить", fontSize = 12.sp, color = AccentRed)
+                    }
+                }
+            }
+
+            if (snapshot == null || snapshot.strategies.isEmpty()) {
+                Text(
+                    text = "Статистика появится после первого сканирования или подключения через v2w-core.",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    snapshot.strategies.sortedByDescending { it.score }.forEach { metric ->
+                        V2WStrategyBarRow(
+                            metric = metric,
+                            isLeader = metric.name == snapshot.bestStrategy
+                        )
+                    }
+                }
+                Text(
+                    text = "Успехов: ${snapshot.totalSuccess.roundToInt()} • Pacer: ${if (snapshot.dialStartsPerSec <= 0) "выкл" else "${snapshot.dialStartsPerSec}/с"} (burst ${snapshot.dialBurst}) • Hedge: ${if (snapshot.hedgeDelayMs <= 0) "выкл" else "${snapshot.hedgeDelayMs} мс"}",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = "Приоритет старта:",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.width(130.dp)
+                    )
+                    listOf(
+                        "" to "Авто (ЭСАП)",
+                        "direct" to "Direct",
+                        "tcp" to "TCP Fragment",
+                        "record" to "TLS Record"
+                    ).forEach { (value, label) ->
+                        EsapFilterChip(
+                            label = label,
+                            selected = preferences.preferredStrategy.equals(value, ignoreCase = true),
+                            onClick = { onPreferencesChange(preferences.copy(preferredStrategy = value)) }
+                        )
+                    }
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = "Pacer (стартов/с):",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.width(130.dp)
+                    )
+                    listOf(
+                        0 to "Авто",
+                        40 to "40/с",
+                        70 to "70/с",
+                        120 to "120/с",
+                        -1 to "Выкл"
+                    ).forEach { (value, label) ->
+                        EsapFilterChip(
+                            label = label,
+                            selected = preferences.dialStartsPerSec == value,
+                            onClick = { onPreferencesChange(preferences.copy(dialStartsPerSec = value)) }
+                        )
+                    }
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = "Hedge (мс):",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.width(130.dp)
+                    )
+                    listOf(
+                        500 to "500 мс",
+                        900 to "900 мс",
+                        1500 to "1500 мс",
+                        -1 to "Выкл"
+                    ).forEach { (value, label) ->
+                        EsapFilterChip(
+                            label = label,
+                            selected = preferences.hedgeDelayMs == value,
+                            onClick = { onPreferencesChange(preferences.copy(hedgeDelayMs = value)) }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun V2WStrategyBarRow(
+    metric: V2WStrategyMetricSnapshot,
+    isLeader: Boolean
+) {
+    val barColor = when {
+        metric.score >= 65.0 -> AccentMint
+        metric.score >= 45.0 -> AccentAmber
+        else -> AccentRed
+    }
+    val pct = (metric.successRate * 100.0).roundToInt()
+    val latStr = if (metric.avgLatencyMs > 0.0) "${metric.avgLatencyMs.roundToInt()} мс" else "—"
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = strategyDisplayName(metric.name) + if (isLeader) " ★" else "",
+                fontSize = 12.sp,
+                fontWeight = if (isLeader) FontWeight.SemiBold else FontWeight.Normal,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = "Рейтинг ${metric.score.roundToInt()} • Успех $pct% • Пинг $latStr • Вес ${String.format(Locale.US, "%.2f", metric.weight)}",
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(8.dp)
+                .clip(RoundedCornerShape(4.dp))
+                .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(fraction = (metric.score / 100.0).toFloat().coerceIn(0.02f, 1f))
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(barColor)
+            )
         }
     }
 }

@@ -750,6 +750,7 @@ class DesktopFullScanManager(
             val processedGuids = ConcurrentHashMap.newKeySet<String>()
 
             try {
+                val stratBucket = esapManager?.getStrategyBucket(esapContext)
                 V2WCoreScanner.runFullScan(
                     servers = orderedPairs,
                     customBinaryPath = v2wPath,
@@ -759,7 +760,10 @@ class DesktopFullScanManager(
                     fragTimeoutSec = 2,
                     destUrl = destUrl,
                     serviceCheck = checkServices,
-                    services = if (checkServices) servicesProvider() else emptyList()
+                    services = if (checkServices) servicesProvider() else emptyList(),
+                    strategyPreferences = stratBucket?.first,
+                    strategySnapshot = stratBucket?.second,
+                    onStrategySnapshot = { snap -> esapManager?.recordStrategySnapshot(esapContext, snap) }
                 ) { guid, profile, dto ->
                     if (sessionSeq.get() != sessionId || !isActive) return@runFullScan true
                     if (!processedGuids.add(guid)) return@runFullScan false

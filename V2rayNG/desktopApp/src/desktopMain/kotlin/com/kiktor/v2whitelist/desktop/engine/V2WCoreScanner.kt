@@ -1,6 +1,9 @@
 package com.kiktor.v2whitelist.desktop.engine
 
 import com.kiktor.v2whitelist.core.config.UniversalConfigParser
+import com.kiktor.v2whitelist.core.domain.esap.EsapJsonCodec
+import com.kiktor.v2whitelist.core.domain.esap.V2WStrategyPreferences
+import com.kiktor.v2whitelist.core.domain.esap.V2WStrategySnapshot
 import com.kiktor.v2whitelist.core.model.ProfileItem
 import com.kiktor.v2whitelist.core.model.inspection.FullScanNodeResultDto
 import com.kiktor.v2whitelist.core.model.logger.GeekModeLogger
@@ -79,6 +82,13 @@ object V2WCoreScanner {
         return ok to fail
     }
 
+    internal fun parseStrategyStatsLine(line: String): V2WStrategySnapshot? {
+        val idx = line.indexOf("STRATEGY_STATS\t")
+        if (idx == -1) return null
+        val jsonPart = line.substring(idx + "STRATEGY_STATS\t".length).trim()
+        return EsapJsonCodec.decodeStrategySnapshot(jsonPart)
+    }
+
     fun findV2WScanExecutable(customPath: String? = null): File? {
         return DesktopBinaryResolver.findBinary(DesktopBinaryResolver.v2wBinaryNames, customPath)
     }
@@ -118,7 +128,9 @@ object V2WCoreScanner {
         services: List<ServiceCheckItem>,
         destUrl: String? = null,
         fragTimeoutSec: Int? = null,
-        bindInterface: String? = null
+        bindInterface: String? = null,
+        strategyPreferences: V2WStrategyPreferences? = null,
+        strategySnapshot: V2WStrategySnapshot? = null
     ): String {
         val svcJson = services.joinToString(",") { svc ->
             """{"id":"${escapeJsonString(svc.id)}","name":"${escapeJsonString(svc.name)}","url":"${escapeJsonString(svc.url)}","enabled":${svc.enabled},"isCustom":${svc.isCustom}}"""
@@ -133,7 +145,22 @@ object V2WCoreScanner {
         val bindField = bindInterface?.trim()?.takeIf { it.isNotEmpty() }?.let {
             ""","bind_interface":"${escapeJsonString(it)}""""
         }.orEmpty()
-        return """#v2w-opts:{"tcp_concurrency":$tcpConcurrency,"verify_concurrency":$verifyConcurrency,"timeout_sec":$timeoutSec$fragField$destField$bindField,"endpoint_url":"${escapeJsonString(ep)}","endpoint_e2e":$endpointE2e,"service_check":$serviceCheck,"services":[$svcJson]}"""
+        val dialRateField = strategyPreferences?.dialStartsPerSec?.takeIf { it != 0 }?.let {
+            ""","dial_starts_per_sec":$it"""
+        }.orEmpty()
+        val dialBurstField = strategyPreferences?.dialBurst?.takeIf { it > 0 }?.let {
+            ""","dial_burst":$it"""
+        }.orEmpty()
+        val hedgeDelayField = strategyPreferences?.hedgeDelayMs?.takeIf { it != 0 }?.let {
+            ""","hedge_delay_ms":$it"""
+        }.orEmpty()
+        val prefStratField = strategyPreferences?.preferredStrategy?.trim()?.takeIf { it.isNotEmpty() }?.let {
+            ""","preferred_strategy":"${escapeJsonString(it)}""""
+        }.orEmpty()
+        val stratSnapField = strategySnapshot?.let { snap ->
+            ""","strategy_snapshot":${EsapJsonCodec.encodeStrategySnapshot(snap)}"""
+        }.orEmpty()
+        return """#v2w-opts:{"tcp_concurrency":$tcpConcurrency,"verify_concurrency":$verifyConcurrency,"timeout_sec":$timeoutSec$fragField$destField$bindField$dialRateField$dialBurstField$hedgeDelayField$prefStratField$stratSnapField,"endpoint_url":"${escapeJsonString(ep)}","endpoint_e2e":$endpointE2e,"service_check":$serviceCheck,"services":[$svcJson]}"""
     }
 
     /**
@@ -159,6 +186,9 @@ object V2WCoreScanner {
         serviceCheck: Boolean = false,
         services: List<ServiceCheckItem> = emptyList(),
         bindInterface: String? = null,
+        strategyPreferences: V2WStrategyPreferences? = null,
+        strategySnapshot: V2WStrategySnapshot? = null,
+        onStrategySnapshot: ((V2WStrategySnapshot) -> Unit)? = null,
         onNodeHit: (suspend (guid: String, profile: ProfileItem, delayMs: Long, checkedByV2W: Boolean) -> Boolean)? = null,
         onNodeSuccess: suspend (guid: String, profile: ProfileItem, delayMs: Long) -> Boolean = { _, _, _ -> false }
     ): V2WScanSummary = withContext(Dispatchers.IO) {
@@ -248,17 +278,19 @@ object V2WCoreScanner {
         }
 
         // Запись опций и ссылок в stdin процесса в отдельном потоке (исключает взаимоблокировку буферов pipe)
-        val optionsHeader = if (fullVerifyMode) {
+        val optionsHeader = if (fullVerifyMode || strategyPreferences != null || strategySnapshot != null) {
             buildOptionsHeaderLine(
                 tcpConcurrency = tcpConcurrency,
                 verifyConcurrency = concurrency,
                 timeoutSec = timeoutSec,
-                endpointUrl = endpointUrl,
-                endpointE2e = endpointE2e,
-                serviceCheck = serviceCheck,
-                services = services,
+                endpointUrl = if (fullVerifyMode) endpointUrl else "",
+                endpointE2e = if (fullVerifyMode) endpointE2e else false,
+                serviceCheck = if (fullVerifyMode) serviceCheck else false,
+                services = if (fullVerifyMode) services else emptyList(),
                 destUrl = destUrl,
-                bindInterface = bindInterface
+                bindInterface = bindInterface,
+                strategyPreferences = strategyPreferences,
+                strategySnapshot = strategySnapshot
             )
         } else {
             null
@@ -378,7 +410,10 @@ object V2WCoreScanner {
                             failCount = totalFailed
                         }
                     } else if (l.isNotEmpty()) {
-                        if (l.startsWith("FAILED\t")) {
+                        val stratSnap = parseStrategyStatsLine(l)
+                        if (stratSnap != null) {
+                            onStrategySnapshot?.invoke(stratSnap)
+                        } else if (l.startsWith("FAILED\t")) {
                             failCount++
                         } else {
                             GeekModeLogger.log("v2w-core-out", l)
@@ -430,6 +465,9 @@ object V2WCoreScanner {
         serviceCheck: Boolean = false,
         services: List<ServiceCheckItem> = emptyList(),
         bindInterface: String? = null,
+        strategyPreferences: V2WStrategyPreferences? = null,
+        strategySnapshot: V2WStrategySnapshot? = null,
+        onStrategySnapshot: ((V2WStrategySnapshot) -> Unit)? = null,
         onResult: suspend (guid: String, profile: ProfileItem, dto: FullScanNodeResultDto) -> Boolean
     ): V2WScanSummary = withContext(Dispatchers.IO) {
         val validCustom = customBinaryPath?.takeIf { File(it).exists() }
@@ -508,7 +546,9 @@ object V2WCoreScanner {
             services = if (serviceCheck) services else emptyList(),
             destUrl = destUrl,
             fragTimeoutSec = fragTimeoutSec,
-            bindInterface = bindInterface
+            bindInterface = bindInterface,
+            strategyPreferences = strategyPreferences,
+            strategySnapshot = strategySnapshot
         )
 
         val stdinWriter = Thread({
@@ -574,6 +614,12 @@ object V2WCoreScanner {
                                 break
                             }
                         }
+                        continue
+                    }
+
+                    val stratSnap = parseStrategyStatsLine(l)
+                    if (stratSnap != null) {
+                        onStrategySnapshot?.invoke(stratSnap)
                         continue
                     }
 

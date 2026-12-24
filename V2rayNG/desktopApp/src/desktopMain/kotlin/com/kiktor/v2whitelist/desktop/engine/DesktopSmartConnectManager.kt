@@ -519,6 +519,7 @@ class DesktopSmartConnectManager(
             val winnerResult = CompletableDeferred<Pair<V2WScanCandidate, VerifyResult>?>()
             val leftovers = java.util.Collections.synchronizedList(mutableListOf<V2WScanCandidate>())
 
+            val stratBucket = esapManager?.getStrategyBucket(esapContext)
             val scanJob = launch(Dispatchers.IO) {
                 try {
                     V2WCoreScanner.runStreamingScan(
@@ -534,6 +535,9 @@ class DesktopSmartConnectManager(
                         serviceCheck = serviceCheckEnabled && customEndpointUrl.isNullOrBlank(),
                         services = servicesList,
                         bindInterface = resolveBindInterface(),
+                        strategyPreferences = stratBucket?.first,
+                        strategySnapshot = stratBucket?.second,
+                        onStrategySnapshot = { snap -> esapManager?.recordStrategySnapshot(esapContext, snap) },
                         onNodeHit = { guid, profile, delayMs, checkedByV2W ->
                             esapSamples.putIfAbsent(
                                 guid,
@@ -1065,8 +1069,10 @@ class DesktopSmartConnectManager(
         val winnerFound = java.util.concurrent.atomic.AtomicBoolean(false)
         val winnerResult = CompletableDeferred<Pair<Pair<String, ProfileItem>, VerifyResult>?>()
 
+        val stratBucket = esapManager?.getStrategyBucket(EsapNetworkContext.fromInternetStatus(networkStatusProvider()))
         val scanJob = launch(Dispatchers.IO) {
             try {
+                val netCtx = EsapNetworkContext.fromInternetStatus(networkStatusProvider())
                 V2WCoreScanner.runStreamingScan(
                     servers = items,
                     customBinaryPath = v2wPath,
@@ -1080,6 +1086,9 @@ class DesktopSmartConnectManager(
                     serviceCheck = serviceCheckEnabled && customEndpointUrl.isNullOrBlank(),
                     services = servicesList,
                     bindInterface = resolveBindInterface(),
+                    strategyPreferences = stratBucket?.first,
+                    strategySnapshot = stratBucket?.second,
+                    onStrategySnapshot = { snap -> esapManager?.recordStrategySnapshot(netCtx, snap) },
                     onNodeHit = { guid, profile, delayMs, checkedByV2W ->
                         if (seenGuids.add(guid)) {
                             channel.trySend(V2WScanCandidate(guid, profile, delayMs, checkedByV2W))
@@ -1389,6 +1398,7 @@ class DesktopSmartConnectManager(
                     val winnerFound = java.util.concurrent.atomic.AtomicBoolean(false)
                     val winnerResult = CompletableDeferred<Pair<String, ProfileItem>?>()
 
+                    val stratBucket = esapManager?.getStrategyBucket(esapCtx)
                     val scanJob = launch(Dispatchers.IO) {
                         try {
                             V2WCoreScanner.runStreamingScan(
@@ -1404,6 +1414,9 @@ class DesktopSmartConnectManager(
                                 serviceCheck = serviceCheckEnabled,
                                 services = servicesList,
                                 bindInterface = bindIface,
+                                strategyPreferences = stratBucket?.first,
+                                strategySnapshot = stratBucket?.second,
+                                onStrategySnapshot = { snap -> esapManager?.recordStrategySnapshot(esapCtx, snap) },
                                 onNodeHit = { guid, profile, delayMs, checkedByV2W ->
                                     v2wChannel.trySend(V2WScanCandidate(guid, profile, delayMs, checkedByV2W))
                                     winnerFound.get()

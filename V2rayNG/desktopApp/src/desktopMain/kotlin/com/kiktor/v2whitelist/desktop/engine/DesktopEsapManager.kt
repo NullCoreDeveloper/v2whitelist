@@ -10,6 +10,8 @@ import com.kiktor.v2whitelist.core.domain.esap.EsapReportSource
 import com.kiktor.v2whitelist.core.domain.esap.EsapServerSample
 import com.kiktor.v2whitelist.core.domain.esap.EsapSessionStabilityEvent
 import com.kiktor.v2whitelist.core.domain.esap.EsapStoreState
+import com.kiktor.v2whitelist.core.domain.esap.V2WStrategyPreferences
+import com.kiktor.v2whitelist.core.domain.esap.V2WStrategySnapshot
 import com.kiktor.v2whitelist.core.model.ProfileItem
 import com.kiktor.v2whitelist.core.model.logger.GeekModeLogger
 import com.kiktor.v2whitelist.core.subscription.tag.ServerTagResolver
@@ -219,6 +221,41 @@ class DesktopEsapManager(
             "ESAP",
             "Сессия ${session.subscriptionName} (${session.tag}): ${uptimeSec}с, failure=$endedByFailure"
         )
+    }
+
+    fun getStrategyBucket(networkContext: EsapNetworkContext): Pair<V2WStrategyPreferences, V2WStrategySnapshot?> {
+        val bucket = _state.value.bucketFor(networkContext)
+        return bucket.strategyPreferences to bucket.strategySnapshot
+    }
+
+    fun recordStrategySnapshot(
+        networkContext: EsapNetworkContext,
+        snapshot: V2WStrategySnapshot
+    ) {
+        synchronized(stateLock) {
+            val nextState = EsapAggregator.recordStrategySnapshot(_state.value, networkContext, snapshot)
+            _state.value = nextState
+            persistAsync(nextState)
+        }
+    }
+
+    fun updateStrategyPreferences(
+        networkContext: EsapNetworkContext,
+        preferences: V2WStrategyPreferences
+    ) {
+        synchronized(stateLock) {
+            val nextState = EsapAggregator.updateStrategyPreferences(_state.value, networkContext, preferences)
+            _state.value = nextState
+            persistAsync(nextState)
+        }
+    }
+
+    fun resetStrategySnapshot(networkContext: EsapNetworkContext) {
+        synchronized(stateLock) {
+            val nextState = EsapAggregator.resetStrategySnapshot(_state.value, networkContext)
+            _state.value = nextState
+            persistAsync(nextState)
+        }
     }
 
     fun clearAll(
