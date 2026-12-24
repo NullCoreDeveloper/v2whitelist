@@ -240,4 +240,40 @@ class EsapCoreTest {
             assertFalse(reportText.contains("100%"), "Report text must not claim 100% on SmartConnect ($locale): $reportText")
         }
     }
+
+    @Test
+    fun strategySnapshotAndPreferencesPersistSeparatelyPerContext() {
+        val rawFromGo = """{"schema_version":1,"best_strategy":"tcp","preferred_strategy":"","total_success":12.0,"dial_starts_per_sec":70,"dial_burst":8,"hedge_delay_ms":900,"strategies":[{"name":"direct","score":32.4,"success_rate":0.1,"avg_latency_ms":0,"weighted_attempts":10,"weighted_success":1,"weighted_latency_ms":0,"weighted_latency_count":0,"weight":0.285},{"name":"tcp","score":78.9,"success_rate":0.85,"avg_latency_ms":145.2,"weighted_attempts":14,"weighted_success":11.9,"weighted_latency_ms":1728.0,"weighted_latency_count":11.9,"weight":7.879},{"name":"record","score":51.0,"success_rate":0.5,"avg_latency_ms":210.0,"weighted_attempts":4,"weighted_success":2,"weighted_latency_ms":420.0,"weighted_latency_count":2,"weight":1.074}]}"""
+        val decoded = EsapJsonCodec.decodeStrategySnapshot(rawFromGo)
+        assertTrue(decoded != null, "Expected valid strategy snapshot decoding")
+        assertEquals("tcp", decoded.bestStrategy)
+        assertEquals(3, decoded.strategies.size)
+        assertEquals(70, decoded.dialStartsPerSec)
+        assertEquals(900, decoded.hedgeDelayMs)
+
+        val prefsWl = V2WStrategyPreferences(
+            preferredStrategy = "tcp",
+            dialStartsPerSec = 80,
+            dialBurst = 6,
+            hedgeDelayMs = 700
+        )
+        var state = EsapStoreState()
+        state = EsapAggregator.recordStrategySnapshot(state, EsapNetworkContext.WHITELIST, decoded)
+        state = EsapAggregator.updateStrategyPreferences(state, EsapNetworkContext.WHITELIST, prefsWl)
+
+        val encoded = EsapJsonCodec.encodeState(state)
+        val restored = EsapJsonCodec.decodeState(encoded)
+        assertEquals("tcp", restored.bucketFor(EsapNetworkContext.WHITELIST).strategySnapshot?.bestStrategy)
+        assertEquals(prefsWl, restored.bucketFor(EsapNetworkContext.WHITELIST).strategyPreferences)
+        assertEquals(null, restored.bucketFor(EsapNetworkContext.BLACKLIST).strategySnapshot)
+
+        val reencodedSnap = EsapJsonCodec.encodeStrategySnapshot(decoded)
+        assertTrue(reencodedSnap.contains("\"schema_version\":1"))
+        assertTrue(reencodedSnap.contains("\"best_strategy\":\"tcp\""))
+        assertTrue(reencodedSnap.contains("\"strategies\":["))
+
+        val afterReset = EsapAggregator.resetStrategySnapshot(restored, EsapNetworkContext.WHITELIST)
+        assertEquals(null, afterReset.bucketFor(EsapNetworkContext.WHITELIST).strategySnapshot)
+        assertEquals(prefsWl, afterReset.bucketFor(EsapNetworkContext.WHITELIST).strategyPreferences)
+    }
 }

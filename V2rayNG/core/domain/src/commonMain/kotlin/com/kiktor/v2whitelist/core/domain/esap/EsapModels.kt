@@ -1,6 +1,7 @@
 package com.kiktor.v2whitelist.core.domain.esap
 
 import com.kiktor.v2whitelist.core.domain.network.NetworkStatusChecker
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -174,6 +175,48 @@ data class EsapReport(
 )
 
 /**
+ * Метрики одной стратегии обхода v2w-core (direct / tcp / record), совместимые с StrategySnapshot в Go.
+ */
+@Serializable
+data class V2WStrategyMetricSnapshot(
+    @SerialName("name") val name: String,
+    @SerialName("score") val score: Double = 50.0,
+    @SerialName("success_rate") val successRate: Double = 0.0,
+    @SerialName("avg_latency_ms") val avgLatencyMs: Double = 0.0,
+    @SerialName("weighted_attempts") val weightedAttempts: Double = 0.0,
+    @SerialName("weighted_success") val weightedSuccess: Double = 0.0,
+    @SerialName("weighted_latency_ms") val weightedLatencyMs: Double = 0.0,
+    @SerialName("weighted_latency_count") val weightedLatencyCount: Double = 0.0,
+    @SerialName("weight") val weight: Double = 1.0
+)
+
+/**
+ * Снимок анализатора стратегий подключения v2w-core (хранится раздельно для БС и ЧС).
+ */
+@Serializable
+data class V2WStrategySnapshot(
+    @SerialName("schema_version") val schemaVersion: Int = 1,
+    @SerialName("best_strategy") val bestStrategy: String = "direct",
+    @SerialName("preferred_strategy") val preferredStrategy: String = "",
+    @SerialName("total_success") val totalSuccess: Double = 0.0,
+    @SerialName("dial_starts_per_sec") val dialStartsPerSec: Int = 0,
+    @SerialName("dial_burst") val dialBurst: Int = 8,
+    @SerialName("hedge_delay_ms") val hedgeDelayMs: Int = 900,
+    @SerialName("strategies") val strategies: List<V2WStrategyMetricSnapshot> = emptyList()
+)
+
+/**
+ * Пользовательские настройки анализатора стратегий и pacing для v2w-core.
+ */
+@Serializable
+data class V2WStrategyPreferences(
+    val preferredStrategy: String = "",
+    val dialStartsPerSec: Int = 0,
+    val dialBurst: Int = 8,
+    val hedgeDelayMs: Int = 900
+)
+
+/**
  * Бакет статистики под конкретный сетевой контекст (БС или ЧС).
  */
 @Serializable
@@ -181,7 +224,9 @@ data class EsapContextBucket(
     val subscriptions: Map<String, EsapEntityStats> = emptyMap(),
     val subscriptionTags: Map<String, EsapEntityStats> = emptyMap(),
     val globalTags: Map<String, EsapEntityStats> = emptyMap(),
-    val snis: Map<String, EsapEntityStats> = emptyMap()
+    val snis: Map<String, EsapEntityStats> = emptyMap(),
+    val strategySnapshot: V2WStrategySnapshot? = null,
+    val strategyPreferences: V2WStrategyPreferences = V2WStrategyPreferences()
 )
 
 /**
@@ -209,6 +254,13 @@ object EsapJsonCodec {
         prettyPrint = false
     }
 
+    private val strategyJson = Json {
+        ignoreUnknownKeys = true
+        isLenient = true
+        encodeDefaults = true
+        prettyPrint = false
+    }
+
     fun encodeState(state: EsapStoreState): String {
         return json.encodeToString(EsapStoreState.serializer(), state)
     }
@@ -218,5 +270,16 @@ object EsapJsonCodec {
         return runCatching {
             json.decodeFromString(EsapStoreState.serializer(), raw)
         }.getOrElse { EsapStoreState() }
+    }
+
+    fun encodeStrategySnapshot(snapshot: V2WStrategySnapshot): String {
+        return strategyJson.encodeToString(V2WStrategySnapshot.serializer(), snapshot)
+    }
+
+    fun decodeStrategySnapshot(raw: String): V2WStrategySnapshot? {
+        if (raw.isBlank()) return null
+        return runCatching {
+            strategyJson.decodeFromString(V2WStrategySnapshot.serializer(), raw)
+        }.getOrNull()
     }
 }

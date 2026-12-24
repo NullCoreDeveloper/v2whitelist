@@ -334,6 +334,38 @@ object EsapAggregator {
         )
     }
 
+    fun recordStrategySnapshot(
+        state: EsapStoreState,
+        networkContext: EsapNetworkContext,
+        snapshot: V2WStrategySnapshot
+    ): EsapStoreState {
+        val currentBucket = state.bucketFor(networkContext)
+        val updatedBuckets = state.buckets.toMutableMap()
+        updatedBuckets[networkContext.name] = currentBucket.copy(strategySnapshot = snapshot)
+        return state.copy(buckets = updatedBuckets)
+    }
+
+    fun updateStrategyPreferences(
+        state: EsapStoreState,
+        networkContext: EsapNetworkContext,
+        preferences: V2WStrategyPreferences
+    ): EsapStoreState {
+        val currentBucket = state.bucketFor(networkContext)
+        val updatedBuckets = state.buckets.toMutableMap()
+        updatedBuckets[networkContext.name] = currentBucket.copy(strategyPreferences = preferences)
+        return state.copy(buckets = updatedBuckets)
+    }
+
+    fun resetStrategySnapshot(
+        state: EsapStoreState,
+        networkContext: EsapNetworkContext
+    ): EsapStoreState {
+        val currentBucket = state.bucketFor(networkContext)
+        val updatedBuckets = state.buckets.toMutableMap()
+        updatedBuckets[networkContext.name] = currentBucket.copy(strategySnapshot = null)
+        return state.copy(buckets = updatedBuckets)
+    }
+
     fun isServiceMajorityOk(passed: Int, total: Int): Boolean {
         if (total <= 0) return false
         return passed * 2 > total || (total == 1 && passed == 1)
