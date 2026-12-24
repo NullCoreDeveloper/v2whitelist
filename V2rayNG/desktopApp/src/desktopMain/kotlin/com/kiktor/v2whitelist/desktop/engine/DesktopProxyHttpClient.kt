@@ -235,6 +235,7 @@ object DesktopProxyHttpClient {
         coroutineScope {
             val winnerDeferred = CompletableDeferred<SubscriptionFetchResult>()
             var detectedHwidError: HwidResponseError? = null
+            var lastError: Throwable? = null
             val jobs = urls.map { url ->
                 launch {
                     try {
@@ -253,9 +254,12 @@ object DesktopProxyHttpClient {
                         }
                         if (value != null && value.content.isNotBlank()) {
                             winnerDeferred.complete(value)
+                        } else {
+                            res.exceptionOrNull()?.let { lastError = it }
                         }
                     } catch (_: CancellationException) {
-                    } catch (_: Exception) {
+                    } catch (e: Exception) {
+                        lastError = e
                     }
                 }
             }
@@ -267,7 +271,9 @@ object DesktopProxyHttpClient {
                     if (hwidErr != null) {
                         winnerDeferred.complete(SubscriptionFetchResult(content = "", hwidError = hwidErr))
                     } else {
-                        winnerDeferred.completeExceptionally(IllegalStateException("All mirrors failed (parallel SOCKS5)"))
+                        winnerDeferred.completeExceptionally(
+                            lastError ?: IllegalStateException("All mirrors failed (parallel SOCKS5)")
+                        )
                     }
                 }
             }
@@ -303,12 +309,13 @@ object DesktopProxyHttpClient {
                     if (res.isSuccess && value != null && value.content.isNotBlank()) {
                         return@coroutineScope Result.success(value)
                     }
+                    res.exceptionOrNull()?.let { lastError = it }
                 }
                 val hwidErr = detectedHwidError
                 if (hwidErr != null) {
                     Result.success(SubscriptionFetchResult(content = "", hwidError = hwidErr))
                 } else {
-                    Result.failure(IllegalStateException("All mirrors failed (SOCKS5)"))
+                    Result.failure(lastError ?: IllegalStateException("All mirrors failed (SOCKS5)"))
                 }
             }
         }

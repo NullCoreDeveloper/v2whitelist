@@ -126,6 +126,31 @@ interface AppStrings {
     val btnDismiss: String
     val noSubsText: String
     val subFailureBanner: String
+    val subErrZeroNodes: String
+    val subErrTimeout: String
+    val subErrNoNetwork: String
+    val subErrHwidLimit: String
+    val subErrHwidUnsupported: String
+    val subErrBlockedUrl: String
+    val subErrTooLarge: String
+    val subErrUnknown: String
+    fun formatSubError(code: String?): String? {
+        if (code.isNullOrBlank()) return null
+        if (code.startsWith("http_")) {
+            val httpCode = code.removePrefix("http_").toIntOrNull()
+            return if (httpCode != null) "HTTP $httpCode" else subErrUnknown
+        }
+        return when (code) {
+            "zero_nodes" -> subErrZeroNodes
+            "timeout" -> subErrTimeout
+            "no_network" -> subErrNoNetwork
+            "hwid_max_devices" -> subErrHwidLimit
+            "hwid_not_supported" -> subErrHwidUnsupported
+            "blocked_url" -> subErrBlockedUrl
+            "response_too_large" -> subErrTooLarge
+            else -> subErrUnknown
+        }
+    }
     val qrShowCode: String
     val noActiveServer: String
     val pingAsc: String
@@ -781,6 +806,14 @@ object StringsRu : AppStrings {
     override val btnDismiss: String = "Скрыть"
     override val noSubsText: String = "Нет подписок"
     override val subFailureBanner: String = "Сбой обновления: "
+    override val subErrZeroNodes: String = "0 узлов"
+    override val subErrTimeout: String = "таймаут"
+    override val subErrNoNetwork: String = "нет сети"
+    override val subErrHwidLimit: String = "лимит устройств HWID"
+    override val subErrHwidUnsupported: String = "сервер не поддерживает HWID"
+    override val subErrBlockedUrl: String = "некорректный URL"
+    override val subErrTooLarge: String = "слишком большой ответ"
+    override val subErrUnknown: String = "сбой загрузки"
     override val qrShowCode: String = "Показать QR код узла"
     override val noActiveServer: String = "Нет активного сервера"
     override val pingAsc: String = "⚡ Пинг ▲"
@@ -1421,6 +1454,14 @@ object StringsEn : AppStrings {
     override val btnDismiss: String = "Dismiss"
     override val noSubsText: String = "No subscriptions"
     override val subFailureBanner: String = "Update failed: "
+    override val subErrZeroNodes: String = "0 nodes"
+    override val subErrTimeout: String = "timeout"
+    override val subErrNoNetwork: String = "no network"
+    override val subErrHwidLimit: String = "HWID device limit"
+    override val subErrHwidUnsupported: String = "HWID not supported"
+    override val subErrBlockedUrl: String = "invalid URL"
+    override val subErrTooLarge: String = "response too large"
+    override val subErrUnknown: String = "fetch failed"
     override val qrShowCode: String = "Show node QR code"
     override val noActiveServer: String = "No active server"
     override val pingAsc: String = "⚡ Ping ▲"
@@ -2061,6 +2102,14 @@ object StringsZh : AppStrings {
     override val btnDismiss: String = "忽略"
     override val noSubsText: String = "无订阅"
     override val subFailureBanner: String = "更新失败: "
+    override val subErrZeroNodes: String = "0 个节点"
+    override val subErrTimeout: String = "超时"
+    override val subErrNoNetwork: String = "无网络"
+    override val subErrHwidLimit: String = "HWID 设备已达上限"
+    override val subErrHwidUnsupported: String = "不支持 HWID"
+    override val subErrBlockedUrl: String = "无效 URL"
+    override val subErrTooLarge: String = "响应过大"
+    override val subErrUnknown: String = "加载失败"
     override val qrShowCode: String = "显示节点二维码"
     override val noActiveServer: String = "无活动服务器"
     override val pingAsc: String = "⚡ 延迟 ▲"
@@ -2644,6 +2693,14 @@ object StringsFa : AppStrings {
     override val btnDismiss: String = "نادیده گرفتن"
     override val noSubsText: String = "بدون اشتراک"
     override val subFailureBanner: String = "خطا در به‌روزرسانی: "
+    override val subErrZeroNodes: String = "۰ نود"
+    override val subErrTimeout: String = "تایم‌اوت"
+    override val subErrNoNetwork: String = "بدون شبکه"
+    override val subErrHwidLimit: String = "محدودیت دستگاه HWID"
+    override val subErrHwidUnsupported: String = "عدم پشتیبانی HWID"
+    override val subErrBlockedUrl: String = "آدرس نامعتبر"
+    override val subErrTooLarge: String = "پاسخ بیش از حد بزرگ"
+    override val subErrUnknown: String = "خطای بارگذاری"
     override val qrShowCode: String = "نمایش کد QR سرور"
     override val noActiveServer: String = "سرور فعالی وجود ندارد"
     override val pingAsc: String = "⚡ پینگ ▲"

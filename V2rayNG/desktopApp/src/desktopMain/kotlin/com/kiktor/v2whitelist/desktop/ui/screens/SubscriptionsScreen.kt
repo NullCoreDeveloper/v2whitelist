@@ -667,10 +667,13 @@ private fun SubscriptionCard(
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
 
                     if (sub.lastUpdateFailed) {
+                        val reason = strings.formatSubError(sub.lastUpdateError)
+                        val badgeText = if (reason != null) "${strings.error}: $reason" else strings.error
                         Spacer(Modifier.width(8.dp))
                         Surface(
                             shape = RoundedCornerShape(4.dp),
@@ -678,10 +681,12 @@ private fun SubscriptionCard(
                             border = BorderStroke(1.dp, AccentRed.copy(alpha = 0.35f))
                         ) {
                             Text(
-                                text = strings.error,
+                                text = badgeText,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = AccentRed,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                             )
                         }

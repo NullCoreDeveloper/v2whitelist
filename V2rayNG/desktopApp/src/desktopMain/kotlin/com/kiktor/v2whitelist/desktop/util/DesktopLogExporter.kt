@@ -189,9 +189,10 @@ object DesktopLogExporter {
                 val isPersonal = PersonalServersConfig.isPersonalServer(sub.id)
                 val serverCount = allServers.count { it.second.subscriptionId == sub.id || it.second.subscriptionId == sub.name }
                 val updatedStr = if (sub.lastUpdated > 0L) subTimeFmt.format(Date(sub.lastUpdated)) else "never"
+                val errSuffix = sub.lastUpdateError?.takeIf { it.isNotBlank() }?.let { ", error=$it" }.orEmpty()
                 sb.appendLine(
                     "- name='${sub.name}', enabled=${sub.enabled}, personal=$isPersonal, " +
-                        "servers=$serverCount, lastUpdated=$updatedStr, failed=${sub.lastUpdateFailed}"
+                        "servers=$serverCount, lastUpdated=$updatedStr, failed=${sub.lastUpdateFailed}$errSuffix"
                 )
             }
         }

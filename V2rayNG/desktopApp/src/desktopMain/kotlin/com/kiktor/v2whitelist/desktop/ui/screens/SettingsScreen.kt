@@ -1861,7 +1861,13 @@ fun SettingsScreen(
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Text("${subServers.size} серв.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             if (sub.lastUpdateFailed) {
-                                                Text(" • ${strings.subFailureBanner.trimEnd(':', ' ')}", fontSize = 11.sp, color = AccentRed)
+                                                val reason = strings.formatSubError(sub.lastUpdateError)
+                                                val errText = if (reason != null) {
+                                                    "${strings.subFailureBanner.trimEnd(':', ' ')} ($reason)"
+                                                } else {
+                                                    strings.subFailureBanner.trimEnd(':', ' ')
+                                                }
+                                                Text(" • $errText", fontSize = 11.sp, color = AccentRed)
                                             }
                                         }
                                     }

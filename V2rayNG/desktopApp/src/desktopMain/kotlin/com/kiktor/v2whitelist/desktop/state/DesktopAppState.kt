@@ -1960,6 +1960,203 @@ class DesktopAppState(
         }
     }
 
+    private data class SubFetchOutcome(
+        val fetchValue: com.kiktor.v2whitelist.core.subscription.network.SubscriptionFetchResult?,
+        val parsed: List<com.kiktor.v2whitelist.core.model.ProfileItem>,
+        val errorCode: String?,
+        val errorDetail: String?
+    )
+
+    private suspend fun fetchAndParseSubscriptionWithRetry(
+        sub: CustomSubData,
+        mirrors: List<String>,
+        ua: String,
+        proxyP: Int,
+        directOnly: Boolean,
+        onlyViaProxy: Boolean,
+        useYandex: Boolean
+    ): SubFetchOutcome {
+        val retryDelaysMs = longArrayOf(1500L, 3000L)
+        val maxAttempts = retryDelaysMs.size + 1
+        val subHeadersProvider = subscriptionHeadersProvider(sub)
+        val creds = if (directOnly) null else activeProxyCredentials()
+        val usedVpnRoute = !directOnly && coreState.value == DesktopCoreState.RUNNING && (creds != null || proxyP > 0)
+
+        fun parseAndFilter(content: String): Pair<Int, List<com.kiktor.v2whitelist.core.model.ProfileItem>> {
+            val rawParsed = SubscriptionParser.parse(content)
+            var filtered = rawParsed
+            if (sub.filter.isNotBlank()) {
+                try {
+                    val filterRegex = Regex(sub.filter)
+                    filtered = rawParsed.filter { !filterRegex.containsMatchIn(it.remarks) }
+                } catch (_: Exception) {}
+            }
+            for (p in filtered) {
+                p.subscriptionId = sub.id
+            }
+            return rawParsed.size to filtered
+        }
+
+        var lastOutcome = SubFetchOutcome(
+            fetchValue = null,
+            parsed = emptyList(),
+            errorCode = com.kiktor.v2whitelist.core.subscription.network.SubscriptionErrorClassifier.UNKNOWN,
+            errorDetail = "Ошибка загрузки"
+        )
+        var auditRecorded = false
+
+        for (attempt in 0 until maxAttempts) {
+            var result = if (useYandex && !onlyViaProxy) {
+                fetchViaYandexFirstMirror(mirrors, ua, timeoutMs = 12000L)
+                    .map { com.kiktor.v2whitelist.core.subscription.network.SubscriptionFetchResult(it) }
+            } else if (!directOnly && coreState.value == DesktopCoreState.RUNNING && creds != null) {
+                com.kiktor.v2whitelist.desktop.engine.DesktopProxyHttpClient.fetchParallelWithMeta(
+                    urls = mirrors,
+                    userAgent = ua,
+                    socksPort = socksPort.value,
+                    proxyUser = creds.first,
+                    proxyPass = creds.second,
+                    timeoutMs = 12000L,
+                    extraHeadersProvider = subHeadersProvider
+                )
+            } else {
+                SubscriptionFetcher.fetchParallelWithMeta(
+                    urls = mirrors,
+                    userAgent = ua,
+                    httpProxyHost = "127.0.0.1",
+                    httpProxyPort = proxyP,
+                    timeoutMs = 12000L,
+                    extraHeadersProvider = subHeadersProvider
+                )
+            }
+
+            var fetchValue = result.getOrNull()
+            var hwidErr = fetchValue?.hwidError
+            var rawParsedCount = 0
+            var parsed: List<com.kiktor.v2whitelist.core.model.ProfileItem> = emptyList()
+
+            if (hwidErr == null && result.isSuccess && fetchValue != null) {
+                val (rawCount, filteredList) = parseAndFilter(fetchValue.content)
+                rawParsedCount = rawCount
+                parsed = filteredList
+            }
+
+            if (parsed.isNotEmpty()) {
+                ServiceNetworkAuditLog.record(
+                    ServiceNetworkModule.SUBSCRIPTION,
+                    mirrors.first(),
+                    if (usedVpnRoute) NetworkAuditRoute.VPN else NetworkAuditRoute.DIRECT,
+                    NetworkAuditStatus.OK,
+                    sub.name
+                )
+                return SubFetchOutcome(fetchValue = fetchValue, parsed = parsed, errorCode = null, errorDetail = null)
+            }
+
+            if (hwidErr != null) {
+                ServiceNetworkAuditLog.record(
+                    ServiceNetworkModule.SUBSCRIPTION,
+                    mirrors.first(),
+                    if (usedVpnRoute) NetworkAuditRoute.VPN else NetworkAuditRoute.DIRECT,
+                    NetworkAuditStatus.ERROR,
+                    sub.name
+                )
+                return SubFetchOutcome(
+                    fetchValue = fetchValue,
+                    parsed = emptyList(),
+                    errorCode = com.kiktor.v2whitelist.core.subscription.network.SubscriptionErrorClassifier.classifyHwid(hwidErr),
+                    errorDetail = formatHwidErrorMessage(sub.name, hwidErr)
+                )
+            }
+
+            // Fallback через Яндекс.Переводчик при сбое ИЛИ пустом ответе (0 узлов), на последней попытке перед сдачей или сразу при сбое
+            val canTryYandex = !onlyViaProxy &&
+                yandexTranslateUpdateEnabled.value &&
+                !useYandex &&
+                coreState.value != DesktopCoreState.RUNNING
+            if (canTryYandex && (result.isFailure || rawParsedCount == 0) && attempt == maxAttempts - 1) {
+                GeekModeLogger.log("Subscriptions", "${sub.name}: прямой запрос не дал узлов, попытка через Яндекс.Переводчик...")
+                val yandexRes = fetchViaYandexFirstMirror(mirrors, ua, timeoutMs = 12000L)
+                    .map { com.kiktor.v2whitelist.core.subscription.network.SubscriptionFetchResult(it) }
+                ServiceNetworkAuditLog.record(
+                    ServiceNetworkModule.SUBSCRIPTION,
+                    "translate.yandex.ru",
+                    NetworkAuditRoute.DIRECT,
+                    if (yandexRes.isSuccess) NetworkAuditStatus.OK else NetworkAuditStatus.ERROR,
+                    "${sub.name} (Yandex)"
+                )
+                auditRecorded = true
+                if (yandexRes.isSuccess) {
+                    val yandexVal = yandexRes.getOrNull()
+                    val (yRawCount, yFiltered) = parseAndFilter(yandexVal?.content.orEmpty())
+                    if (yFiltered.isNotEmpty()) {
+                        return SubFetchOutcome(
+                            fetchValue = yandexVal,
+                            parsed = yFiltered,
+                            errorCode = null,
+                            errorDetail = null
+                        )
+                    }
+                    if (result.isFailure && yRawCount == 0) {
+                        result = yandexRes
+                        fetchValue = yandexVal
+                        rawParsedCount = yRawCount
+                        parsed = yFiltered
+                    }
+                }
+            }
+
+            // Если сервер вернул узлы, но пользовательский regex-фильтр отсёк все — не ретраим
+            if (result.isSuccess && rawParsedCount > 0 && parsed.isEmpty()) {
+                return SubFetchOutcome(
+                    fetchValue = fetchValue,
+                    parsed = emptyList(),
+                    errorCode = com.kiktor.v2whitelist.core.subscription.network.SubscriptionErrorClassifier.ZERO_NODES,
+                    errorDetail = "все узлы отфильтрованы"
+                )
+            }
+
+            val errCode = if (result.isSuccess) {
+                com.kiktor.v2whitelist.core.subscription.network.SubscriptionErrorClassifier.ZERO_NODES
+            } else {
+                com.kiktor.v2whitelist.core.subscription.network.SubscriptionErrorClassifier.classify(result.exceptionOrNull())
+            }
+            val errDetail = if (result.isSuccess) {
+                "сервер не вернул узлов (0)"
+            } else {
+                result.exceptionOrNull()?.message ?: "Ошибка загрузки"
+            }
+
+            lastOutcome = SubFetchOutcome(
+                fetchValue = fetchValue,
+                parsed = emptyList(),
+                errorCode = errCode,
+                errorDetail = errDetail
+            )
+
+            val canRetry = attempt < retryDelaysMs.size &&
+                com.kiktor.v2whitelist.core.subscription.network.SubscriptionErrorClassifier.isRetryableCode(errCode)
+            if (!canRetry) break
+
+            val delayMs = retryDelaysMs[attempt]
+            GeekModeLogger.log(
+                "Subscriptions",
+                "${sub.name}: временная ошибка ($errCode), повтор ${attempt + 2}/$maxAttempts через ${delayMs}мс..."
+            )
+            delay(delayMs)
+        }
+
+        if (!auditRecorded) {
+            ServiceNetworkAuditLog.record(
+                ServiceNetworkModule.SUBSCRIPTION,
+                mirrors.first(),
+                if (usedVpnRoute) NetworkAuditRoute.VPN else NetworkAuditRoute.DIRECT,
+                NetworkAuditStatus.ERROR,
+                sub.name
+            )
+        }
+        return lastOutcome
+    }
+
     fun updateAllActiveSubscriptions() {
         if (_isUpdatingSub.value) return
         scope.launch {
@@ -2023,128 +2220,72 @@ class DesktopAppState(
 
                                 GeekModeLogger.log("Subscriptions", "Загрузка: ${sub.name} (зеркал: ${mirrors.size})")
 
-                                val subHeadersProvider = subscriptionHeadersProvider(sub)
-                                val creds = if (directOnly) null else activeProxyCredentials()
-                                val usedVpnRoute = !directOnly && coreState.value == DesktopCoreState.RUNNING && (creds != null || proxyP > 0)
-                                var result = if (useYandex && !onlyViaProxy) {
-                                    fetchViaYandexFirstMirror(mirrors, ua, timeoutMs = 12000L)
-                                        .map { com.kiktor.v2whitelist.core.subscription.network.SubscriptionFetchResult(it) }
-                                } else if (!directOnly && coreState.value == DesktopCoreState.RUNNING && creds != null) {
-                                    com.kiktor.v2whitelist.desktop.engine.DesktopProxyHttpClient.fetchParallelWithMeta(
-                                        urls = mirrors,
-                                        userAgent = ua,
-                                        socksPort = socksPort.value,
-                                        proxyUser = creds.first,
-                                        proxyPass = creds.second,
-                                        timeoutMs = 12000L,
-                                        extraHeadersProvider = subHeadersProvider
-                                    )
-                                } else {
-                                    SubscriptionFetcher.fetchParallelWithMeta(
-                                        urls = mirrors,
-                                        userAgent = ua,
-                                        httpProxyHost = "127.0.0.1",
-                                        httpProxyPort = proxyP,
-                                        timeoutMs = 12000L,
-                                        extraHeadersProvider = subHeadersProvider
-                                    )
-                                }
-                                ServiceNetworkAuditLog.record(
-                                    ServiceNetworkModule.SUBSCRIPTION,
-                                    mirrors.first(),
-                                    if (usedVpnRoute) NetworkAuditRoute.VPN else NetworkAuditRoute.DIRECT,
-                                    if (result.isSuccess) NetworkAuditStatus.OK else NetworkAuditStatus.ERROR,
-                                    sub.name
+                                val outcome = fetchAndParseSubscriptionWithRetry(
+                                    sub = sub,
+                                    mirrors = mirrors,
+                                    ua = ua,
+                                    proxyP = proxyP,
+                                    directOnly = directOnly,
+                                    onlyViaProxy = onlyViaProxy,
+                                    useYandex = useYandex
                                 )
 
-                                if (result.isFailure && !onlyViaProxy && yandexTranslateUpdateEnabled.value && !useYandex && coreState.value != DesktopCoreState.RUNNING) {
-                                    GeekModeLogger.log("Subscriptions", "${sub.name}: прямой запрос не удался, попытка через Яндекс.Переводчик...")
-                                    result = fetchViaYandexFirstMirror(mirrors, ua, timeoutMs = 12000L)
-                                        .map { com.kiktor.v2whitelist.core.subscription.network.SubscriptionFetchResult(it) }
-                                    ServiceNetworkAuditLog.record(
-                                        ServiceNetworkModule.SUBSCRIPTION,
-                                        "translate.yandex.ru",
-                                        NetworkAuditRoute.DIRECT,
-                                        if (result.isSuccess) NetworkAuditStatus.OK else NetworkAuditStatus.ERROR,
-                                        "${sub.name} (Yandex)"
-                                    )
-                                }
-
-                                // Парсинг и фильтрация выполняются параллельно вне блокировки
-                                val fetchValue = result.getOrNull()
                                 var batch: List<Pair<String, com.kiktor.v2whitelist.core.model.ProfileItem>> = emptyList()
                                 var oldForSub: List<String> = emptyList()
-                                if (result.isSuccess && fetchValue != null) {
-                                    val content = fetchValue.content
-                                    var parsed = SubscriptionParser.parse(content)
-
-                                    if (sub.filter.isNotBlank()) {
-                                        try {
-                                            val filterRegex = Regex(sub.filter)
-                                            parsed = parsed.filter { !filterRegex.containsMatchIn(it.remarks) }
-                                        } catch (_: Exception) {}
-                                    }
-
-                                    for (p in parsed) {
-                                        p.subscriptionId = sub.id
-                                    }
-
-                                    if (parsed.isNotEmpty()) {
-                                        oldForSub = snapshotServers.filter {
-                                            it.second.subscriptionId == sub.id || it.second.subscriptionId == sub.name
-                                        }.map { it.first }
-                                        batch = parsed.map { generateStableServerGuid(it) to it }
-                                    }
+                                if (outcome.parsed.isNotEmpty()) {
+                                    oldForSub = snapshotServers.filter {
+                                        it.second.subscriptionId == sub.id || it.second.subscriptionId == sub.name
+                                    }.map { it.first }
+                                    batch = outcome.parsed.map { generateStableServerGuid(it) to it }
                                 }
 
                                 synchronized(updatedSubsLock) {
                                     val subIdx = updatedSubsList.indexOfFirst { it.id == sub.id }
-                                    val userInfo = fetchValue?.userInfo
-                                    val hwidErr = fetchValue?.hwidError
+                                    val userInfo = outcome.fetchValue?.userInfo
+                                    val hwidErr = outcome.fetchValue?.hwidError
                                     if (hwidErr != null) {
-                                        val msg = formatHwidErrorMessage(sub.name, hwidErr)
+                                        val msg = outcome.errorDetail ?: formatHwidErrorMessage(sub.name, hwidErr)
                                         GeekModeLogger.log("Subscriptions", msg)
                                         clipboardNotice.value = msg
                                         if (subIdx >= 0) {
-                                            updatedSubsList[subIdx] = updatedSubsList[subIdx].copy(lastUpdateFailed = true)
+                                            updatedSubsList[subIdx] = updatedSubsList[subIdx].copy(
+                                                lastUpdateFailed = true,
+                                                lastUpdateError = outcome.errorCode
+                                            )
                                         }
-                                    } else if (result.isSuccess) {
-                                        if (batch.isNotEmpty()) {
-                                            pendingBatches.add(oldForSub to batch)
-                                            if (subIdx >= 0) {
-                                                val prev = updatedSubsList[subIdx]
-                                                updatedSubsList[subIdx] = prev.copy(
-                                                    lastUpdated = System.currentTimeMillis(),
-                                                    lastUpdateFailed = false,
-                                                    uploadBytes = userInfo?.uploadBytes ?: prev.uploadBytes,
-                                                    downloadBytes = userInfo?.downloadBytes ?: prev.downloadBytes,
-                                                    totalBytes = userInfo?.totalBytes ?: prev.totalBytes,
-                                                    expireTimestampSec = userInfo?.expireTimestampSec ?: prev.expireTimestampSec
-                                                )
-                                            }
-                                            GeekModeLogger.log("Subscriptions", "${sub.name}: +${batch.size} узлов")
-                                        } else {
-                                            GeekModeLogger.log("Subscriptions", "${sub.name}: сервер не вернул узлов (0). Сохранены прежние узлы.")
-                                            if (subIdx >= 0) {
-                                                val prev = updatedSubsList[subIdx]
-                                                updatedSubsList[subIdx] = prev.copy(
-                                                    lastUpdateFailed = true,
-                                                    uploadBytes = userInfo?.uploadBytes ?: prev.uploadBytes,
-                                                    downloadBytes = userInfo?.downloadBytes ?: prev.downloadBytes,
-                                                    totalBytes = userInfo?.totalBytes ?: prev.totalBytes,
-                                                    expireTimestampSec = userInfo?.expireTimestampSec ?: prev.expireTimestampSec
-                                                )
-                                            }
+                                    } else if (batch.isNotEmpty()) {
+                                        pendingBatches.add(oldForSub to batch)
+                                        if (subIdx >= 0) {
+                                            val prev = updatedSubsList[subIdx]
+                                            updatedSubsList[subIdx] = prev.copy(
+                                                lastUpdated = System.currentTimeMillis(),
+                                                lastUpdateFailed = false,
+                                                lastUpdateError = null,
+                                                uploadBytes = userInfo?.uploadBytes ?: prev.uploadBytes,
+                                                downloadBytes = userInfo?.downloadBytes ?: prev.downloadBytes,
+                                                totalBytes = userInfo?.totalBytes ?: prev.totalBytes,
+                                                expireTimestampSec = userInfo?.expireTimestampSec ?: prev.expireTimestampSec
+                                            )
                                         }
+                                        GeekModeLogger.log("Subscriptions", "${sub.name}: +${batch.size} узлов")
                                     } else {
-                                        val err = result.exceptionOrNull()?.message ?: "Ошибка загрузки"
                                         val existingCount = snapshotServers.count {
                                             it.second.subscriptionId == sub.id || it.second.subscriptionId == sub.name
                                         }
-                                        GeekModeLogger.log("Subscriptions", "${sub.name}: сбой ($err). Ранее полученные серверы сохранены ($existingCount узлов).")
+                                        val errDetail = outcome.errorDetail ?: "Ошибка загрузки"
+                                        GeekModeLogger.log(
+                                            "Subscriptions",
+                                            "${sub.name}: сбой ($errDetail). Ранее полученные серверы сохранены ($existingCount узлов)."
+                                        )
                                         if (subIdx >= 0) {
-                                            updatedSubsList[subIdx] = updatedSubsList[subIdx].copy(
-                                                lastUpdateFailed = true
+                                            val prev = updatedSubsList[subIdx]
+                                            updatedSubsList[subIdx] = prev.copy(
+                                                lastUpdateFailed = true,
+                                                lastUpdateError = outcome.errorCode,
+                                                uploadBytes = userInfo?.uploadBytes ?: prev.uploadBytes,
+                                                downloadBytes = userInfo?.downloadBytes ?: prev.downloadBytes,
+                                                totalBytes = userInfo?.totalBytes ?: prev.totalBytes,
+                                                expireTimestampSec = userInfo?.expireTimestampSec ?: prev.expireTimestampSec
                                             )
                                         }
                                     }
@@ -2182,130 +2323,103 @@ class DesktopAppState(
         scope.launch {
             GeekModeLogger.log("Subscriptions", "Обновление подписки: ${targetSub.name}...")
             try {
-                if (subscriptionUpdateOnlyViaProxy.value && coreState.value != DesktopCoreState.RUNNING) {
+                val subRoutePolicy = networkPolicy.value.subRoutePolicy
+                val onlyViaProxy = subRoutePolicy == ServiceRoutePolicy.VPN_ONLY
+                val directOnly = subRoutePolicy == ServiceRoutePolicy.DIRECT_ONLY
+                if (onlyViaProxy && coreState.value != DesktopCoreState.RUNNING) {
+                    ServiceNetworkAuditLog.record(
+                        ServiceNetworkModule.SUBSCRIPTION,
+                        targetSub.name,
+                        NetworkAuditRoute.BLOCKED,
+                        NetworkAuditStatus.BLOCKED_BY_POLICY,
+                        "VPN_ONLY without active VPN"
+                    )
                     GeekModeLogger.log(
                         "Subscriptions",
-                        "Обновление ${targetSub.name} отменено: включена опция «Обновлять подписки только через VPN», но VPN сейчас не запущен."
+                        "Обновление ${targetSub.name} отменено: включена политика «Только через VPN», но VPN сейчас не запущен."
                     )
-                    updatingSubIds.value = updatingSubIds.value - subId
                     onComplete?.invoke(false, 0)
                     return@launch
                 }
 
-                val proxyP = if (coreState.value == DesktopCoreState.RUNNING) httpPort.value else 0
+                val proxyP = if (!directOnly && coreState.value == DesktopCoreState.RUNNING) httpPort.value else 0
                 val ua = subscriptionUserAgent.value.takeIf { it.isNotBlank() } ?: "v2rayNG/1.10.x"
                 val isBsMode = networkStatus.value == NetworkStatusChecker.STATUS_WHITELIST_ONLY
                 val useYandex = yandexTranslateUpdateEnabled.value && isBsMode && coreState.value != DesktopCoreState.RUNNING
 
                 val mirrors = SubscriptionFetcher.parseMirrors(targetSub.url)
                 if (mirrors.isEmpty()) {
-                    updatingSubIds.value = updatingSubIds.value - subId
                     onComplete?.invoke(false, 0)
                     return@launch
                 }
 
-                val subHeadersProvider = subscriptionHeadersProvider(targetSub)
-                val creds = activeProxyCredentials()
-                var result = if (useYandex) {
-                    fetchViaYandexFirstMirror(mirrors, ua, timeoutMs = 12000L)
-                        .map { com.kiktor.v2whitelist.core.subscription.network.SubscriptionFetchResult(it) }
-                } else if (coreState.value == DesktopCoreState.RUNNING && creds != null) {
-                    com.kiktor.v2whitelist.desktop.engine.DesktopProxyHttpClient.fetchParallelWithMeta(
-                        urls = mirrors,
-                        userAgent = ua,
-                        socksPort = socksPort.value,
-                        proxyUser = creds.first,
-                        proxyPass = creds.second,
-                        timeoutMs = 12000L,
-                        extraHeadersProvider = subHeadersProvider
-                    )
-                } else {
-                    SubscriptionFetcher.fetchParallelWithMeta(
-                        urls = mirrors,
-                        userAgent = ua,
-                        httpProxyHost = "127.0.0.1",
-                        httpProxyPort = proxyP,
-                        timeoutMs = 12000L,
-                        extraHeadersProvider = subHeadersProvider
-                    )
-                }
-
-                if (result.isFailure && yandexTranslateUpdateEnabled.value && !useYandex && coreState.value != DesktopCoreState.RUNNING) {
-                    GeekModeLogger.log("Subscriptions", "${targetSub.name}: прямой запрос не удался, попытка через Яндекс.Переводчик...")
-                    result = fetchViaYandexFirstMirror(mirrors, ua, timeoutMs = 12000L)
-                        .map { com.kiktor.v2whitelist.core.subscription.network.SubscriptionFetchResult(it) }
-                }
+                val outcome = fetchAndParseSubscriptionWithRetry(
+                    sub = targetSub,
+                    mirrors = mirrors,
+                    ua = ua,
+                    proxyP = proxyP,
+                    directOnly = directOnly,
+                    onlyViaProxy = onlyViaProxy,
+                    useYandex = useYandex
+                )
 
                 val updatedSubsList = _subscriptions.value.toMutableList()
                 val subIdx = updatedSubsList.indexOfFirst { it.id == subId }
+                val userInfo = outcome.fetchValue?.userInfo
+                val hwidErr = outcome.fetchValue?.hwidError
+                val parsed = outcome.parsed
 
-                val hwidErr = result.getOrNull()?.hwidError
                 if (hwidErr != null) {
-                    val msg = formatHwidErrorMessage(targetSub.name, hwidErr)
+                    val msg = outcome.errorDetail ?: formatHwidErrorMessage(targetSub.name, hwidErr)
                     if (subIdx >= 0) {
-                        updatedSubsList[subIdx] = updatedSubsList[subIdx].copy(lastUpdateFailed = true)
+                        updatedSubsList[subIdx] = updatedSubsList[subIdx].copy(
+                            lastUpdateFailed = true,
+                            lastUpdateError = outcome.errorCode
+                        )
                     }
                     _subscriptions.value = updatedSubsList
                     saveSubscriptionsToStorage(updatedSubsList)
                     GeekModeLogger.log("Subscriptions", msg)
                     clipboardNotice.value = msg
                     onComplete?.invoke(false, 0)
-                } else if (result.isSuccess) {
-                    val fetchValue = result.getOrNull()
-                    val content = fetchValue?.content.orEmpty()
-                    val userInfo = fetchValue?.userInfo
-                    var parsed = SubscriptionParser.parse(content)
+                } else if (parsed.isNotEmpty()) {
+                    val currentServers = serverRepo.serversFlow.value
+                    val oldForSub = currentServers.filter {
+                        it.second.subscriptionId == targetSub.id || it.second.subscriptionId == targetSub.name
+                    }.map { it.first }
 
-                    if (targetSub.filter.isNotBlank()) {
-                        try {
-                            val filterRegex = Regex(targetSub.filter)
-                            parsed = parsed.filter { !filterRegex.containsMatchIn(it.remarks) }
-                        } catch (_: Exception) {}
-                    }
+                    val prevExitUrl = customEndpointUrl.value.trim()
+                    val prevExitParsed = if (prevExitUrl.isNotBlank()) com.kiktor.v2whitelist.core.config.UniversalConfigParser.parse(prevExitUrl) else null
+                    val prevPersonalSelected = personalSelectedGuid.value
 
-                    for (p in parsed) {
-                        p.subscriptionId = targetSub.id
-                    }
+                    val batch = parsed.map { generateStableServerGuid(it) to it }
+                    serverRepo.replaceSubscriptionsBatch(listOf(oldForSub to batch), deduplicate = true)
+                    _selectedGuid.value = serverRepo.getSelectedServerGuid()
 
-                    if (parsed.isNotEmpty()) {
-                        val currentServers = serverRepo.serversFlow.value
-                        val oldForSub = currentServers.filter {
-                            it.second.subscriptionId == targetSub.id || it.second.subscriptionId == targetSub.name
-                        }.map { it.first }
-
-                        val prevExitUrl = customEndpointUrl.value.trim()
-                        val prevExitParsed = if (prevExitUrl.isNotBlank()) com.kiktor.v2whitelist.core.config.UniversalConfigParser.parse(prevExitUrl) else null
-                        val prevPersonalSelected = personalSelectedGuid.value
-
-                        val batch = parsed.map { generateStableServerGuid(it) to it }
-                        serverRepo.replaceSubscriptionsBatch(listOf(oldForSub to batch), deduplicate = true)
-                        _selectedGuid.value = serverRepo.getSelectedServerGuid()
-
-                        // Восстановление выбранного личного сервера при обновлении подписки
-                        if (prevPersonalSelected.isNotBlank() && oldForSub.contains(prevPersonalSelected)) {
-                            val oldProfile = currentServers.firstOrNull { it.first == prevPersonalSelected }?.second
-                            val matchedInBatch = batch.firstOrNull { (_, p) ->
-                                (oldProfile != null && p.server.equals(oldProfile.server, ignoreCase = true) && p.serverPort == oldProfile.serverPort && p.remarks == oldProfile.remarks) ||
-                                (oldProfile != null && p.server.equals(oldProfile.server, ignoreCase = true) && p.serverPort == oldProfile.serverPort)
-                            }
-                            if (matchedInBatch != null) {
-                                personalSelectedGuid.value = matchedInBatch.first
-                                settingsRepo.setString("pref_personal_selected_guid", matchedInBatch.first)
-                            }
+                    // Восстановление выбранного личного сервера при обновлении подписки
+                    if (prevPersonalSelected.isNotBlank() && oldForSub.contains(prevPersonalSelected)) {
+                        val oldProfile = currentServers.firstOrNull { it.first == prevPersonalSelected }?.second
+                        val matchedInBatch = batch.firstOrNull { (_, p) ->
+                            (oldProfile != null && p.server.equals(oldProfile.server, ignoreCase = true) && p.serverPort == oldProfile.serverPort && p.remarks == oldProfile.remarks) ||
+                            (oldProfile != null && p.server.equals(oldProfile.server, ignoreCase = true) && p.serverPort == oldProfile.serverPort)
                         }
+                        if (matchedInBatch != null) {
+                            personalSelectedGuid.value = matchedInBatch.first
+                            settingsRepo.setString("pref_personal_selected_guid", matchedInBatch.first)
+                        }
+                    }
 
-                        // Восстановление выходного узла при обновлении доверенной подписки
-                        if (useCustomEndpoint.value && prevExitUrl.isNotBlank()) {
-                            val matchedExitInBatch = batch.firstOrNull { (_, p) ->
-                                com.kiktor.v2whitelist.core.config.UniversalConfigParser.toUri(p) == prevExitUrl ||
-                                (prevExitParsed != null && !p.server.isNullOrBlank() && p.server.equals(prevExitParsed.server, ignoreCase = true) && p.serverPort == prevExitParsed.serverPort)
-                            }
-                            if (matchedExitInBatch != null) {
-                                val newUri = com.kiktor.v2whitelist.core.config.UniversalConfigParser.toUri(matchedExitInBatch.second) ?: prevExitUrl
-                                customEndpointUrl.value = newUri
-                                settingsRepo.setString("pref_custom_endpoint_url", newUri)
-                                settingsRepo.setBoolean("pref_custom_endpoint_enabled", true)
-                            }
+                    // Восстановление выходного узла при обновлении доверенной подписки
+                    if (useCustomEndpoint.value && prevExitUrl.isNotBlank()) {
+                        val matchedExitInBatch = batch.firstOrNull { (_, p) ->
+                            com.kiktor.v2whitelist.core.config.UniversalConfigParser.toUri(p) == prevExitUrl ||
+                            (prevExitParsed != null && !p.server.isNullOrBlank() && p.server.equals(prevExitParsed.server, ignoreCase = true) && p.serverPort == prevExitParsed.serverPort)
+                        }
+                        if (matchedExitInBatch != null) {
+                            val newUri = com.kiktor.v2whitelist.core.config.UniversalConfigParser.toUri(matchedExitInBatch.second) ?: prevExitUrl
+                            customEndpointUrl.value = newUri
+                            settingsRepo.setString("pref_custom_endpoint_url", newUri)
+                            settingsRepo.setBoolean("pref_custom_endpoint_enabled", true)
                         }
                     }
 
@@ -2314,6 +2428,7 @@ class DesktopAppState(
                         updatedSubsList[subIdx] = prev.copy(
                             lastUpdated = System.currentTimeMillis(),
                             lastUpdateFailed = false,
+                            lastUpdateError = null,
                             uploadBytes = userInfo?.uploadBytes ?: prev.uploadBytes,
                             downloadBytes = userInfo?.downloadBytes ?: prev.downloadBytes,
                             totalBytes = userInfo?.totalBytes ?: prev.totalBytes,
@@ -2326,15 +2441,27 @@ class DesktopAppState(
                     GeekModeLogger.log("Subscriptions", "${targetSub.name}: успешно обновлена, получено +${parsed.size} узлов")
                     onComplete?.invoke(true, parsed.size)
                 } else {
-                    val err = result.exceptionOrNull()?.message ?: "Ошибка загрузки"
+                    val errDetail = outcome.errorDetail ?: "Ошибка загрузки"
+                    val existingCount = serverRepo.serversFlow.value.count {
+                        it.second.subscriptionId == targetSub.id || it.second.subscriptionId == targetSub.name
+                    }
                     if (subIdx >= 0) {
-                        updatedSubsList[subIdx] = updatedSubsList[subIdx].copy(
-                            lastUpdateFailed = true
+                        val prev = updatedSubsList[subIdx]
+                        updatedSubsList[subIdx] = prev.copy(
+                            lastUpdateFailed = true,
+                            lastUpdateError = outcome.errorCode,
+                            uploadBytes = userInfo?.uploadBytes ?: prev.uploadBytes,
+                            downloadBytes = userInfo?.downloadBytes ?: prev.downloadBytes,
+                            totalBytes = userInfo?.totalBytes ?: prev.totalBytes,
+                            expireTimestampSec = userInfo?.expireTimestampSec ?: prev.expireTimestampSec
                         )
                     }
                     _subscriptions.value = updatedSubsList
                     saveSubscriptionsToStorage(updatedSubsList)
-                    GeekModeLogger.log("Subscriptions", "${targetSub.name}: сбой ($err)")
+                    GeekModeLogger.log(
+                        "Subscriptions",
+                        "${targetSub.name}: сбой ($errDetail). Ранее полученные серверы сохранены ($existingCount узлов)."
+                    )
                     onComplete?.invoke(false, 0)
                 }
             } catch (e: Exception) {
