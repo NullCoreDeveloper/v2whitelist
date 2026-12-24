@@ -14,7 +14,7 @@
     <meta property="og:title"
         content="ПроБел (v2whitelist) — Бесплатный VPN для обхода белых списков (БС) на Android и ПК">
     <meta property="og:description"
-        content="Бесплатный Open-Source клиент ПроБел для Android и ПК: сканер v2w-core, горячий резерв Multi-Tunnel, анализатор подписок ЭСАП и обход БС.">
+        content="Бесплатный Open-Source клиент ПроБел для Android и ПК: сканер v2w-core, Multi-Tunnel, ЭСАП, Сетевой контроль, «Спросить ИИ» и 10 тем оформления.">
     <meta property="og:image" content="https://nullcoredeveloper.github.io/v2whitelist/icon.png">
     <meta property="og:type" content="website">
     <meta property="og:url" content="https://nullcoredeveloper.github.io/v2whitelist/">
@@ -665,13 +665,13 @@
             <h1>Свободный интернет в <br><span class="gradient-text">одно нажатие</span></h1>
             <p class="hero-desc">
                 Кроссплатформенный клиент для Android и ПК (Windows, Linux, macOS) на базе ядра Xray и Kotlin
-                Multiplatform. Автоматически проверяет узлы Go-сканером v2w-core, держит резервные слоты в Multi-Tunnel,
-                обучается на статистике ЭСАП и пускает российские сервисы напрямую.
+                Multiplatform. Проверяет узлы Go-сканером v2w-core, держит резервные слоты в Multi-Tunnel, анализирует
+                подписки и стратегии в ЭСАП, даёт контроль над фоновой активностью и пускает российские сервисы напрямую.
             </p>
 
             <div class="cta-group">
                 <a href="#downloads" class="btn-primary" id="download-btn">
-                    <span id="hero-download-text">⚡ Скачать (<span class="version-tag">v1.3.3</span>)</span>
+                    <span id="hero-download-text">⚡ Скачать (<span class="version-tag">v1.3.4</span>)</span>
                 </a>
                 <a href="https://t.me/NullCoreDeveloper" class="btn-telegram" target="_blank">
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
@@ -686,7 +686,7 @@
             </div>
 
             <div class="version-info">
-                <span>Последняя версия: <strong class="version-tag">v1.3.3</strong></span>
+                <span>Последняя версия: <strong class="version-tag">v1.3.4</strong></span>
                 <span>•</span>
                 <span>Лицензия: <strong>GPL-3.0</strong></span>
                 <span>•</span>
@@ -706,9 +706,9 @@
                     <div class="card-icon">🎯</div>
                     <h3 class="card-title">Сканер v2w-core и проверка сервисов</h3>
                     <p class="card-desc">
-                        Потоковый TCP pre-check, честный сквозной HTTP 204, полная инспекция (--full-scan) с Exit IP и
-                        тестом сервисов, а также режим проверки «только живые» без повторного сканирования мёртвых
-                        узлов.
+                        Потоковый TCP pre-check с кэшем DNS, сквозной HTTP 204, многочастная случайная фрагментация,
+                        dial pacer и staggered hedging, полная инспекция (--full-scan) с Exit IP и режим проверки
+                        «только живые».
                     </p>
                 </div>
 
@@ -723,10 +723,11 @@
 
                 <div class="feature-card">
                     <div class="card-icon">📊</div>
-                    <h3 class="card-title">Анализатор качества ЭСАП</h3>
+                    <h3 class="card-title">ЭСАП и анализатор стратегий</h3>
                     <p class="card-desc">
-                        Накопительный рейтинг подписок, локаций/тегов и SNI раздельно для БС и ЧС по сглаженному
-                        проценту живых узлов, скорости и времени жизни сессии (ручное отключение не штрафует).
+                        Накопительный рейтинг подписок, локаций/тегов и SNI раздельно для БС и ЧС плюс статистика
+                        стратегий подключения v2w-core (pacer / hedge) по контексту сети — ручное отключение не
+                        штрафует.
                     </p>
                 </div>
 
@@ -735,17 +736,18 @@
                     <h3 class="card-title">Сплит-туннель на Android и ПК</h3>
                     <p class="card-desc">
                         Российские банки, Госуслуги, маркетплейсы, Яндекс и VK по умолчанию идут напрямую.
-                        Поддерживаются Per-App Proxy на Android и собственный TUN-драйвер v2w-tun + системный прокси на
-                        ПК.
+                        Поддерживаются Per-App Proxy на Android (фильтры Все / Пользовательские / Системные), v2w-tun и
+                        системный прокси на ПК.
                     </p>
                 </div>
 
                 <div class="feature-card">
                     <div class="card-icon">🔄</div>
-                    <h3 class="card-title">Mirror Racing, автосинхронизация и бэкапы</h3>
+                    <h3 class="card-title">Mirror Racing, токены и HWID</h3>
                     <p class="card-desc">
-                        Зеркала через «|», ежедневная синхронизация стандартных подписок с GitHub без затирания ручных
-                        правок, загрузка через Яндекс.Переводчик (SmartCaptcha) и защита от дублей при импорте.
+                        Зеркала через «|», синхронизация стандартных подписок с показом версии и ручным обновлением,
+                        Яндекс.Переводчик (SmartCaptcha), токены GitHub/GitLab, HWID для личных подписок и поиск по
+                        настройкам.
                     </p>
                 </div>
 
@@ -760,10 +762,19 @@
 
                 <div class="feature-card">
                     <div class="card-icon">🛠️</div>
-                    <h3 class="card-title">Geek Mode и диагностика</h3>
+                    <h3 class="card-title">Geek Mode и «Спросить ИИ»</h3>
                     <p class="card-desc">
-                        Топ-серверы с таймингами, внешний IP, дашборд ЭСАП, настройка DPI-параметров (SNI, Fragment) и
-                        экспорт диагностического ZIP-архива с автоматической маскировкой ключей и токенов.
+                        Топ-серверы, Exit IP, тест скорости текущего сервера, дашборд ЭСАП, маскировка токенов в логах,
+                        экспорт ZIP, снимок диагностики для ИИ и безопасные патчи PROBEL-PATCH-V1 (QR / буфер).
+                    </p>
+                </div>
+
+                <div class="feature-card">
+                    <div class="card-icon">🎛️</div>
+                    <h3 class="card-title">Сетевой контроль и 10 тем</h3>
+                    <p class="card-desc">
+                        Единые политики фоновой активности (Стандартный, Сдержанный, Минимальный, Пользовательский),
+                        защита VPN_ONLY, RAM audit log и 10 визуальных тем оформления с проверкой контраста WCAG 2.1 AA.
                     </p>
                 </div>
 
@@ -771,8 +782,9 @@
                     <div class="card-icon">🛡️</div>
                     <h3 class="card-title">Zero Telemetry и чистый FOSS</h3>
                     <p class="card-desc">
-                        Ноль рекламы и трекеров, исходники подписаны аппаратным ключом YubiKey, шифрование локальных
-                        данных (KeyStore / Argon2id+AES-GCM) и OTA-обновления с проверкой подписи и SHA-256.
+                        Ноль рекламы и трекеров, коммиты подписаны YubiKey, шифрование данных (KeyStore /
+                        Argon2id+AES-GCM), OTA с SHA-256 и build provenance attestations на релизных сборках GitHub
+                        Actions.
                     </p>
                 </div>
             </div>
@@ -794,7 +806,7 @@
                 <span>📱 Android</span>
             </h3>
             <div class="apk-list">
-                <a href="https://github.com/NullCoreDeveloper/v2whitelist/releases/download/v1.3.3/v2whitelist_1.3.3_arm64-v8a.apk"
+                <a href="https://github.com/NullCoreDeveloper/v2whitelist/releases/download/v1.3.4/v2whitelist_1.3.4_arm64-v8a.apk"
                     class="apk-item" id="apk-arm64">
                     <div class="apk-arch">
                         <span>arm64-v8a.apk</span>
@@ -803,7 +815,7 @@
                     <span class="apk-desc" id="apk-arm64-desc">Для современных смартфонов</span>
                 </a>
 
-                <a href="https://github.com/NullCoreDeveloper/v2whitelist/releases/download/v1.3.3/v2whitelist_1.3.3_universal.apk"
+                <a href="https://github.com/NullCoreDeveloper/v2whitelist/releases/download/v1.3.4/v2whitelist_1.3.4_universal.apk"
                     class="apk-item" id="apk-universal">
                     <div class="apk-arch">
                         <span>universal.apk</span>
@@ -811,7 +823,7 @@
                     <span class="apk-desc" id="apk-universal-desc">Универсальная сборка под все архитектуры</span>
                 </a>
 
-                <a href="https://github.com/NullCoreDeveloper/v2whitelist/releases/download/v1.3.3/v2whitelist_1.3.3-fdroid_arm64-v8a.apk"
+                <a href="https://github.com/NullCoreDeveloper/v2whitelist/releases/download/v1.3.4/v2whitelist_1.3.4-fdroid_arm64-v8a.apk"
                     class="apk-item" id="apk-fdroid-arm64">
                     <div class="apk-arch">
                         <span>fdroid_arm64.apk</span>
@@ -822,7 +834,7 @@
                         пакета)</span>
                 </a>
 
-                <a href="https://github.com/NullCoreDeveloper/v2whitelist/releases/download/v1.3.3/v2whitelist_1.3.3-fdroid_universal.apk"
+                <a href="https://github.com/NullCoreDeveloper/v2whitelist/releases/download/v1.3.4/v2whitelist_1.3.4-fdroid_universal.apk"
                     class="apk-item" id="apk-fdroid-universal">
                     <div class="apk-arch">
                         <span>fdroid_universal.apk</span>
@@ -839,7 +851,7 @@
                 <span>💻 ПК (Windows, Linux, macOS)</span>
             </h3>
             <div class="apk-list">
-                <a href="https://github.com/NullCoreDeveloper/v2whitelist/releases/download/v1.3.3/v2whitelist-1.3.3.msi"
+                <a href="https://github.com/NullCoreDeveloper/v2whitelist/releases/download/v1.3.4/v2whitelist-1.3.4.msi"
                     class="apk-item" id="pc-win-msi">
                     <div class="apk-arch">
                         <span>Windows MSI</span>
@@ -848,7 +860,7 @@
                     <span class="apk-desc" id="pc-win-msi-desc">Установщик со встроенной службой TUN</span>
                 </a>
 
-                <a href="https://github.com/NullCoreDeveloper/v2whitelist/releases/download/v1.3.3/v2whitelist-1.3.3-windows-x64-portable.zip"
+                <a href="https://github.com/NullCoreDeveloper/v2whitelist/releases/download/v1.3.4/v2whitelist-1.3.4-windows-x64-portable.zip"
                     class="apk-item" id="pc-win-zip">
                     <div class="apk-arch">
                         <span>Windows Portable</span>
@@ -858,7 +870,7 @@
                     <span class="apk-desc" id="pc-win-zip-desc">Портативная версия без установки</span>
                 </a>
 
-                <a href="https://github.com/NullCoreDeveloper/v2whitelist/releases/download/v1.3.3/v2whitelist-1.3.3-linux-x86_64.AppImage"
+                <a href="https://github.com/NullCoreDeveloper/v2whitelist/releases/download/v1.3.4/v2whitelist-1.3.4-linux-x86_64.AppImage"
                     class="apk-item" id="pc-linux-appimage">
                     <div class="apk-arch">
                         <span>Linux AppImage</span>
@@ -868,7 +880,7 @@
                     <span class="apk-desc" id="pc-linux-appimage-desc">Универсальный запуск без установки</span>
                 </a>
 
-                <a href="https://github.com/NullCoreDeveloper/v2whitelist/releases/download/v1.3.3/v2whitelist_1.3.3-1_amd64.deb"
+                <a href="https://github.com/NullCoreDeveloper/v2whitelist/releases/download/v1.3.4/v2whitelist_1.3.4-1_amd64.deb"
                     class="apk-item" id="pc-linux-deb">
                     <div class="apk-arch">
                         <span>Linux DEB</span>
@@ -878,7 +890,7 @@
                     <span class="apk-desc" id="pc-linux-deb-desc">Пакет для Ubuntu, Debian, Linux Mint</span>
                 </a>
 
-                <a href="https://github.com/NullCoreDeveloper/v2whitelist/releases/download/v1.3.3/v2whitelist-1.3.3.dmg"
+                <a href="https://github.com/NullCoreDeveloper/v2whitelist/releases/download/v1.3.4/v2whitelist-1.3.4.dmg"
                     class="apk-item" id="pc-macos-dmg">
                     <div class="apk-arch">
                         <span>macOS Apple Silicon</span>
@@ -988,6 +1000,22 @@
                                 href="https://github.com/NullCoreDeveloper/v2whitelist/blob/master/FAQ.md"
                                 target="_blank" style="color: #a5b4fc; text-decoration: underline;">полной базе знаний
                                 FAQ на GitHub</a>.</p>
+                    </div>
+                </details>
+
+                <details class="faq-item">
+                    <summary class="faq-question">
+                        <span>Что нового в «Сетевом контроле» и темах оформления?</span>
+                        <span class="faq-arrow">▼</span>
+                    </summary>
+                    <div class="faq-answer">
+                        <p><strong>«Сетевой контроль»</strong> собирает все настройки фоновой активности и
+                            маршрутизации служебных запросов (<code>AUTO</code> / <code>VPN_ONLY</code> /
+                            <code>DIRECT_ONLY</code>) в одном месте с пресетами <em>Стандартный</em>,
+                            <em>Сдержанный</em>, <em>Минимальный</em> и <em>Пользовательский</em> и локальным журналом в
+                            RAM. А для персонализации на Android и ПК доступны <strong>10 тем оформления</strong>
+                            (Классический, Новогодний, Средневековье, Nothing, Костёр, Нетраннер, Зона / ПДА,
+                            Пузырьковая, Казино, Космос) с автопроверкой контрастности WCAG 2.1 AA.</p>
                     </div>
                 </details>
             </div>
