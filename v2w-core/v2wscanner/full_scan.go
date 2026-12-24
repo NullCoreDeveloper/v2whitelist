@@ -562,7 +562,7 @@ func RunFullScanPipeline(
 	notify := make(chan struct{}, 1)
 	go dispatchCandidates(ctx, aliveChan, dispatchChan, hostGates, sniGates, notify)
 	pacer := newDialPacer(opts.EffectiveDialRate(), opts.EffectiveDialBurst())
-	ranker := newStrategyRanker(opts.PreferredStrategy)
+	ranker := newStrategyRankerWithSnapshot(opts.PreferredStrategy, opts.StrategySnapshot)
 
 	for i := 0; i < verifyWorkers; i++ {
 		verifyWg.Add(1)
@@ -617,6 +617,7 @@ func RunFullScanPipeline(
 	}
 
 	verifyWg.Wait()
+	saveLastStrategySnapshot(ranker, opts)
 	if onComplete != nil {
 		onComplete(atomic.LoadInt64(&successCount), atomic.LoadInt64(&failCount))
 	}

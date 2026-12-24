@@ -34,8 +34,8 @@ func TestRunFullScanModeDeadNodeProtocol(t *testing.T) {
 	runFullScanMode(context.Background(), []string{deadLink}, opts, &out)
 
 	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
-	if len(lines) != 2 {
-		t.Fatalf("expected 2 lines (RESULT + COMPLETE), got %d: %q", len(lines), out.String())
+	if len(lines) != 3 {
+		t.Fatalf("expected 3 lines (RESULT + STRATEGY_STATS + COMPLETE), got %d: %q", len(lines), out.String())
 	}
 
 	if !strings.HasPrefix(lines[0], "RESULT\t") {
@@ -59,8 +59,19 @@ func TestRunFullScanModeDeadNodeProtocol(t *testing.T) {
 		t.Fatalf("expected non-empty Error for dead node")
 	}
 
-	if lines[1] != "COMPLETE\t0\t1" {
-		t.Fatalf("expected COMPLETE\\t0\\t1, got %q", lines[1])
+	if !strings.HasPrefix(lines[1], "STRATEGY_STATS\t") {
+		t.Fatalf("expected STRATEGY_STATS prefix on line 1, got %q", lines[1])
+	}
+	var snap v2wscanner.StrategySnapshot
+	if err := json.Unmarshal([]byte(strings.TrimPrefix(lines[1], "STRATEGY_STATS\t")), &snap); err != nil {
+		t.Fatalf("failed to unmarshal STRATEGY_STATS json: %v", err)
+	}
+	if snap.SchemaVersion != 1 || len(snap.Strategies) != 3 {
+		t.Fatalf("unexpected STRATEGY_STATS snapshot: %+v", snap)
+	}
+
+	if lines[2] != "COMPLETE\t0\t1" {
+		t.Fatalf("expected COMPLETE\\t0\\t1, got %q", lines[2])
 	}
 }
 

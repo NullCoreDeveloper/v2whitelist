@@ -1,6 +1,7 @@
 package v2wscanner
 
 import (
+	"encoding/json"
 	"math"
 	"math/rand/v2"
 	"sort"
@@ -96,14 +97,183 @@ type strategyRanker struct {
 	hasPreferred bool
 }
 
+// StrategyMetricSnapshot описывает накопленную статистику одной стратегии обхода.
+type StrategyMetricSnapshot struct {
+	Name                 string  `json:"name"`
+	Score                float64 `json:"score"`
+	SuccessRate          float64 `json:"success_rate"`
+	AvgLatencyMs         float64 `json:"avg_latency_ms"`
+	WeightedAttempts     float64 `json:"weighted_attempts"`
+	WeightedSuccess      float64 `json:"weighted_success"`
+	WeightedLatencyMs    float64 `json:"weighted_latency_ms"`
+	WeightedLatencyCount float64 `json:"weighted_latency_count"`
+	Weight               float64 `json:"weight"`
+}
+
+// StrategySnapshot хранит полный снимок анализатора стратегий подключения v2w-core.
+type StrategySnapshot struct {
+	SchemaVersion     int                      `json:"schema_version"`
+	BestStrategy      string                   `json:"best_strategy"`
+	PreferredStrategy string                   `json:"preferred_strategy,omitempty"`
+	TotalSuccess      float64                  `json:"total_success"`
+	DialStartsPerSec  int                      `json:"dial_starts_per_sec"`
+	DialBurst         int                      `json:"dial_burst"`
+	HedgeDelayMs      int                      `json:"hedge_delay_ms"`
+	Strategies        []StrategyMetricSnapshot `json:"strategies"`
+}
+
+var (
+	lastStrategySnapshotMu   sync.RWMutex
+	lastStrategySnapshotJSON string
+)
+
+func saveLastStrategySnapshot(r *strategyRanker, opts ScanOptions) {
+	if r == nil {
+		return
+	}
+	raw := r.SnapshotJSON(opts)
+	lastStrategySnapshotMu.Lock()
+	lastStrategySnapshotJSON = raw
+	lastStrategySnapshotMu.Unlock()
+}
+
+// GetLastStrategySnapshotJSON возвращает последний JSON-снимок анализатора стратегий (gomobile-совместимо).
+func GetLastStrategySnapshotJSON() string {
+	lastStrategySnapshotMu.RLock()
+	defer lastStrategySnapshotMu.RUnlock()
+	return lastStrategySnapshotJSON
+}
+
+// ResetLastStrategySnapshot очищает сохранённый снимок анализатора стратегий.
+func ResetLastStrategySnapshot() {
+	lastStrategySnapshotMu.Lock()
+	lastStrategySnapshotJSON = ""
+	lastStrategySnapshotMu.Unlock()
+}
+
 func newStrategyRanker(preferred string) *strategyRanker {
+	return newStrategyRankerWithSnapshot(preferred, nil)
+}
+
+func newStrategyRankerWithSnapshot(preferred string, snapshot *StrategySnapshot) *strategyRanker {
 	r := &strategyRanker{}
+	if snapshot != nil && len(snapshot.Strategies) > 0 {
+		for _, m := range snapshot.Strategies {
+			if st, ok := parsePreferredStrategy(m.Name); ok {
+				if m.WeightedAttempts > 0 {
+					r.stats[st].weightedAttempts = m.WeightedAttempts
+				}
+				if m.WeightedSuccess > 0 {
+					r.stats[st].weightedSuccess = m.WeightedSuccess
+				}
+				if m.WeightedLatencyMs > 0 {
+					r.stats[st].weightedLatencyMs = m.WeightedLatencyMs
+				}
+				if m.WeightedLatencyCount > 0 {
+					r.stats[st].weightedLatencyCount = m.WeightedLatencyCount
+				}
+			}
+		}
+		if snapshot.TotalSuccess > 0 {
+			r.totalSuccess = snapshot.TotalSuccess
+		}
+	}
 	if pref, ok := parsePreferredStrategy(preferred); ok {
-		r.stats[pref].weightedAttempts = 8.0
-		r.stats[pref].weightedSuccess = 7.5
+		if r.stats[pref].weightedAttempts < 8.0 {
+			r.stats[pref].weightedAttempts = 8.0
+		}
+		if r.stats[pref].weightedSuccess < 7.5 {
+			r.stats[pref].weightedSuccess = 7.5
+		}
 		r.hasPreferred = true
 	}
 	return r
+}
+
+func round1(v float64) float64 {
+	return math.Round(v*10) / 10
+}
+
+func round3(v float64) float64 {
+	return math.Round(v*1000) / 1000
+}
+
+func weightForScore(score float64) float64 {
+	w := math.Exp((score - 50.0) / 14.0)
+	if w < 0.15 {
+		return 0.15
+	}
+	if w > 25.0 {
+		return 25.0
+	}
+	return w
+}
+
+// Snapshot возвращает структурированный снимок текущих весов и метрик стратегий.
+func (r *strategyRanker) Snapshot(opts ScanOptions) StrategySnapshot {
+	snap := StrategySnapshot{
+		SchemaVersion:     1,
+		PreferredStrategy: strings.TrimSpace(opts.PreferredStrategy),
+		DialStartsPerSec:  opts.EffectiveDialRate(),
+		DialBurst:         opts.EffectiveDialBurst(),
+		HedgeDelayMs:      int(opts.EffectiveHedgeDelay().Milliseconds()),
+		Strategies:        make([]StrategyMetricSnapshot, 0, strategyCount),
+	}
+	if r == nil {
+		snap.BestStrategy = strategyDirect.name()
+		return snap
+	}
+
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	snap.TotalSuccess = round1(r.totalSuccess)
+	best := strategyDirect
+	bestScore := r.scoreLocked(strategyDirect)
+
+	for _, s := range defaultStrategyOrder {
+		st := r.stats[s]
+		sc := r.scoreLocked(s)
+		if sc > bestScore {
+			bestScore = sc
+			best = s
+		}
+		succRate := 0.0
+		if st.weightedAttempts > 0.01 {
+			succRate = st.weightedSuccess / st.weightedAttempts
+			if succRate < 0 {
+				succRate = 0
+			} else if succRate > 1 {
+				succRate = 1
+			}
+		}
+		avgLat := 0.0
+		if st.weightedLatencyCount > 0.05 {
+			avgLat = st.weightedLatencyMs / st.weightedLatencyCount
+		}
+		snap.Strategies = append(snap.Strategies, StrategyMetricSnapshot{
+			Name:                 s.name(),
+			Score:                round1(sc),
+			SuccessRate:          round3(succRate),
+			AvgLatencyMs:         round1(avgLat),
+			WeightedAttempts:     round3(st.weightedAttempts),
+			WeightedSuccess:      round3(st.weightedSuccess),
+			WeightedLatencyMs:    round1(st.weightedLatencyMs),
+			WeightedLatencyCount: round3(st.weightedLatencyCount),
+			Weight:               round3(weightForScore(sc)),
+		})
+	}
+	snap.BestStrategy = best.name()
+	return snap
+}
+
+// SnapshotJSON возвращает JSON-представление текущего снимка стратегий.
+func (r *strategyRanker) SnapshotJSON(opts ScanOptions) string {
+	data, err := json.Marshal(r.Snapshot(opts))
+	if err != nil {
+		return ""
+	}
+	return string(data)
 }
 
 func (r *strategyRanker) scoreLocked(s scanStrategy) float64 {

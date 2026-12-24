@@ -2,6 +2,8 @@ package v2wscanner
 
 import (
 	"context"
+	"encoding/json"
+	"math"
 	"testing"
 	"time"
 
@@ -104,5 +106,70 @@ func TestInspectNodeWithRankerStartsPreferredFirst(t *testing.T) {
 	}
 	if fastest >= 250*time.Millisecond {
 		t.Fatalf("expected warm-started tcp primary to finish well before 500ms hedge delay, fastest=%v", fastest)
+	}
+}
+
+func TestStrategyRankerSnapshotRoundTrip(t *testing.T) {
+	ResetLastStrategySnapshot()
+	if got := GetLastStrategySnapshotJSON(); got != "" {
+		t.Fatalf("expected empty snapshot after reset, got %q", got)
+	}
+
+	r := newStrategyRanker("")
+	for i := 0; i < 10; i++ {
+		r.Record(strategyFragTCP, true, 140)
+	}
+	for i := 0; i < 5; i++ {
+		r.Record(strategyDirect, false, 0)
+	}
+
+	opts := DefaultScanOptions()
+	opts.normalize()
+
+	snap := r.Snapshot(opts)
+	if snap.SchemaVersion != 1 {
+		t.Fatalf("expected schema_version=1, got %d", snap.SchemaVersion)
+	}
+	if snap.BestStrategy != "tcp" {
+		t.Fatalf("expected best_strategy=tcp, got %q", snap.BestStrategy)
+	}
+	if len(snap.Strategies) != 3 {
+		t.Fatalf("expected 3 strategies in snapshot, got %d", len(snap.Strategies))
+	}
+	if snap.DialStartsPerSec <= 0 {
+		t.Fatalf("expected positive dial_starts_per_sec, got %d", snap.DialStartsPerSec)
+	}
+	if snap.HedgeDelayMs != 900 {
+		t.Fatalf("expected hedge_delay_ms=900, got %d", snap.HedgeDelayMs)
+	}
+
+	raw := r.SnapshotJSON(opts)
+	if raw == "" {
+		t.Fatal("expected non-empty snapshot JSON")
+	}
+	var decoded StrategySnapshot
+	if err := json.Unmarshal([]byte(raw), &decoded); err != nil {
+		t.Fatalf("failed to unmarshal snapshot JSON: %v", err)
+	}
+
+	r2 := newStrategyRankerWithSnapshot("", &decoded)
+	if got := r2.BestStrategy(); got != "tcp" {
+		t.Fatalf("expected restored BestStrategy=tcp, got %q", got)
+	}
+	snap2 := r2.Snapshot(opts)
+	for i := range snap.Strategies {
+		diff := math.Abs(snap.Strategies[i].Score - snap2.Strategies[i].Score)
+		if diff > 0.2 {
+			t.Fatalf("score mismatch for %s: before=%.1f after=%.1f", snap.Strategies[i].Name, snap.Strategies[i].Score, snap2.Strategies[i].Score)
+		}
+	}
+
+	saveLastStrategySnapshot(r, opts)
+	if got := GetLastStrategySnapshotJSON(); got == "" {
+		t.Fatal("expected non-empty GetLastStrategySnapshotJSON after save")
+	}
+	ResetLastStrategySnapshot()
+	if got := GetLastStrategySnapshotJSON(); got != "" {
+		t.Fatalf("expected empty snapshot after final reset, got %q", got)
 	}
 }

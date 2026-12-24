@@ -37,6 +37,7 @@ type ScanOptions struct {
 	DialBurst         int                     `json:"dial_burst,omitempty"`          // размер стартового всплеска dialPacer (по умолчанию 8)
 	HedgeDelayMs      int                     `json:"hedge_delay_ms,omitempty"`      // 0 = 900ms, <0 = выключить staggered hedging
 	PreferredStrategy string                  `json:"preferred_strategy,omitempty"`  // "direct", "tcp", "record" (тёплый старт ранжирования стратегий)
+	StrategySnapshot  *StrategySnapshot       `json:"strategy_snapshot,omitempty"`   // восстановление сохранённой статистики стратегий (БС/ЧС)
 	EndpointURL       string                  `json:"endpoint_url"`
 	EndpointE2E       bool                    `json:"endpoint_e2e"`
 	ServiceCheck      bool                    `json:"service_check"`
@@ -766,6 +767,9 @@ func ParseConfigsWithOptions(rawConfigs string, fallbackConcurrency int) (ScanOp
 					if strings.TrimSpace(parsed.PreferredStrategy) != "" {
 						opts.PreferredStrategy = strings.TrimSpace(parsed.PreferredStrategy)
 					}
+					if parsed.StrategySnapshot != nil {
+						opts.StrategySnapshot = parsed.StrategySnapshot
+					}
 					if strings.TrimSpace(parsed.DestURL) != "" {
 						opts.DestURL = parsed.DestURL
 					}
@@ -1037,7 +1041,7 @@ func RunScanPipeline(ctx context.Context, links []string, opts ScanOptions, cb S
 	}
 	pacer := newDialPacer(opts.EffectiveDialRate(), opts.EffectiveDialBurst())
 	hedgeDelay := opts.EffectiveHedgeDelay()
-	ranker := newStrategyRanker(opts.PreferredStrategy)
+	ranker := newStrategyRankerWithSnapshot(opts.PreferredStrategy, opts.StrategySnapshot)
 
 	for i := 0; i < verifyWorkers; i++ {
 		verifyWg.Add(1)
@@ -1102,6 +1106,7 @@ func RunScanPipeline(ctx context.Context, links []string, opts ScanOptions, cb S
 	}
 
 	verifyWg.Wait()
+	saveLastStrategySnapshot(ranker, opts)
 	if cb.OnComplete != nil {
 		cb.OnComplete(atomic.LoadInt64(&successCount), atomic.LoadInt64(&failCount), atomic.LoadInt64(&fragRevived))
 	}

@@ -94,6 +94,11 @@ func runFullScanMode(ctx context.Context, links []string, opts v2wscanner.ScanOp
 		},
 		func(totalSuccess int64, totalFailed int64) {
 			stdoutMu.Lock()
+			if totalSuccess+totalFailed > 0 {
+				if snap := v2wscanner.GetLastStrategySnapshotJSON(); snap != "" {
+					_, _ = fmt.Fprintf(out, "STRATEGY_STATS\t%s\n", snap)
+				}
+			}
 			_, _ = fmt.Fprintf(out, "COMPLETE\t%d\t%d\n", totalSuccess, totalFailed)
 			syncIfFile(out)
 			stdoutMu.Unlock()
@@ -248,6 +253,11 @@ func main() {
 
 	if *streamMode {
 		stdoutMu.Lock()
+		if successCount+failCount > 0 {
+			if snap := v2wscanner.GetLastStrategySnapshotJSON(); snap != "" {
+				fmt.Printf("STRATEGY_STATS\t%s\n", snap)
+			}
+		}
 		fmt.Printf("COMPLETE\t%d\t%d\t%d\n", successCount, failCount, fragRevivedCount)
 		_ = os.Stdout.Sync()
 		stdoutMu.Unlock()
