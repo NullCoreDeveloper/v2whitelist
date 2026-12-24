@@ -25,6 +25,7 @@ import com.kiktor.v2whitelist.desktop.state.DesktopAppState
 import com.kiktor.v2whitelist.desktop.ui.i18n.LocalAppStrings
 import com.kiktor.v2whitelist.desktop.ui.theme.*
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AppearanceScreen(
     state: DesktopAppState,
@@ -81,7 +82,10 @@ fun AppearanceScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 DesktopThemeRegistry.availableThemes().forEach { themeOption ->
                     OptionChip(
                         label = DesktopThemeRegistry.get(themeOption).title(strings),
@@ -452,6 +456,8 @@ private fun OptionChip(
             fontSize = 12.sp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
             color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            softWrap = false,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
         )
     }
