@@ -15,7 +15,9 @@ enum class AppVisualTheme(val id: String) {
     SOULS("souls"),
     CYBERPUNK("cyberpunk"),
     STALKER("stalker"),
-    BUBBLE("bubble");
+    BUBBLE("bubble"),
+    CASINO("casino"),
+    SPACE("space");
 
     val isCustom: Boolean
         get() = this != CLASSIC

@@ -24,6 +24,8 @@ class VisualThemeModelsTest {
         assertEquals(AppVisualTheme.CYBERPUNK, AppVisualTheme.fromId("cyberpunk"))
         assertEquals(AppVisualTheme.STALKER, AppVisualTheme.fromId("stalker"))
         assertEquals(AppVisualTheme.BUBBLE, AppVisualTheme.fromId("bubble"))
+        assertEquals(AppVisualTheme.CASINO, AppVisualTheme.fromId("casino"))
+        assertEquals(AppVisualTheme.SPACE, AppVisualTheme.fromId("space"))
     }
 
     @Test
@@ -46,6 +48,8 @@ class VisualThemeModelsTest {
         assertTrue(AppVisualTheme.CYBERPUNK.isCustom)
         assertTrue(AppVisualTheme.STALKER.isCustom)
         assertTrue(AppVisualTheme.BUBBLE.isCustom)
+        assertTrue(AppVisualTheme.CASINO.isCustom)
+        assertTrue(AppVisualTheme.SPACE.isCustom)
     }
 
     @Test
