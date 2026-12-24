@@ -5111,7 +5111,7 @@ class DesktopAppState(
         visualTheme.value = AppVisualTheme.fromId(settingsRepo.getString("pref_visual_theme", AppVisualTheme.DEFAULT.id))
         themeMode.value = settingsRepo.getString("pref_theme_mode", "DARK")
         themePalette.value = settingsRepo.getString("pref_theme_palette", "CYAN")
-        pureBlackAmoled.value = settingsRepo.getBoolean("pref_pure_black_amoled", false)
+        pureBlackAmoled.value = settingsRepo.getBoolean("pref_amoled_black", false)
         appLanguage.value = settingsRepo.getString("pref_app_language", "RU")
         meshGradientEnabled.value = settingsRepo.getBoolean("pref_mesh_gradient_enabled", false)
         meshGradientMode.value = settingsRepo.getString("pref_mesh_gradient_mode", "STATIC")
