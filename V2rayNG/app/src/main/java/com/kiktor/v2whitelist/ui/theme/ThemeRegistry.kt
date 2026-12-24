@@ -2,11 +2,13 @@ package com.kiktor.v2whitelist.ui.theme
 
 import com.kiktor.v2whitelist.core.model.theme.AppVisualTheme
 import com.kiktor.v2whitelist.ui.theme.specs.BubbleThemeSpec
+import com.kiktor.v2whitelist.ui.theme.specs.CasinoThemeSpec
 import com.kiktor.v2whitelist.ui.theme.specs.CyberpunkThemeSpec
 import com.kiktor.v2whitelist.ui.theme.specs.MedievalThemeSpec
 import com.kiktor.v2whitelist.ui.theme.specs.NewYearThemeSpec
 import com.kiktor.v2whitelist.ui.theme.specs.NothingThemeSpec
 import com.kiktor.v2whitelist.ui.theme.specs.SoulsThemeSpec
+import com.kiktor.v2whitelist.ui.theme.specs.SpaceThemeSpec
 import com.kiktor.v2whitelist.ui.theme.specs.StalkerThemeSpec
 
 /**
@@ -22,7 +24,9 @@ object ThemeRegistry {
         AppVisualTheme.SOULS to SoulsThemeSpec,
         AppVisualTheme.CYBERPUNK to CyberpunkThemeSpec,
         AppVisualTheme.STALKER to StalkerThemeSpec,
-        AppVisualTheme.BUBBLE to BubbleThemeSpec
+        AppVisualTheme.BUBBLE to BubbleThemeSpec,
+        AppVisualTheme.CASINO to CasinoThemeSpec,
+        AppVisualTheme.SPACE to SpaceThemeSpec
     )
 
     fun get(theme: AppVisualTheme): AppThemeSpec = specs[theme] ?: ClassicThemeSpec

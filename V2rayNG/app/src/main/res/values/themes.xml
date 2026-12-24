@@ -337,4 +337,74 @@
         <item name="android:windowLightNavigationBar" tools:targetApi="27">false</item>
     </style>
 
+    <!-- Casino (One-Armed Bandit) Theme Overlay -->
+    <style name="ThemeOverlay.App.Casino" parent="">
+        <item name="colorPrimary">@color/cas_primary</item>
+        <item name="colorOnPrimary">@color/cas_on_primary</item>
+        <item name="colorPrimaryContainer">@color/cas_primary_container</item>
+        <item name="colorOnPrimaryContainer">@color/cas_on_primary_container</item>
+        <item name="colorSecondary">@color/cas_secondary</item>
+        <item name="colorOnSecondary">@color/cas_on_secondary</item>
+        <item name="colorSecondaryContainer">@color/cas_secondary_container</item>
+        <item name="colorOnSecondaryContainer">@color/cas_on_secondary_container</item>
+        <item name="colorTertiary">@color/cas_tertiary</item>
+        <item name="colorError">@color/cas_error</item>
+        <item name="colorOnError">@color/cas_on_error</item>
+        <item name="android:colorBackground">@color/cas_bg_deep</item>
+        <item name="colorOnBackground">@color/cas_on_surface</item>
+        <item name="colorSurface">@color/cas_surface</item>
+        <item name="colorOnSurface">@color/cas_on_surface</item>
+        <item name="colorSurfaceVariant">@color/cas_surface_variant</item>
+        <item name="colorOnSurfaceVariant">@color/cas_on_surface_variant</item>
+        <item name="colorSurfaceContainer">@color/cas_surface_container</item>
+        <item name="colorSurfaceContainerHigh">@color/cas_surface_container_high</item>
+        <item name="colorSurfaceContainerHighest">@color/cas_surface_container_highest</item>
+        <item name="colorSurfaceContainerLow">@color/cas_bg_deep</item>
+        <item name="colorSurfaceContainerLowest">@color/cas_bg_deep</item>
+        <item name="colorOutline">@color/cas_outline</item>
+        <item name="colorOutlineVariant">@color/cas_outline_variant</item>
+        <item name="android:windowBackground">@color/cas_bg_deep</item>
+        <item name="android:statusBarColor">@color/cas_bg_deep</item>
+        <item name="android:navigationBarColor">@color/cas_bg_deep</item>
+        <item name="android:textColorPrimary">@color/cas_on_surface</item>
+        <item name="android:textColorSecondary">@color/cas_on_surface_variant</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="27">false</item>
+    </style>
+
+    <!-- Space (Warp Jump) Theme Overlay -->
+    <style name="ThemeOverlay.App.Space" parent="">
+        <item name="colorPrimary">@color/space_primary</item>
+        <item name="colorOnPrimary">@color/space_on_primary</item>
+        <item name="colorPrimaryContainer">@color/space_primary_container</item>
+        <item name="colorOnPrimaryContainer">@color/space_on_primary_container</item>
+        <item name="colorSecondary">@color/space_secondary</item>
+        <item name="colorOnSecondary">@color/space_on_secondary</item>
+        <item name="colorSecondaryContainer">@color/space_secondary_container</item>
+        <item name="colorOnSecondaryContainer">@color/space_on_secondary_container</item>
+        <item name="colorTertiary">@color/space_tertiary</item>
+        <item name="colorError">@color/space_error</item>
+        <item name="colorOnError">@color/space_on_error</item>
+        <item name="android:colorBackground">@color/space_bg_deep</item>
+        <item name="colorOnBackground">@color/space_on_surface</item>
+        <item name="colorSurface">@color/space_surface</item>
+        <item name="colorOnSurface">@color/space_on_surface</item>
+        <item name="colorSurfaceVariant">@color/space_surface_variant</item>
+        <item name="colorOnSurfaceVariant">@color/space_on_surface_variant</item>
+        <item name="colorSurfaceContainer">@color/space_surface_container</item>
+        <item name="colorSurfaceContainerHigh">@color/space_surface_container_high</item>
+        <item name="colorSurfaceContainerHighest">@color/space_surface_container_highest</item>
+        <item name="colorSurfaceContainerLow">@color/space_bg_deep</item>
+        <item name="colorSurfaceContainerLowest">@color/space_bg_deep</item>
+        <item name="colorOutline">@color/space_outline</item>
+        <item name="colorOutlineVariant">@color/space_outline_variant</item>
+        <item name="android:windowBackground">@color/space_bg_deep</item>
+        <item name="android:statusBarColor">@color/space_bg_deep</item>
+        <item name="android:navigationBarColor">@color/space_bg_deep</item>
+        <item name="android:textColorPrimary">@color/space_on_surface</item>
+        <item name="android:textColorSecondary">@color/space_on_surface_variant</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="27">false</item>
+    </style>
+
 </resources>

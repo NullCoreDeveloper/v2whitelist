@@ -858,6 +858,17 @@
     <string name="stalker_detector_scanning">СКАНИРОВАНИЕ…</string>
     <string name="stalker_detector_locked">АРТЕФАКТ ПОЙМАН</string>
     <string name="stalker_detector_error">СБОЙ СИГНАЛА</string>
+    <string name="visual_theme_casino">Казино</string>
+    <string name="visual_theme_space">Космос</string>
+    <string name="casino_sign_idle">777</string>
+    <string name="casino_sign_spinning">КРУТИМ…</string>
+    <string name="casino_sign_jackpot">★ JACKPOT ★</string>
+    <string name="casino_sign_error">ОШИБКА</string>
+    <string name="casino_plate_idle">В — П — Н</string>
+    <string name="casino_plate_miss_prefix">Мимо:</string>
+    <string name="casino_plate_active">ТУННЕЛЬ АКТИВЕН</string>
+    <string name="casino_plate_error">НЕ ПОВЕЗЛО</string>
+    <string name="casino_reel_win_letters">В,П,Н</string>
     <string name="summary_pref_classic_theme_only">Доступно в классической теме</string>
     <string name="title_pref_theme_palette">Цветовая палитра</string>
     <string name="theme_palette_material_you">Material You (Цвета системы)</string>

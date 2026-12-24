@@ -211,6 +211,52 @@
     <color name="bub_error">#C2294B</color>
     <color name="bub_on_error">#FFFFFF</color>
 
+    <!-- Casino (One-Armed Bandit) visual theme colors -->
+    <color name="cas_bg_deep">#062118</color>
+    <color name="cas_surface">#0A2B20</color>
+    <color name="cas_surface_variant">#123C2D</color>
+    <color name="cas_surface_container">#0C3125</color>
+    <color name="cas_surface_container_high">#144031</color>
+    <color name="cas_surface_container_highest">#1A4B3A</color>
+    <color name="cas_on_surface">#FAF3DD</color>
+    <color name="cas_on_surface_variant">#C9DFC9</color>
+    <color name="cas_primary">#E6C35C</color>
+    <color name="cas_on_primary">#1A1302</color>
+    <color name="cas_primary_container">#4A3A0E</color>
+    <color name="cas_on_primary_container">#FDEEA8</color>
+    <color name="cas_secondary">#34D399</color>
+    <color name="cas_on_secondary">#05261A</color>
+    <color name="cas_secondary_container">#0D4A35</color>
+    <color name="cas_on_secondary_container">#B8F7DE</color>
+    <color name="cas_tertiary">#FDE047</color>
+    <color name="cas_outline">#6B7A50</color>
+    <color name="cas_outline_variant">#274D3C</color>
+    <color name="cas_error">#B91C1C</color>
+    <color name="cas_on_error">#FFFFFF</color>
+
+    <!-- Space (Warp Jump) visual theme colors -->
+    <color name="space_bg_deep">#050814</color>
+    <color name="space_surface">#0A1024</color>
+    <color name="space_surface_variant">#141F3D</color>
+    <color name="space_surface_container">#0E162E</color>
+    <color name="space_surface_container_high">#162344</color>
+    <color name="space_surface_container_highest">#1E2E57</color>
+    <color name="space_on_surface">#EEF5FF</color>
+    <color name="space_on_surface_variant">#B4C8E8</color>
+    <color name="space_primary">#67CEF8</color>
+    <color name="space_on_primary">#041524</color>
+    <color name="space_primary_container">#113B5C</color>
+    <color name="space_on_primary_container">#D4F0FF</color>
+    <color name="space_secondary">#C084FC</color>
+    <color name="space_on_secondary">#1D0B38</color>
+    <color name="space_secondary_container">#341B5E</color>
+    <color name="space_on_secondary_container">#EEDBFF</color>
+    <color name="space_tertiary">#22D3EE</color>
+    <color name="space_outline">#415A87</color>
+    <color name="space_outline_variant">#1F2E4F</color>
+    <color name="space_error">#B91C45</color>
+    <color name="space_on_error">#FFFFFF</color>
+
     <!-- Other colors -->
     <color name="md_theme_inversePrimary">#FFFFFF</color>
     <color name="md_theme_shadow">#000000</color>

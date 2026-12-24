@@ -1143,4 +1143,15 @@
     <string name="stalker_detector_scanning">扫描中…</string>
     <string name="stalker_detector_locked">已锁定神器</string>
     <string name="stalker_detector_error">信号中断</string>
+    <string name="visual_theme_casino">老虎机</string>
+    <string name="visual_theme_space">太空</string>
+    <string name="casino_sign_idle">777</string>
+    <string name="casino_sign_spinning">SPINNING…</string>
+    <string name="casino_sign_jackpot">★ JACKPOT ★</string>
+    <string name="casino_sign_error">ERROR</string>
+    <string name="casino_plate_idle">V — P — N</string>
+    <string name="casino_plate_miss_prefix">Miss:</string>
+    <string name="casino_plate_active">隧道已连接</string>
+    <string name="casino_plate_error">连接失败</string>
+    <string name="casino_reel_win_letters">V,P,N</string>
 </resources>
