@@ -851,6 +851,10 @@
     <string name="title_appearance_settings">Appearance</string>
     <string name="summary_appearance_settings">Theme, Material You, AMOLED black, language</string>
     <string name="title_theme_mode">Theme</string>
+    <string name="title_pref_visual_theme">Visual Theme</string>
+    <string name="visual_theme_classic">Classic</string>
+    <string name="visual_theme_new_year">New Year</string>
+    <string name="summary_pref_classic_theme_only">Available in the Classic theme</string>
     <string name="title_pref_theme_palette">Color Palette</string>
     <string name="theme_palette_material_you">Material You (Dynamic Colors)</string>
     <string name="theme_palette_classic">Classic (Orange Accent)</string>

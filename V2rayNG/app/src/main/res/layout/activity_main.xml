@@ -1,13 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
 
 
-    <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:fitsSystemWindows="true"
-    android:orientation="vertical">
+    android:layout_height="match_parent">
+
+    <com.kiktor.v2whitelist.ui.theme.view.ThemeBackdropView
+        android:id="@+id/theme_backdrop_view"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:fitsSystemWindows="true"
+        android:orientation="vertical">
 
         <com.google.android.material.appbar.AppBarLayout
             android:layout_width="match_parent"
@@ -187,6 +197,8 @@
                     android:layout_width="match_parent"
                     android:layout_height="0dp"
                     android:layout_weight="1"
+                    android:clipChildren="false"
+                    android:clipToPadding="false"
                     android:gravity="center">
 
                     <com.kiktor.v2whitelist.ui.custom.PulseConnectingView
@@ -219,6 +231,13 @@
                         app:indicatorColor="@color/color_fab_active"
                         app:indicatorSize="210dp"
                         app:trackThickness="4dp" />
+
+                    <com.kiktor.v2whitelist.ui.theme.view.ThemeHeroView
+                        android:id="@+id/theme_hero_view"
+                        android:layout_width="270dp"
+                        android:layout_height="270dp"
+                        android:layout_gravity="center"
+                        android:visibility="gone" />
                         
                     <TextView
                         android:id="@+id/tv_connected_server_bottom"
@@ -409,3 +428,4 @@
 
         </androidx.coordinatorlayout.widget.CoordinatorLayout>
     </LinearLayout>
+</FrameLayout>

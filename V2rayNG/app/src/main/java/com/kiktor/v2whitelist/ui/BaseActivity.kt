@@ -18,6 +18,7 @@ import com.google.android.material.progressindicator.LinearProgressIndicator
 import com.kiktor.v2whitelist.R
 import com.kiktor.v2whitelist.handler.SettingsManager
 import com.kiktor.v2whitelist.helper.CustomDividerItemDecoration
+import com.kiktor.v2whitelist.ui.theme.ThemeRegistry
 import com.kiktor.v2whitelist.util.MyContextWrapper
 import com.kiktor.v2whitelist.util.Utils
 
@@ -50,7 +51,11 @@ abstract class BaseActivity : AppCompatActivity() {
     }
 
     private fun applyCustomTheme() {
-        if (Utils.getDarkModeStatus(this) && SettingsManager.isAmoledBlackEnabled()) {
+        val visualTheme = SettingsManager.getVisualTheme()
+        val overlayRes = ThemeRegistry.get(visualTheme).themeOverlayRes
+        if (overlayRes != null) {
+            theme.applyStyle(overlayRes, true)
+        } else if (Utils.getDarkModeStatus(this) && SettingsManager.isAmoledBlackEnabled()) {
             theme.applyStyle(R.style.ThemeOverlay_App_Amoled, true)
         }
     }

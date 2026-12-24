@@ -239,6 +239,14 @@
         <item>classic</item>
     </string-array>
 
+    <string-array name="visual_theme_entries">
+        <item>@string/visual_theme_classic</item>
+    </string-array>
+
+    <string-array name="visual_theme_values" translatable="false">
+        <item>classic</item>
+    </string-array>
+
     <string-array name="premium_gradient_anim_entries">
         <item>@string/gradient_anim_none</item>
         <item>@string/gradient_anim_breathing</item>

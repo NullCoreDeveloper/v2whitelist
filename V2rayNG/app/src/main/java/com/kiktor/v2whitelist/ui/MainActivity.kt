@@ -31,6 +31,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.google.android.material.tabs.TabLayoutMediator
 import com.kiktor.v2whitelist.AppConfig
 import com.kiktor.v2whitelist.R
+import com.kiktor.v2whitelist.core.model.theme.AppVisualTheme
 import com.kiktor.v2whitelist.databinding.ActivityMainBinding
 import com.kiktor.v2whitelist.enums.EConfigType
 import com.kiktor.v2whitelist.enums.PermissionType
@@ -73,7 +74,6 @@ class MainActivity : HelperBaseActivity() {
     private var activeJob: Job? = null
     private var isTaskRunning = false
     private var isSubscriptionUpdating = false
-    private var customEndpointCheckJob: Job? = null
     // true пока мы показываем сообщение об ошибке после провала SmartConnect (2.5с задержка)
     private var isShowingError = false
     private var watchdogJob: Job? = null
@@ -82,7 +82,7 @@ class MainActivity : HelperBaseActivity() {
     private val appUpdater: MainAppUpdater by lazy {
         MainAppUpdater(
             activity = this,
-            onConnectButtonEnabledChanged = { enabled -> binding.btnBigConnect.isEnabled = enabled },
+            onConnectButtonEnabledChanged = { enabled -> uiController.setConnectButtonEnabled(enabled) },
             onRequestInstallPermission = { intent -> requestInstallPackagesPermission.launch(intent) }
         )
     }
@@ -97,6 +97,18 @@ class MainActivity : HelperBaseActivity() {
         )
     }
 
+    private val uiController: MainUiController by lazy {
+        MainUiController(
+            activity = this,
+            binding = binding,
+            isRunning = { mainViewModel.isRunning.value == true },
+            isTaskRunning = { isTaskRunning },
+            onMarkTaskRunning = { isTaskRunning = true },
+            isSubscriptionUpdating = { isSubscriptionUpdating },
+            getUiStatus = { mainViewModel.uiStatus.value }
+        )
+    }
+
     private fun cancelWatchdog() {
         watchdogJob?.cancel()
         watchdogJob = null
@@ -107,6 +119,7 @@ class MainActivity : HelperBaseActivity() {
     private var lastNightMode: String? = null
     private var lastAmoled: Boolean = false
     private var lastPalette: String? = null
+    private var lastVisualTheme: AppVisualTheme? = null
     private var activeModeBottomSheet: ModeSettingsBottomSheet? = null
 
     private val requestInstallPackagesPermission = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -115,7 +128,7 @@ class MainActivity : HelperBaseActivity() {
 
     private val serviceCheckLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         activeModeBottomSheet?.refreshServicesState()
-        updateModeButtonUI()
+        uiController.updateModeButtonUI()
     }
 
     private val requestVpnPermission = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -141,6 +154,7 @@ class MainActivity : HelperBaseActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(binding.root)
+        uiController.initTheme()
 
         importExportHelper.processDeepLink(intent)
         if (intent?.getBooleanExtra(EXTRA_START_YANDEX_UPDATE, false) == true) {
@@ -156,22 +170,25 @@ class MainActivity : HelperBaseActivity() {
             }
         }
 
-        com.kiktor.v2whitelist.util.PremiumUiHelper.applyPremiumEffects(
-            this,
-            binding.root,
-            binding.statusCard,
-            binding.btnBigConnect,
-            binding.pulseConnectingView
-        )
+        if (!SettingsManager.getVisualTheme().isCustom) {
+            com.kiktor.v2whitelist.util.PremiumUiHelper.applyPremiumEffects(
+                this,
+                binding.root,
+                binding.statusCard,
+                binding.btnBigConnect,
+                binding.pulseConnectingView
+            )
+        }
 
         binding.btnBigConnect.setOnClickListener { handleConnectAction() }
+        binding.themeHeroView.setOnClickListener { handleConnectAction() }
         binding.btnSwitchServer.setOnClickListener { handleSwitchServer() }
         binding.btnSettingsQuick.setOnClickListener { requestActivityLauncher.launch(Intent(this, SettingsActivity::class.java)) }
         binding.btnModeQuick.setOnClickListener {
             val sheet = ModeSettingsBottomSheet(
                 activity = this,
                 onOpenServiceCheck = { intent -> serviceCheckLauncher.launch(intent) },
-                onStateChanged = { updateModeButtonUI() }
+                onStateChanged = { uiController.updateModeButtonUI() }
             )
             activeModeBottomSheet = sheet
             sheet.show()
@@ -253,7 +270,7 @@ class MainActivity : HelperBaseActivity() {
         mainViewModel.reloadServerList()
 
         SubscriptionHelper.migrateLegacyModeIfNeeded()
-        updateModeButtonUI()
+        uiController.updateModeButtonUI()
 
         checkAndRequestPermission(PermissionType.POST_NOTIFICATIONS) {
         }
@@ -265,20 +282,11 @@ class MainActivity : HelperBaseActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 while (true) {
-                    updateSubscriptionStatusUI()
+                    uiController.updateSubscriptionStatusUI()
                     delay(30_000L)
                 }
             }
         }
-    }
-
-    private fun updateModeButtonUI() {
-        val label = when (SubscriptionHelper.getCurrentScenario()) {
-            com.kiktor.v2whitelist.core.model.AppScenario.WHITELIST -> getString(R.string.mode_option_wl)
-            com.kiktor.v2whitelist.core.model.AppScenario.VPN_BLACKLIST -> getString(R.string.mode_option_bl)
-            else -> getString(R.string.mode_option_auto)
-        }
-        binding.btnModeQuick.text = getString(R.string.btn_mode_label, label)
     }
 
     private fun handleUpdateSubscription() {
@@ -298,7 +306,7 @@ class MainActivity : HelperBaseActivity() {
             val isYandexMode = updateViaYandexOnBs && isBs && !isVpnActive
 
             val statusMsg = if (isYandexMode) getString(R.string.msg_yandex_update_started) else getString(R.string.status_updating_subscription)
-            setConnectingState(statusMsg)
+            uiController.setConnectingState(statusMsg)
             if (isYandexMode) {
                 binding.tvStatus.text = "Обновление через Яндекс"
             }
@@ -310,8 +318,8 @@ class MainActivity : HelperBaseActivity() {
                     isSubscriptionUpdating = false
                     isTaskRunning = false
                     activeJob = null
-                    updateUIState(mainViewModel.isRunning.value == true)
-                    updateSubscriptionStatusUI()
+                    uiController.updateUIState(mainViewModel.isRunning.value == true)
+                    uiController.updateSubscriptionStatusUI()
                 }
             }
         }
@@ -332,7 +340,7 @@ class MainActivity : HelperBaseActivity() {
         }
         isSubscriptionUpdating = true
         activeJob = lifecycleScope.launch {
-            setConnectingState(getString(R.string.msg_yandex_update_started))
+            uiController.setConnectingState(getString(R.string.msg_yandex_update_started))
             binding.tvStatus.text = "Обновление через Яндекс"
             try {
                 val count = com.kiktor.v2whitelist.handler.YandexTranslateUpdater.updateAllViaYandex(
@@ -351,8 +359,8 @@ class MainActivity : HelperBaseActivity() {
                     isSubscriptionUpdating = false
                     isTaskRunning = false
                     activeJob = null
-                    updateUIState(mainViewModel.isRunning.value == true)
-                    updateSubscriptionStatusUI()
+                    uiController.updateUIState(mainViewModel.isRunning.value == true)
+                    uiController.updateSubscriptionStatusUI()
                 }
             }
         }
@@ -366,7 +374,7 @@ class MainActivity : HelperBaseActivity() {
                     cancelWatchdog()
                     isTaskRunning = false
                     isShowingError = false
-                    updateUIState(true)
+                    uiController.updateUIState(true)
                 }
             } else {
                 if (activeJob == null && !SmartConnectManager.isScanning.get()) {
@@ -375,7 +383,7 @@ class MainActivity : HelperBaseActivity() {
                 }
                 // Не сбрасываем UI пока идёт поиск ИЛИ пока сканирует ИЛИ пока показываем ошибку
                 if (!isTaskRunning && !SmartConnectManager.isScanning.get() && !isShowingError) {
-                    updateUIState(false)
+                    uiController.updateUIState(false)
                 }
             }
         }
@@ -383,7 +391,7 @@ class MainActivity : HelperBaseActivity() {
             // Показываем статус пока идёт задача ИЛИ пока сканирует ИЛИ пока показываем ошибку
             if (isTaskRunning || SmartConnectManager.isScanning.get() || isShowingError) {
                 if (!isTaskRunning && SmartConnectManager.isScanning.get()) {
-                    setConnectingState(status)
+                    uiController.setConnectingState(status)
                     cancelWatchdog()
                     watchdogJob = lifecycleScope.launch {
                         while (SmartConnectManager.isScanning.get()) {
@@ -391,17 +399,17 @@ class MainActivity : HelperBaseActivity() {
                         }
                         delay(300)
                         isTaskRunning = false
-                        updateUIState(V2RayServiceManager.isRunning())
-                        updateSubscriptionStatusUI()
+                        uiController.updateUIState(V2RayServiceManager.isRunning())
+                        uiController.updateSubscriptionStatusUI()
                     }
                 } else {
                     binding.tvStatusDetail.text = status
                 }
                 if (isSubscriptionUpdating) {
-                    updateSubUpdatingHeader(status, ContextCompat.getColor(this, R.color.color_fab_active))
+                    uiController.updateSubUpdatingHeader(status, ContextCompat.getColor(this, R.color.color_fab_active))
                 }
             } else if (SmartConnectManager.isScanning.get()) {
-                setConnectingState(status)
+                uiController.setConnectingState(status)
             }
         }
         lifecycleScope.launch {
@@ -412,12 +420,12 @@ class MainActivity : HelperBaseActivity() {
                         if (scan.isScanning) {
                             wasFullScanning = true
                             if (!SmartConnectManager.isScanning.get() && !isSubscriptionUpdating && !isTaskRunning) {
-                                applyFullScanUiState(scan)
+                                uiController.applyFullScanUiState(scan)
                             }
                         } else if (wasFullScanning) {
                             wasFullScanning = false
                             if (!SmartConnectManager.isScanning.get() && !isSubscriptionUpdating && !isTaskRunning) {
-                                updateUIState(mainViewModel.isRunning.value == true)
+                                uiController.updateUIState(mainViewModel.isRunning.value == true)
                             }
                         }
                     }
@@ -425,14 +433,14 @@ class MainActivity : HelperBaseActivity() {
                 launch {
                     SmartFailoverManager.isPhysicalNetworkOffline.collect {
                         if (!isTaskRunning && !SmartConnectManager.isScanning.get() && !FullScanManager.state.value.isScanning && !isShowingError) {
-                            updateUIState(mainViewModel.isRunning.value == true)
+                            uiController.updateUIState(mainViewModel.isRunning.value == true)
                         }
                     }
                 }
             }
         }
         mainViewModel.updateListAction.observe(this) {
-            updateSubscriptionStatusUI()
+            uiController.updateSubscriptionStatusUI()
         }
         mainViewModel.startListenBroadcast()
         mainViewModel.initAssets(assets)
@@ -445,7 +453,7 @@ class MainActivity : HelperBaseActivity() {
         }
         if (FullScanManager.state.value.isScanning) {
             FullScanManager.stopFullScan()
-            updateUIState(mainViewModel.isRunning.value == true)
+            uiController.updateUIState(mainViewModel.isRunning.value == true)
             return
         }
         if (isTaskRunning || SmartConnectManager.isScanning.get()) {
@@ -458,7 +466,7 @@ class MainActivity : HelperBaseActivity() {
             isShowingError = false
             V2RayServiceManager.stopVService(this)
             mainViewModel.isRunning.value = false
-            updateUIState(false)
+            uiController.updateUIState(false)
         } else {
             if (com.kiktor.v2whitelist.handler.NetworkManager.hasTunInterface()) {
                 Log.w(AppConfig.TAG, "handleConnectAction: Cleaning up lingering zombie TUN interface before connect")
@@ -482,7 +490,7 @@ class MainActivity : HelperBaseActivity() {
     private fun startConnectFlow() {
         cancelWatchdog()
         activeJob = lifecycleScope.launch {
-            setConnectingState()
+            uiController.setConnectingState()
             var success = false
             try {
                 success = SmartConnectManager.smartConnect(this@MainActivity)
@@ -499,12 +507,12 @@ class MainActivity : HelperBaseActivity() {
                         delay(2500)
                         isShowingError = false
                         if (!SmartConnectManager.isScanning.get()) {
-                            updateUIState(mainViewModel.isRunning.value == true)
+                            uiController.updateUIState(mainViewModel.isRunning.value == true)
                         }
                     } else {
                         if (mainViewModel.isRunning.value == true) {
                             isTaskRunning = false
-                            updateUIState(true)
+                            uiController.updateUIState(true)
                         } else {
                             // Сервис еще запускается. Оставляем интерфейс оранжевым!
                             // Observer сам переведет его в зеленый, когда придет MSG_STATE_START_SUCCESS
@@ -518,7 +526,7 @@ class MainActivity : HelperBaseActivity() {
                                 }
                                 if (isTaskRunning && activeJob == null && !SmartConnectManager.isScanning.get()) {
                                     isTaskRunning = false
-                                    updateUIState(V2RayServiceManager.isRunning())
+                                    uiController.updateUIState(V2RayServiceManager.isRunning())
                                 }
                             }
                         }
@@ -540,7 +548,7 @@ class MainActivity : HelperBaseActivity() {
         }
         cancelWatchdog()
         activeJob = lifecycleScope.launch {
-            setConnectingState()
+            uiController.setConnectingState()
             var success = false
             try {
                 success = SmartConnectManager.switchServer(this@MainActivity)
@@ -555,12 +563,12 @@ class MainActivity : HelperBaseActivity() {
                         delay(2500)
                         isShowingError = false
                         if (!SmartConnectManager.isScanning.get()) {
-                            updateUIState(mainViewModel.isRunning.value == true)
+                            uiController.updateUIState(mainViewModel.isRunning.value == true)
                         }
                     } else {
                         if (mainViewModel.isRunning.value == true) {
                             isTaskRunning = false
-                            updateUIState(true)
+                            uiController.updateUIState(true)
                         } else {
                             cancelWatchdog()
                             watchdogJob = lifecycleScope.launch {
@@ -571,7 +579,7 @@ class MainActivity : HelperBaseActivity() {
                                 }
                                 if (isTaskRunning && activeJob == null && !SmartConnectManager.isScanning.get()) {
                                     isTaskRunning = false
-                                    updateUIState(V2RayServiceManager.isRunning())
+                                    uiController.updateUIState(V2RayServiceManager.isRunning())
                                 }
                             }
                         }
@@ -586,257 +594,19 @@ class MainActivity : HelperBaseActivity() {
         cancelWatchdog()
         activeJob?.cancel()
         activeJob = null
-        customEndpointCheckJob?.cancel()
+        uiController.cancelCustomEndpointCheck()
         isSubscriptionUpdating = false
         isTaskRunning = false
         isShowingError = false
         SmartConnectManager.isScanning.set(false)
         NotificationManager.cancelScanningNotification(this)
-        updateUIState(mainViewModel.isRunning.value == true)
-        updateSubscriptionStatusUI()
+        uiController.updateUIState(mainViewModel.isRunning.value == true)
+        uiController.updateSubscriptionStatusUI()
     }
 
-    private fun setConnectingState(message: String? = null) {
-        isTaskRunning = true
-        binding.btnBigConnect.isEnabled = true
-        binding.btnBigConnect.text = getString(R.string.btn_label_cancel)
-        val orangeColor = ContextCompat.getColor(this, R.color.color_fab_active)
-        binding.btnBigConnect.backgroundTintList = ColorStateList.valueOf(orangeColor)
-        binding.progressBar.isVisible = true
-        binding.progressBarCircular.isVisible = false
-        binding.pulseConnectingView.setColor(orangeColor)
-        binding.pulseConnectingView.startAnimation()
-        binding.tvStatus.text = getString(R.string.connection_test_testing)
-        binding.tvStatusDetail.text = message ?: getString(R.string.connection_test_testing)
-        binding.tvServerName.isVisible = false
-        binding.tvConnectedServerBottom.isVisible = false
-        binding.ivStatusIcon.setColorFilter(orangeColor)
-
-        if (isSubscriptionUpdating && message != null) {
-            updateSubUpdatingHeader(message, orangeColor)
-        }
-    }
-
-    private fun applyFullScanUiState(scan: FullScanUiState) {
-        val orangeColor = ContextCompat.getColor(this, R.color.color_fab_active)
-        binding.btnBigConnect.isEnabled = true
-        binding.btnBigConnect.text = getString(R.string.btn_label_cancel)
-        binding.btnBigConnect.backgroundTintList = ColorStateList.valueOf(orangeColor)
-        binding.progressBar.isVisible = true
-        binding.progressBarCircular.isVisible = false
-        binding.pulseConnectingView.setColor(orangeColor)
-        binding.pulseConnectingView.startAnimation()
-        binding.ivStatusIcon.setColorFilter(orangeColor)
-        binding.tvServerName.isVisible = false
-        binding.tvConnectedServerBottom.isVisible = false
-        binding.btnSwitchServer.isVisible = false
-        binding.tvStatus.setTextColor(orangeColor)
-        binding.tvStatus.text = when (scan.mode) {
-            FullScanMode.VIP_FIND -> getString(R.string.server_list_finding_vip)
-            FullScanMode.VIP_PING -> getString(R.string.server_list_pinging_vip)
-            FullScanMode.ALIVE_PING -> getString(R.string.server_list_pinging_alive)
-            FullScanMode.FULL -> getString(R.string.status_full_scan_running)
-        }
-        binding.tvStatusDetail.text = if (scan.totalCount > 0) {
-            getString(
-                R.string.status_full_scan_progress,
-                scan.completedCount,
-                scan.totalCount,
-                scan.aliveCount
-            )
-        } else {
-            getString(R.string.connection_test_testing)
-        }
-    }
-
-    private fun updateUIState(isRunning: Boolean) {
-        if (SmartConnectManager.isScanning.get() || isSubscriptionUpdating) {
-            setConnectingState(mainViewModel.uiStatus.value)
-            return
-        }
-        if (FullScanManager.state.value.isScanning) {
-            applyFullScanUiState(FullScanManager.state.value)
-            return
-        }
-        PersonalServersManager.sanitizeExitNode()
-        val isOffline = isRunning && SmartFailoverManager.isPhysicalNetworkOffline.value
-        com.kiktor.v2whitelist.util.PremiumUiHelper.updateGradientState(this, binding.root, isRunning, isOffline)
-        // Не трогаем activeJob здесь — это делает caller (finally-блок).
-        // Иначе observer может обнулить activeJob пока корутина ещё работает.
-        binding.btnBigConnect.isEnabled = true
-        binding.progressBar.isVisible = false
-        binding.progressBarCircular.isVisible = false
-        binding.pulseConnectingView.stopAnimation()
-        if (isRunning) {
-            val greenColor = ContextCompat.getColor(this, R.color.colorPing)
-            binding.tvStatus.text = getString(R.string.tv_status_protected)
-            binding.tvStatus.setTextColor(greenColor)
-            binding.btnBigConnect.text = getString(R.string.btn_label_stop)
-            binding.btnBigConnect.backgroundTintList = ColorStateList.valueOf(greenColor)
-            binding.btnSwitchServer.isVisible = true
-            binding.ivStatusIcon.setColorFilter(greenColor)
-
-            // Показываем имя текущего сервера
-            val runningConfig = if (V2RayServiceManager.isRunning()) {
-                MmkvManager.decodeRunningServerConfig()
-            } else null
-            val selectedGuid = MmkvManager.getSelectServer()
-            val serverName = runningConfig?.remarks?.takeIf { it.isNotEmpty() }
-                ?: if (!selectedGuid.isNullOrBlank()) {
-                    MmkvManager.decodeServerConfig(selectedGuid)?.remarks.orEmpty()
-                } else {
-                    V2RayServiceManager.getRunningServerName()
-                }
-
-            val personalConfig = PersonalServersManager.getConfig()
-            val isCustomEndpointEnabled = personalConfig.exitNodeEnabled && MmkvManager.decodeSettingsBool(AppConfig.PREF_CUSTOM_ENDPOINT_ENABLED, false)
-            val endpointUrl = MmkvManager.decodeSettingsString(AppConfig.PREF_CUSTOM_ENDPOINT_URL)
-            val endpointProfile = if (isCustomEndpointEnabled && !endpointUrl.isNullOrBlank()) {
-                AngConfigManager.identifyConfigType(endpointUrl)
-            } else null
-            val endpointName = endpointProfile?.remarks?.takeIf { it.isNotBlank() } ?: "Конечный узел"
-
-            val isPersonal = runningConfig?.let { com.kiktor.v2whitelist.core.model.PersonalServersConfig.isPersonalServer(it.subscriptionId) }
-                ?: selectedGuid?.let { guid ->
-                    val p = MmkvManager.decodeServerConfig(guid)
-                    com.kiktor.v2whitelist.core.model.PersonalServersConfig.isPersonalServer(p?.subscriptionId)
-                } ?: false
-            val ignoreExitForCurrent = isPersonal && personalConfig.ignoreExitNodeForPersonal
-            val isSelfLoop = endpointProfile != null && runningConfig != null &&
-                endpointProfile.server == runningConfig.server && endpointProfile.serverPort == runningConfig.serverPort
-            val effectiveEndpointEnabled = isCustomEndpointEnabled && !ignoreExitForCurrent && !isSelfLoop
-
-            if (isOffline) {
-                customEndpointCheckJob?.cancel()
-                customEndpointCheckJob = null
-                val warnColor = ContextCompat.getColor(this, R.color.color_fab_active)
-                binding.tvStatus.text = getString(R.string.tv_status_no_internet)
-                binding.tvStatus.setTextColor(warnColor)
-                binding.ivStatusIcon.setColorFilter(warnColor)
-                binding.btnBigConnect.backgroundTintList = ColorStateList.valueOf(warnColor)
-                binding.tvStatusDetail.text = if (serverName.isNotEmpty()) {
-                    getString(R.string.notification_no_internet_content_with_server, serverName)
-                } else {
-                    getString(R.string.tv_status_no_internet_detail)
-                }
-            } else if (effectiveEndpointEnabled && endpointUrl.isNullOrBlank()) {
-                val warnColor = ContextCompat.getColor(this, R.color.color_fab_active)
-                binding.tvStatus.text = "⚠️ Конечный узел не настроен"
-                binding.tvStatus.setTextColor(warnColor)
-                binding.ivStatusIcon.setColorFilter(warnColor)
-                binding.tvStatusDetail.text = "Опция включена, но URL узла пуст"
-            } else if (effectiveEndpointEnabled) {
-                binding.tvStatusDetail.text = if (serverName.isNotEmpty()) "$serverName ➔ $endpointName" else endpointName
-                customEndpointCheckJob?.cancel()
-                customEndpointCheckJob = lifecycleScope.launch(Dispatchers.IO) {
-                    delay(1000L)
-                    if (!V2RayServiceManager.isRunning()) return@launch
-
-                    val socksPort = SettingsManager.getSocksPort()
-                    val hideTunnel = SettingsManager.isVpnMode() && !SettingsManager.isUsingHevTun() && SettingsManager.isHideTunnelEnabled()
-                    var successfulDelay = -1L
-
-                    // 1. Ретраи e2e проверки соединения через цепочку (до 3 попыток)
-                    for (attempt in 1..3) {
-                        if (!V2RayServiceManager.isRunning()) return@launch
-                        val timeout = if (attempt == 1) 3500 else 4500
-                        val delay = if (hideTunnel) {
-                            V2RayServiceManager.measureDelayCrossProcess(this@MainActivity, timeout.toLong())
-                        } else {
-                            SpeedtestManager.testConnection(this@MainActivity, socksPort, timeout).first
-                        }
-                        if (delay > 0) {
-                            successfulDelay = delay
-                            break
-                        }
-                        if (attempt < 3) {
-                            delay(1200L)
-                        }
-                    }
-
-                    if (!V2RayServiceManager.isRunning()) return@launch
-
-                    // 2. Если e2e проверка не прошла, проверяем доступность первого (входного) сервера
-                    var firstServerAlive = true
-                    if (successfulDelay <= 0) {
-                        val selGuid = selectedGuid
-                        val firstHost = runningConfig?.server
-                            ?: (if (!selGuid.isNullOrBlank()) MmkvManager.decodeServerConfig(selGuid)?.server else null)
-                        val firstPort = runningConfig?.serverPort?.toIntOrNull()
-                            ?: (if (!selGuid.isNullOrBlank()) MmkvManager.decodeServerConfig(selGuid)?.serverPort?.toIntOrNull() else null)
-                            ?: 443
-                        if (!firstHost.isNullOrBlank()) {
-                            val tcpPing = SpeedtestManager.socketConnectTime(firstHost, firstPort)
-                            if (tcpPing <= 0) {
-                                firstServerAlive = false
-                            }
-                        }
-                    }
-
-                    withContext(Dispatchers.Main) {
-                        if (mainViewModel.isRunning.value == true && !isTaskRunning) {
-                            val warnColor = ContextCompat.getColor(this@MainActivity, R.color.color_fab_active)
-                            val baseName = if (serverName.isNotEmpty()) "$serverName ➔ " else ""
-                            if (successfulDelay > 0) {
-                                binding.tvStatus.text = getString(R.string.tv_status_protected)
-                                binding.tvStatus.setTextColor(greenColor)
-                                binding.ivStatusIcon.setColorFilter(greenColor)
-                                binding.tvStatusDetail.text = "$baseName$endpointName (${successfulDelay}ms)"
-                            } else if (!firstServerAlive) {
-                                binding.tvStatus.text = "⚠️ Входной сервер не отвечает"
-                                binding.tvStatus.setTextColor(warnColor)
-                                binding.ivStatusIcon.setColorFilter(warnColor)
-                                binding.tvStatusDetail.text = "❌ $serverName ➔ $endpointName"
-                            } else {
-                                binding.tvStatus.text = "⚠️ Конечный узел не отвечает"
-                                binding.tvStatus.setTextColor(warnColor)
-                                binding.ivStatusIcon.setColorFilter(warnColor)
-                                binding.tvStatusDetail.text = "$baseName❌ $endpointName"
-                            }
-                        }
-                    }
-                }
-            } else {
-                val activeProfile = runningConfig ?: (if (!selectedGuid.isNullOrBlank()) {
-                    MmkvManager.decodeServerConfig(selectedGuid.orEmpty())
-                } else null)
-                val subName = com.kiktor.v2whitelist.handler.SubscriptionHelper.getSubscriptionName(activeProfile)
-
-                if (serverName.isNotEmpty()) {
-                    val baseText = getString(R.string.tv_server_name, serverName)
-                    binding.tvStatusDetail.text = if (!subName.isNullOrBlank()) "$baseText • $subName" else baseText
-                } else {
-                    binding.tvStatusDetail.text = getString(R.string.tv_status_protected)
-                }
-            }
-            binding.tvServerName.isVisible = false
-            binding.tvConnectedServerBottom.isVisible = false
-
-            // Подключён: показываем QR кнопку, скрываем кнопку сканирования
-            binding.btnShowQr.isVisible = true
-            binding.btnScanAdd.isVisible = false
-        } else {
-            customEndpointCheckJob?.cancel()
-            customEndpointCheckJob = null
-            val grayColor = ContextCompat.getColor(this, R.color.color_fab_inactive)
-            binding.tvStatus.text = getString(R.string.connection_not_connected)
-            binding.tvStatus.setTextColor(grayColor)
-            binding.tvStatusDetail.text = getString(R.string.tv_status_disconnected_detail)
-            binding.btnBigConnect.text = getString(R.string.btn_label_start)
-            binding.btnBigConnect.backgroundTintList = ColorStateList.valueOf(grayColor)
-            binding.btnSwitchServer.isVisible = false
-            binding.tvServerName.isVisible = false
-            binding.tvConnectedServerBottom.isVisible = false
-            binding.ivStatusIcon.setColorFilter(grayColor)
-
-            // Отключён: скрываем QR кнопку, показываем кнопку сканирования
-            binding.btnShowQr.isVisible = false
-            binding.btnScanAdd.isVisible = true
-        }
-
-        if (!isSubscriptionUpdating) {
-            updateSubscriptionStatusUI()
-        }
+    override fun onPause() {
+        uiController.setThemeAnimationsPaused(true)
+        super.onPause()
     }
 
     override fun onResume() {
@@ -844,10 +614,12 @@ class MainActivity : HelperBaseActivity() {
         val currentNightMode = MmkvManager.decodeSettingsString(AppConfig.PREF_UI_MODE_NIGHT)
         val currentAmoled = SettingsManager.isAmoledBlackEnabled()
         val currentPalette = MmkvManager.decodeSettingsString(AppConfig.PREF_THEME_PALETTE)
+        val currentVisualTheme = SettingsManager.getVisualTheme()
         if (lastNightMode != null && (
             lastNightMode != currentNightMode ||
             lastAmoled != currentAmoled ||
-            lastPalette != currentPalette
+            lastPalette != currentPalette ||
+            lastVisualTheme != currentVisualTheme
         )) {
             recreate()
             return
@@ -855,14 +627,16 @@ class MainActivity : HelperBaseActivity() {
         lastNightMode = currentNightMode
         lastAmoled = currentAmoled
         lastPalette = currentPalette
+        lastVisualTheme = currentVisualTheme
+        uiController.setThemeAnimationsPaused(false)
 
         PersonalServersManager.sanitizeExitNode()
-        updateSubscriptionStatusUI()
-        updateModeButtonUI()
+        uiController.updateSubscriptionStatusUI()
+        uiController.updateModeButtonUI()
         activeModeBottomSheet?.refreshServicesState()
 
         if (SmartConnectManager.isScanning.get()) {
-            setConnectingState(mainViewModel.uiStatus.value)
+            uiController.setConnectingState(mainViewModel.uiStatus.value)
             cancelWatchdog()
             watchdogJob = lifecycleScope.launch {
                 while (SmartConnectManager.isScanning.get()) {
@@ -871,8 +645,8 @@ class MainActivity : HelperBaseActivity() {
                 delay(300)
                 isTaskRunning = false
                 val running = V2RayServiceManager.isRunningAsync()
-                updateUIState(running)
-                updateSubscriptionStatusUI()
+                uiController.updateUIState(running)
+                uiController.updateSubscriptionStatusUI()
             }
         }
 
@@ -887,7 +661,7 @@ class MainActivity : HelperBaseActivity() {
                     NotificationManager.cancelNotification()
                 }
                 if (!isTaskRunning && !SmartConnectManager.isScanning.get() && !isShowingError) {
-                    updateUIState(false)
+                    uiController.updateUIState(false)
                 }
                 val hasZombieTun = withContext(Dispatchers.IO) {
                     com.kiktor.v2whitelist.handler.NetworkManager.hasTunInterface()
@@ -901,7 +675,7 @@ class MainActivity : HelperBaseActivity() {
                     mainViewModel.isRunning.value = true
                 }
                 if (!isTaskRunning && !SmartConnectManager.isScanning.get() && !isShowingError) {
-                    updateUIState(true)
+                    uiController.updateUIState(true)
                 }
                 withContext(Dispatchers.IO) {
                     SmartFailoverManager.refreshPhysicalNetworkState(applicationContext)
@@ -941,134 +715,6 @@ class MainActivity : HelperBaseActivity() {
             V2RayServiceManager.restartVService(this)
         } else {
             startV2Ray()
-        }
-    }
-
-    private fun isSubTopStatusVisible(): Boolean =
-        MmkvManager.decodeSettingsBool(AppConfig.PREF_SUB_SHOW_ELAPSED, true)
-
-    private fun updateSubUpdatingHeader(statusText: String, statusColor: Int) {
-        val layoutLastUpdate = findViewById<android.view.View>(R.id.layout_last_update)
-        if (!isSubTopStatusVisible()) {
-            layoutLastUpdate?.visibility = android.view.View.GONE
-            return
-        }
-        layoutLastUpdate?.visibility = android.view.View.VISIBLE
-        findViewById<android.widget.TextView>(R.id.tv_update_status)?.apply {
-            text = "Обновление…"
-            setTextColor(statusColor)
-        }
-        findViewById<android.widget.TextView>(R.id.tv_update_time)?.text = statusText
-    }
-
-    private fun updateSubscriptionStatusUI() {
-        val layoutLastUpdate = findViewById<android.view.View>(R.id.layout_last_update)
-        val showElapsed = isSubTopStatusVisible()
-        if (!showElapsed) {
-            layoutLastUpdate?.visibility = android.view.View.GONE
-            return
-        }
-        if (isSubscriptionUpdating) return
-        layoutLastUpdate?.visibility = android.view.View.VISIBLE
-
-        val subs = MmkvManager.decodeSubscriptions()
-        val validCustomGuids = SubscriptionHelper.loadCustomSubs().map { "custom_sub_${it.id}" }.toSet()
-        // minOf только по актуальным подпискам, которые ВКЛЮЧЕНЫ и хоть раз обновлялись.
-        // Отключенные, доверенные и осиротевшие кастомные подписки не должны влиять на статус и время на главном экране.
-        val enabledSubs = subs.filter {
-            it.subscription.enabled &&
-                !com.kiktor.v2whitelist.core.model.PersonalServersConfig.isPersonalServer(it.guid) &&
-                (!it.guid.startsWith("custom_sub_") || it.guid in validCustomGuids)
-        }
-        val lastUpdateTime = enabledSubs.filter { it.subscription.lastUpdated > 0 }
-            .minOfOrNull { it.subscription.lastUpdated } ?: 0L
-
-        val tvStatus = findViewById<android.widget.TextView>(R.id.tv_update_status) ?: return
-        val tvTime = findViewById<android.widget.TextView>(R.id.tv_update_time) ?: return
-
-        // Проверяем подписки, обновление которых завершилось ошибкой (только среди включенных)
-        val failedCount = enabledSubs.count { it.subscription.lastUpdateFailed }
-        val showStaleness = MmkvManager.decodeSettingsBool(AppConfig.PREF_SUB_SHOW_STALENESS, false)
-        val staleMode = com.kiktor.v2whitelist.core.subscription.status.SubStaleMode.fromString(
-            MmkvManager.decodeSettingsString(AppConfig.PREF_SUB_STALE_MODE, "CALENDAR_HOUR")
-        )
-        val staleTimeoutMin = (MmkvManager.decodeSettingsString(AppConfig.PREF_SUB_STALE_TIMEOUT_MIN, "60")?.toIntOrNull() ?: 60)
-            .coerceIn(
-                com.kiktor.v2whitelist.core.subscription.status.SubscriptionStatusEvaluator.MIN_TIMEOUT_MINUTES,
-                com.kiktor.v2whitelist.core.subscription.status.SubscriptionStatusEvaluator.MAX_TIMEOUT_MINUTES
-            )
-        val showFailed = MmkvManager.decodeSettingsBool(AppConfig.PREF_SUB_SHOW_FAILED, true)
-
-        val config = com.kiktor.v2whitelist.core.subscription.status.SubStatusDisplayConfig(
-            showStalenessStatus = showStaleness,
-            staleMode = staleMode,
-            staleTimeoutMinutes = staleTimeoutMin,
-            showFailedStatus = showFailed,
-            showElapsedTime = showElapsed
-        )
-
-        val eval = com.kiktor.v2whitelist.core.subscription.status.SubscriptionStatusEvaluator.evaluate(
-            lastUpdateMs = lastUpdateTime,
-            failedCount = failedCount,
-            isUpdating = false,
-            nowMs = System.currentTimeMillis(),
-            isSameCalendarHour = { t1, t2 ->
-                val c1 = java.util.Calendar.getInstance().apply { timeInMillis = t1 }
-                val c2 = java.util.Calendar.getInstance().apply { timeInMillis = t2 }
-                c1.get(java.util.Calendar.YEAR) == c2.get(java.util.Calendar.YEAR) &&
-                    c1.get(java.util.Calendar.DAY_OF_YEAR) == c2.get(java.util.Calendar.DAY_OF_YEAR) &&
-                    c1.get(java.util.Calendar.HOUR_OF_DAY) == c2.get(java.util.Calendar.HOUR_OF_DAY)
-            },
-            config = config
-        )
-
-        val formattedTime = if (lastUpdateTime > 0) {
-            val formatter = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault())
-            val updateTimeStr = formatter.format(java.util.Date(lastUpdateTime))
-            if (!showElapsed) {
-                updateTimeStr
-            } else {
-                val elapsedMins = eval.elapsedMinutes
-                val timeStr = if (elapsedMins < 60) {
-                    getString(R.string.time_min, elapsedMins.toString())
-                } else {
-                    val h = elapsedMins / 60
-                    val m = elapsedMins % 60
-                    getString(R.string.time_h_m, h.toString(), m.toString())
-                }
-                getString(R.string.status_passed_time, updateTimeStr, timeStr)
-            }
-        } else {
-            ""
-        }
-
-        when (eval.kind) {
-            com.kiktor.v2whitelist.core.subscription.status.SubStatusKind.FAILED -> {
-                tvStatus.text = getString(R.string.status_update_failed, eval.failedCount)
-                tvStatus.setTextColor(ContextCompat.getColor(this, android.R.color.holo_red_light))
-                tvTime.text = formattedTime
-            }
-            com.kiktor.v2whitelist.core.subscription.status.SubStatusKind.NO_SUBS -> {
-                tvStatus.text = getString(R.string.status_no_subscription)
-                tvStatus.setTextColor(ContextCompat.getColor(this, android.R.color.darker_gray))
-                tvTime.text = ""
-            }
-            com.kiktor.v2whitelist.core.subscription.status.SubStatusKind.NEUTRAL_UPDATED -> {
-                tvStatus.text = getString(R.string.status_updated_neutral)
-                tvStatus.setTextColor(ContextCompat.getColor(this, android.R.color.holo_green_light))
-                tvTime.text = formattedTime
-            }
-            com.kiktor.v2whitelist.core.subscription.status.SubStatusKind.ACTUAL -> {
-                tvStatus.text = getString(R.string.status_actual)
-                tvStatus.setTextColor(ContextCompat.getColor(this, android.R.color.holo_green_light))
-                tvTime.text = formattedTime
-            }
-            com.kiktor.v2whitelist.core.subscription.status.SubStatusKind.OUTDATED -> {
-                tvStatus.text = getString(R.string.status_stale)
-                tvStatus.setTextColor(ContextCompat.getColor(this, android.R.color.holo_orange_light))
-                tvTime.text = formattedTime
-            }
-            com.kiktor.v2whitelist.core.subscription.status.SubStatusKind.UPDATING -> Unit
         }
     }
 
@@ -1115,7 +761,7 @@ class MainActivity : HelperBaseActivity() {
     }
 
     override fun onDestroy() {
-        customEndpointCheckJob?.cancel()
+        uiController.onDestroy()
         super.onDestroy()
     }
 }

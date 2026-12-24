@@ -5,6 +5,14 @@
     <PreferenceCategory android:title="@string/title_theme_mode">
 
         <ListPreference
+            android:defaultValue="classic"
+            android:entries="@array/visual_theme_entries"
+            android:entryValues="@array/visual_theme_values"
+            android:key="pref_visual_theme"
+            android:summary="%s"
+            android:title="@string/title_pref_visual_theme" />
+
+        <ListPreference
             android:defaultValue="0"
             android:entries="@array/ui_mode_night"
             android:entryValues="@array/ui_mode_night_value"

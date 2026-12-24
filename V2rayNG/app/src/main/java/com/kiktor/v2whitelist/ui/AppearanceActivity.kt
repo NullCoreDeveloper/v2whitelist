@@ -8,9 +8,11 @@ import androidx.preference.SwitchPreference
 import com.google.android.material.color.DynamicColors
 import com.kiktor.v2whitelist.AppConfig
 import com.kiktor.v2whitelist.R
+import com.kiktor.v2whitelist.core.model.theme.AppVisualTheme
 import com.kiktor.v2whitelist.handler.MmkvManager
 import com.kiktor.v2whitelist.handler.SettingsManager
 import com.kiktor.v2whitelist.helper.MmkvPreferenceDataStore
+import com.kiktor.v2whitelist.ui.theme.ThemeRegistry
 import com.kiktor.v2whitelist.util.Utils
 import com.kiktor.v2whitelist.extension.toast
 
@@ -31,15 +33,53 @@ class AppearanceActivity : BaseActivity() {
             preferenceManager.preferenceDataStore = MmkvPreferenceDataStore()
             addPreferencesFromResource(R.xml.pref_appearance)
 
+            val visualThemePref = findPreference<ListPreference>(AppConfig.PREF_VISUAL_THEME)
             val nightModePref = findPreference<ListPreference>(AppConfig.PREF_UI_MODE_NIGHT)
             val palettePref = findPreference<ListPreference>(AppConfig.PREF_THEME_PALETTE)
             val amoledPref = findPreference<SwitchPreference>(AppConfig.PREF_AMOLED_BLACK)
             val languagePref = findPreference<ListPreference>(AppConfig.PREF_LANGUAGE)
 
-            // Если DynamicColors не поддерживается системой (< Android 12), отключаем выбор
-            if (!DynamicColors.isDynamicColorAvailable()) {
-                palettePref?.isEnabled = false
-                palettePref?.summary = getString(R.string.summary_pref_dynamic_color)
+            val availableThemes = ThemeRegistry.availableThemes()
+            val themeEntries = availableThemes.map { theme -> getVisualThemeLabel(theme) }.toTypedArray()
+            val themeValues = availableThemes.map { it.id }.toTypedArray()
+            visualThemePref?.entries = themeEntries
+            visualThemePref?.entryValues = themeValues
+            val currentTheme = SettingsManager.getVisualTheme()
+            visualThemePref?.value = currentTheme.id
+
+            fun updateVisualThemeDependencies(theme: AppVisualTheme) {
+                if (theme.isCustom) {
+                    val classicOnlySummary = getString(R.string.summary_pref_classic_theme_only)
+                    palettePref?.isEnabled = false
+                    palettePref?.summary = classicOnlySummary
+                    amoledPref?.isEnabled = false
+                    amoledPref?.summary = classicOnlySummary
+                } else {
+                    amoledPref?.isEnabled = true
+                    amoledPref?.summary = getString(R.string.summary_pref_amoled_black)
+                    if (!DynamicColors.isDynamicColorAvailable()) {
+                        palettePref?.isEnabled = false
+                        palettePref?.summary = getString(R.string.summary_pref_dynamic_color)
+                    } else {
+                        palettePref?.isEnabled = true
+                        palettePref?.let { lp ->
+                            val idx = lp.findIndexOfValue(lp.value)
+                            if (idx >= 0) lp.summary = lp.entries[idx]
+                        }
+                    }
+                }
+            }
+
+            visualThemePref?.setOnPreferenceChangeListener { pref, newValue ->
+                val selected = AppVisualTheme.fromId(newValue.toString())
+                (pref as? ListPreference)?.let { lp ->
+                    val idx = lp.findIndexOfValue(selected.id)
+                    lp.summary = if (idx >= 0) lp.entries[idx] else getVisualThemeLabel(selected)
+                }
+                SettingsManager.setVisualTheme(selected)
+                updateVisualThemeDependencies(selected)
+                activity?.recreate()
+                true
             }
 
             nightModePref?.setOnPreferenceChangeListener { pref, newValue ->
@@ -154,9 +194,19 @@ class AppearanceActivity : BaseActivity() {
             }
 
             initSummaries()
+            updateVisualThemeDependencies(currentTheme)
+        }
+
+        private fun getVisualThemeLabel(theme: AppVisualTheme): String = when (theme) {
+            AppVisualTheme.CLASSIC -> getString(R.string.visual_theme_classic)
+            AppVisualTheme.NEW_YEAR -> getString(R.string.visual_theme_new_year)
         }
 
         private fun initSummaries() {
+            findPreference<ListPreference>(AppConfig.PREF_VISUAL_THEME)?.let { lp ->
+                val idx = lp.findIndexOfValue(lp.value)
+                if (idx >= 0) lp.summary = lp.entries[idx]
+            }
             findPreference<ListPreference>(AppConfig.PREF_UI_MODE_NIGHT)?.let { lp ->
                 val idx = lp.findIndexOfValue(lp.value)
                 if (idx >= 0) lp.summary = lp.entries[idx]

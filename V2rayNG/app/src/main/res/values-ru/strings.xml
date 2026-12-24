@@ -844,6 +844,10 @@
     <string name="title_appearance_settings">Оформление</string>
     <string name="summary_appearance_settings">Тема, Material You, AMOLED черный, язык</string>
     <string name="title_theme_mode">Тема интерфейса</string>
+    <string name="title_pref_visual_theme">Стиль оформления</string>
+    <string name="visual_theme_classic">Классический</string>
+    <string name="visual_theme_new_year">Новогодний</string>
+    <string name="summary_pref_classic_theme_only">Доступно в классической теме</string>
     <string name="title_pref_theme_palette">Цветовая палитра</string>
     <string name="theme_palette_material_you">Material You (Цвета системы)</string>
     <string name="theme_palette_classic">Классическая (Оранжевый акцент)</string>

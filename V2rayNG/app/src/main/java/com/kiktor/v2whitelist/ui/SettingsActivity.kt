@@ -24,6 +24,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.kiktor.v2whitelist.core.model.ProfileItem
+import com.kiktor.v2whitelist.core.model.theme.AppVisualTheme
 import com.kiktor.v2whitelist.core.subscription.endpoint.CustomEndpointManager
 import com.kiktor.v2whitelist.handler.AngConfigManager
 
@@ -31,6 +32,7 @@ class SettingsActivity : BaseActivity(), PreferenceFragmentCompat.OnPreferenceSt
     private var lastNightMode: String? = null
     private var lastAmoled: Boolean = false
     private var lastPalette: String? = null
+    private var lastVisualTheme: AppVisualTheme? = null
 
     private data class PreferenceSearchEntry(
         val key: String,
@@ -51,6 +53,7 @@ class SettingsActivity : BaseActivity(), PreferenceFragmentCompat.OnPreferenceSt
         lastNightMode = MmkvManager.decodeSettingsString(AppConfig.PREF_UI_MODE_NIGHT)
         lastAmoled = SettingsManager.isAmoledBlackEnabled()
         lastPalette = MmkvManager.decodeSettingsString(AppConfig.PREF_THEME_PALETTE)
+        lastVisualTheme = SettingsManager.getVisualTheme()
         setContentViewWithToolbar(R.layout.activity_settings, showHomeAsUp = true, title = getString(R.string.title_settings))
 
         searchRecyclerView = findViewById(R.id.rv_settings_search)
@@ -361,10 +364,12 @@ class SettingsActivity : BaseActivity(), PreferenceFragmentCompat.OnPreferenceSt
         val currentNightMode = MmkvManager.decodeSettingsString(AppConfig.PREF_UI_MODE_NIGHT)
         val currentAmoled = SettingsManager.isAmoledBlackEnabled()
         val currentPalette = MmkvManager.decodeSettingsString(AppConfig.PREF_THEME_PALETTE)
+        val currentVisualTheme = SettingsManager.getVisualTheme()
         if (lastNightMode != null && (
             lastNightMode != currentNightMode ||
             lastAmoled != currentAmoled ||
-            lastPalette != currentPalette
+            lastPalette != currentPalette ||
+            lastVisualTheme != currentVisualTheme
         )) {
             recreate()
             return
