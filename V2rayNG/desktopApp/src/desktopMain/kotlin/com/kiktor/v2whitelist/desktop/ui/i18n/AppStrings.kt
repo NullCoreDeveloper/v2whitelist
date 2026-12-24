@@ -270,6 +270,27 @@ interface AppStrings {
     val geekClearLogsBtn: String
     val geekLogsSavedMsg: String
     val geekLogsSaveFailedMsg: String
+    val geekAskAiBtn: String
+    val aiDiagTitle: String
+    val aiDiagPrivacyHint: String
+    val aiDiagPickProviderHint: String
+    val aiDiagCopiedPasteHint: String
+    val aiDiagCopiedOnlyMsg: String
+    val aiDiagCopyFailedMsg: String
+    val aiDiagOpenFolderBtn: String
+    val aiDiagSaveTxtBtn: String
+    val aiDiagSavedMsg: String
+    val aiDiagPreviewBtn: String
+    val aiDiagHideTextBtn: String
+    val aiPatchApplyFromClipboardBtn: String
+    val aiPatchNoChangesMsg: String
+    val aiPatchParseErrorPrefix: String
+    val aiPatchConfirmTitle: String
+    val aiPatchConfirmSubtitle: String
+    val aiPatchRejectedUnsafePrefix: String
+    val aiPatchIgnoredUnknownPrefix: String
+    val aiPatchApplyBtn: String
+    val aiPatchAppliedMsg: String
     val catScannerCore: String
     val catScannerCoreDesc: String
     val catProfileCheck: String
@@ -894,6 +915,27 @@ object StringsRu : AppStrings {
     override val geekClearLogsBtn: String = "Очистить"
     override val geekLogsSavedMsg: String = "Диагностический архив сохранён: "
     override val geekLogsSaveFailedMsg: String = "Ошибка сохранения логов: "
+    override val geekAskAiBtn: String = "Спросить ИИ"
+    override val aiDiagTitle: String = "Спросить ИИ (диагностика)"
+    override val aiDiagPrivacyHint: String = "Ключи, пароли, UUID, URL подписок, личные названия, домашние пути и публичные IP скрыты автоматически."
+    override val aiDiagPickProviderHint: String = "Выберите ИИ-сервис (отчёт скопируется в буфер, сохранится в .txt и откроется сайт; RU — доступен без VPN):"
+    override val aiDiagCopiedPasteHint: String = "Скопировано в буфер — вставьте в чат (Ctrl+V)."
+    override val aiDiagCopiedOnlyMsg: String = "Диагностика скопирована в буфер обмена."
+    override val aiDiagCopyFailedMsg: String = "Не удалось скопировать в буфер обмена."
+    override val aiDiagOpenFolderBtn: String = "Открыть папку"
+    override val aiDiagSaveTxtBtn: String = "Сохранить .txt"
+    override val aiDiagSavedMsg: String = "AI-диагностика сохранена: "
+    override val aiDiagPreviewBtn: String = "Посмотреть текст"
+    override val aiDiagHideTextBtn: String = "Скрыть текст"
+    override val aiPatchApplyFromClipboardBtn: String = "Применить AI-патч из буфера"
+    override val aiPatchNoChangesMsg: String = "Патч не меняет текущие настройки (значения уже совпадают)."
+    override val aiPatchParseErrorPrefix: String = "Не удалось разобрать патч: "
+    override val aiPatchConfirmTitle: String = "Подтвердите AI-патч настроек"
+    override val aiPatchConfirmSubtitle: String = "Будут изменены только указанные безопасные параметры:"
+    override val aiPatchRejectedUnsafePrefix: String = "Заблокированы небезопасные ключи: "
+    override val aiPatchIgnoredUnknownPrefix: String = "Пропущены неизвестные ключи: "
+    override val aiPatchApplyBtn: String = "Применить"
+    override val aiPatchAppliedMsg: String = "Применено изменений из AI-патча: "
     override val catScannerCore: String = "Сканер и ядро"
     override val catScannerCoreDesc: String = "Настройки распределения серверов SmartConnect и параметры ядра v2w-core"
     override val catProfileCheck: String = "Проверка"
@@ -1503,6 +1545,27 @@ object StringsEn : AppStrings {
     override val geekClearLogsBtn: String = "Clear"
     override val geekLogsSavedMsg: String = "Diagnostics archive saved: "
     override val geekLogsSaveFailedMsg: String = "Failed to export logs: "
+    override val geekAskAiBtn: String = "Ask AI"
+    override val aiDiagTitle: String = "Ask AI (Diagnostics)"
+    override val aiDiagPrivacyHint: String = "Keys, passwords, UUIDs, subscription URLs, personal names, home paths, and public IPs are automatically redacted."
+    override val aiDiagPickProviderHint: String = "Pick an AI service (report is copied to clipboard, saved to .txt, and opens in browser; RU — reachable without VPN):"
+    override val aiDiagCopiedPasteHint: String = "Copied to clipboard — paste into the chat (Ctrl+V)."
+    override val aiDiagCopiedOnlyMsg: String = "Diagnostics copied to clipboard."
+    override val aiDiagCopyFailedMsg: String = "Failed to copy to clipboard."
+    override val aiDiagOpenFolderBtn: String = "Open folder"
+    override val aiDiagSaveTxtBtn: String = "Save .txt"
+    override val aiDiagSavedMsg: String = "AI diagnostics saved: "
+    override val aiDiagPreviewBtn: String = "Preview text"
+    override val aiDiagHideTextBtn: String = "Hide text"
+    override val aiPatchApplyFromClipboardBtn: String = "Apply AI patch from clipboard"
+    override val aiPatchNoChangesMsg: String = "Patch introduces no changes (current settings already match)."
+    override val aiPatchParseErrorPrefix: String = "Failed to parse patch: "
+    override val aiPatchConfirmTitle: String = "Confirm AI settings patch"
+    override val aiPatchConfirmSubtitle: String = "Only the following safe parameters will be updated:"
+    override val aiPatchRejectedUnsafePrefix: String = "Blocked unsafe keys: "
+    override val aiPatchIgnoredUnknownPrefix: String = "Ignored unknown keys: "
+    override val aiPatchApplyBtn: String = "Apply"
+    override val aiPatchAppliedMsg: String = "Applied AI patch changes: "
     override val catScannerCore: String = "Scanner & Core"
     override val catScannerCoreDesc: String = "SmartConnect distribution settings and native v2w-core scanner parameters"
     override val catProfileCheck: String = "Verification"
@@ -2112,6 +2175,27 @@ object StringsZh : AppStrings {
     override val geekClearLogsBtn: String = "清空"
     override val geekLogsSavedMsg: String = "诊断日志包已保存: "
     override val geekLogsSaveFailedMsg: String = "导出日志失败: "
+    override val geekAskAiBtn: String = "询问 AI"
+    override val aiDiagTitle: String = "询问 AI（诊断分析）"
+    override val aiDiagPrivacyHint: String = "密钥、密码、UUID、订阅链接、自定义名称、用户目录和公网 IP 已自动脱敏。"
+    override val aiDiagPickProviderHint: String = "选择 AI 服务（报告会复制到剪贴板、保存为 .txt 并在浏览器打开；RU — 无需 VPN 可访问）："
+    override val aiDiagCopiedPasteHint: String = "已复制到剪贴板 — 请在聊天中粘贴 (Ctrl+V)。"
+    override val aiDiagCopiedOnlyMsg: String = "诊断报告已复制到剪贴板。"
+    override val aiDiagCopyFailedMsg: String = "复制到剪贴板失败。"
+    override val aiDiagOpenFolderBtn: String = "打开文件夹"
+    override val aiDiagSaveTxtBtn: String = "保存 .txt"
+    override val aiDiagSavedMsg: String = "AI 诊断报告已保存: "
+    override val aiDiagPreviewBtn: String = "预览文本"
+    override val aiDiagHideTextBtn: String = "隐藏文本"
+    override val aiPatchApplyFromClipboardBtn: String = "从剪贴板应用 AI 补丁"
+    override val aiPatchNoChangesMsg: String = "补丁未产生变更（当前设置已一致）。"
+    override val aiPatchParseErrorPrefix: String = "无法解析补丁: "
+    override val aiPatchConfirmTitle: String = "确认 AI 设置补丁"
+    override val aiPatchConfirmSubtitle: String = "仅会修改以下安全参数："
+    override val aiPatchRejectedUnsafePrefix: String = "已拦截不安全键: "
+    override val aiPatchIgnoredUnknownPrefix: String = "已忽略未知键: "
+    override val aiPatchApplyBtn: String = "应用"
+    override val aiPatchAppliedMsg: String = "已应用 AI 补丁变更项: "
     override val catScannerCore: String = "扫描器与核心"
     override val catScannerCoreDesc: String = "SmartConnect 节点分流设置及 v2w-core 原生核心扫描参数"
     override val catProfileCheck: String = "节点验证"
@@ -2664,6 +2748,27 @@ object StringsFa : AppStrings {
     override val geekClearLogsBtn: String = "پاک کردن"
     override val geekLogsSavedMsg: String = "بایگانی گزارش‌ها ذخیره شد: "
     override val geekLogsSaveFailedMsg: String = "خطا در ذخیره گزارش‌ها: "
+    override val geekAskAiBtn: String = "پرسش از AI"
+    override val aiDiagTitle: String = "پرسش از AI (عیب‌یابی)"
+    override val aiDiagPrivacyHint: String = "کلیدها، رمزها، UUID، نشانی اشتراک‌ها، نام‌های شخصی، مسیرهای کاربر و IPهای عمومی به‌طور خودکار پنهان می‌شوند."
+    override val aiDiagPickProviderHint: String = "سرویس AI را انتخاب کنید (گزارش کپی و در فایل .txt ذخیره شده و در مرورگر باز می‌شود):"
+    override val aiDiagCopiedPasteHint: String = "در کلیپ‌بورد کپی شد — در گفتگو جای‌گذاری کنید (Ctrl+V)."
+    override val aiDiagCopiedOnlyMsg: String = "گزارش عیب‌یابی در کلیپ‌بورد کپی شد."
+    override val aiDiagCopyFailedMsg: String = "کپی در کلیپ‌بورد ناموفق بود."
+    override val aiDiagOpenFolderBtn: String = "باز کردن پوشه"
+    override val aiDiagSaveTxtBtn: String = "ذخیره .txt"
+    override val aiDiagSavedMsg: String = "گزارش AI ذخیره شد: "
+    override val aiDiagPreviewBtn: String = "مشاهده متن"
+    override val aiDiagHideTextBtn: String = "پنهان کردن متن"
+    override val aiPatchApplyFromClipboardBtn: String = "اعمال پچ AI از کلیپ‌بورد"
+    override val aiPatchNoChangesMsg: String = "پچ هیچ تغییری ایجاد نمی‌کند (تنظیمات فعلی مطابق است)."
+    override val aiPatchParseErrorPrefix: String = "تجزیه پچ ناموفق بود: "
+    override val aiPatchConfirmTitle: String = "تأیید پچ تنظیمات AI"
+    override val aiPatchConfirmSubtitle: String = "فقط پارامترهای امن زیر تغییر می‌کنند:"
+    override val aiPatchRejectedUnsafePrefix: String = "کلیدهای ناامن مسدود شدند: "
+    override val aiPatchIgnoredUnknownPrefix: String = "کلیدهای ناشناخته نادیده گرفته شدند: "
+    override val aiPatchApplyBtn: String = "اعمال"
+    override val aiPatchAppliedMsg: String = "تعداد تغییرات اعمال‌شده از پچ AI: "
     override val catScannerCore: String = "اسکنر و هسته"
     override val catScannerCoreDesc: String = "تنظیمات توزیع سرورهای SmartConnect و هسته v2w-core"
     override val catProfileCheck: String = "اعتبارسنجی"

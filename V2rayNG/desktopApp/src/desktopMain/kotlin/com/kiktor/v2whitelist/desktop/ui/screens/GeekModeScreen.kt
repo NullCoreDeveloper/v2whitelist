@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.sp
 import com.kiktor.v2whitelist.core.model.logger.GeekModeLogger
 import com.kiktor.v2whitelist.desktop.engine.DesktopCoreState
 import com.kiktor.v2whitelist.desktop.state.DesktopAppState
+import com.kiktor.v2whitelist.desktop.ui.components.AskAiDialog
 import com.kiktor.v2whitelist.desktop.ui.i18n.LocalAppStrings
 import com.kiktor.v2whitelist.desktop.ui.theme.*
 import com.kiktor.v2whitelist.desktop.util.DesktopLogExporter
@@ -78,6 +79,7 @@ fun GeekModeScreen(
     var logFilter by remember { mutableStateOf("") }
     var isExportingLogs by remember { mutableStateOf(false) }
     var exportStatusMsg by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
+    var showAskAiDialog by remember { mutableStateOf(false) }
     val coroutineScope = rememberCoroutineScope()
 
     val listState = rememberLazyListState()
@@ -661,6 +663,16 @@ fun GeekModeScreen(
             )
 
             FilledTonalButton(
+                onClick = { showAskAiDialog = true },
+                shape = RoundedCornerShape(8.dp),
+                modifier = Modifier.height(44.dp)
+            ) {
+                Icon(Icons.Default.AutoAwesome, null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(strings.geekAskAiBtn, fontSize = 12.sp)
+            }
+
+            FilledTonalButton(
                 enabled = !isExportingLogs,
                 onClick = {
                     if (isExportingLogs) return@FilledTonalButton
@@ -717,6 +729,15 @@ fun GeekModeScreen(
                 Spacer(Modifier.width(4.dp))
                 Text(strings.geekClearLogsBtn, fontSize = 12.sp)
             }
+        }
+
+        if (showAskAiDialog) {
+            AskAiDialog(
+                state = state,
+                strings = strings,
+                onDismiss = { showAskAiDialog = false },
+                onStatusMessage = { ok, msg -> exportStatusMsg = ok to msg }
+            )
         }
 
         exportStatusMsg?.let { (ok, msg) ->
