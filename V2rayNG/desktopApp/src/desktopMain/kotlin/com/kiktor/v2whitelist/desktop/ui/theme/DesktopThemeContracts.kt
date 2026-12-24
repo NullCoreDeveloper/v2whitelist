@@ -23,6 +23,8 @@ interface DesktopThemeSpec {
         get() = false
     val usesCustomHero: Boolean
         get() = false
+    val statusCardAlpha: Float
+        get() = 1f
 
     @Composable
     fun Backdrop(state: ConnectVisualState, modifier: Modifier) {}

@@ -222,6 +222,12 @@ interface AppStrings {
     val visualThemeSouls: String
     val visualThemeCyberpunk: String
     val soulsBannerLit: String
+    val visualThemeStalker: String
+    val visualThemeBubble: String
+    val stalkerDetectorReady: String
+    val stalkerDetectorScanning: String
+    val stalkerDetectorLocked: String
+    val stalkerDetectorError: String
     val visualThemeClassicOnlyHint: String
     val themeCardTitle: String
     val themeCardDesc: String
@@ -895,6 +901,12 @@ object StringsRu : AppStrings {
     override val visualThemeSouls: String = "Костёр"
     override val visualThemeCyberpunk: String = "Нетраннер"
     override val soulsBannerLit: String = "ТУННЕЛЬ ЗАЖЖЁН"
+    override val visualThemeStalker: String = "Зона / ПДА"
+    override val visualThemeBubble: String = "Пузырьковая"
+    override val stalkerDetectorReady: String = "ДЕТЕКТОР ГОТОВ"
+    override val stalkerDetectorScanning: String = "СКАНИРОВАНИЕ…"
+    override val stalkerDetectorLocked: String = "АРТЕФАКТ ПОЙМАН"
+    override val stalkerDetectorError: String = "СБОЙ СИГНАЛА"
     override val visualThemeClassicOnlyHint: String = "Доступно в классической теме"
     override val themeCardTitle: String = "Тема интерфейса"
     override val themeCardDesc: String = "Выберите режим отображения интерфейса:"
@@ -1553,6 +1565,12 @@ object StringsEn : AppStrings {
     override val visualThemeSouls: String = "Bonfire"
     override val visualThemeCyberpunk: String = "Netrunner"
     override val soulsBannerLit: String = "TUNNEL LIT"
+    override val visualThemeStalker: String = "Zone / PDA"
+    override val visualThemeBubble: String = "Bubble Glass"
+    override val stalkerDetectorReady: String = "DETECTOR READY"
+    override val stalkerDetectorScanning: String = "SCANNING…"
+    override val stalkerDetectorLocked: String = "ARTIFACT LOCKED"
+    override val stalkerDetectorError: String = "SIGNAL LOST"
     override val visualThemeClassicOnlyHint: String = "Available in the Classic theme"
     override val themeCardTitle: String = "Interface Theme"
     override val themeCardDesc: String = "Choose interface appearance mode:"
@@ -2211,6 +2229,12 @@ object StringsZh : AppStrings {
     override val visualThemeSouls: String = "篝火"
     override val visualThemeCyberpunk: String = "黑客终端"
     override val soulsBannerLit: String = "隧道已点燃"
+    override val visualThemeStalker: String = "禁区 / PDA"
+    override val visualThemeBubble: String = "气泡玻璃"
+    override val stalkerDetectorReady: String = "探测器就绪"
+    override val stalkerDetectorScanning: String = "扫描中…"
+    override val stalkerDetectorLocked: String = "已锁定神器"
+    override val stalkerDetectorError: String = "信号中断"
     override val visualThemeClassicOnlyHint: String = "仅在经典主题下可用"
     override val themeCardTitle: String = "界面主题"
     override val themeCardDesc: String = "选择应用显示模式："
@@ -2812,6 +2836,12 @@ object StringsFa : AppStrings {
     override val visualThemeSouls: String = "آتشگاه"
     override val visualThemeCyberpunk: String = "نت‌رانر"
     override val soulsBannerLit: String = "تونل روشن شد"
+    override val visualThemeStalker: String = "منطقه / PDA"
+    override val visualThemeBubble: String = "شیشه حبابی"
+    override val stalkerDetectorReady: String = "آشکارساز آماده"
+    override val stalkerDetectorScanning: String = "در حال اسکن…"
+    override val stalkerDetectorLocked: String = "آرتیفکت قفل شد"
+    override val stalkerDetectorError: String = "قطع سیگنال"
     override val visualThemeClassicOnlyHint: String = "فقط در پوسته کلاسیک در دسترس است"
     override val themeCardTitle: String = "پوسته برنامه"
     override val themeCardDesc: String = "انتخاب حالت نمایش رابط کاربری:"

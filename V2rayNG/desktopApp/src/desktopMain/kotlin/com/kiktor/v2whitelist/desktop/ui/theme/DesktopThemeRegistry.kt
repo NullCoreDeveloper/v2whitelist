@@ -1,11 +1,13 @@
 package com.kiktor.v2whitelist.desktop.ui.theme
 
 import com.kiktor.v2whitelist.core.model.theme.AppVisualTheme
+import com.kiktor.v2whitelist.desktop.ui.theme.specs.BubbleDesktopThemeSpec
 import com.kiktor.v2whitelist.desktop.ui.theme.specs.CyberpunkDesktopThemeSpec
 import com.kiktor.v2whitelist.desktop.ui.theme.specs.MedievalDesktopThemeSpec
 import com.kiktor.v2whitelist.desktop.ui.theme.specs.NewYearDesktopThemeSpec
 import com.kiktor.v2whitelist.desktop.ui.theme.specs.NothingDesktopThemeSpec
 import com.kiktor.v2whitelist.desktop.ui.theme.specs.SoulsDesktopThemeSpec
+import com.kiktor.v2whitelist.desktop.ui.theme.specs.StalkerDesktopThemeSpec
 
 /**
  * Central registry mapping [AppVisualTheme] values to their Desktop [DesktopThemeSpec].
@@ -18,7 +20,9 @@ object DesktopThemeRegistry {
         AppVisualTheme.MEDIEVAL to MedievalDesktopThemeSpec,
         AppVisualTheme.NOTHING to NothingDesktopThemeSpec,
         AppVisualTheme.SOULS to SoulsDesktopThemeSpec,
-        AppVisualTheme.CYBERPUNK to CyberpunkDesktopThemeSpec
+        AppVisualTheme.CYBERPUNK to CyberpunkDesktopThemeSpec,
+        AppVisualTheme.STALKER to StalkerDesktopThemeSpec,
+        AppVisualTheme.BUBBLE to BubbleDesktopThemeSpec
     )
 
     fun get(theme: AppVisualTheme): DesktopThemeSpec = specs[theme] ?: ClassicDesktopThemeSpec

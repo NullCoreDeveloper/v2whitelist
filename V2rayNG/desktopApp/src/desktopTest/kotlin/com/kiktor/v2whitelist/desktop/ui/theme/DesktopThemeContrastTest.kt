@@ -18,8 +18,9 @@ class DesktopThemeContrastTest {
 
         // 1. All custom visual themes registered in DesktopThemeRegistry
         for (theme in DesktopThemeRegistry.availableThemes()) {
-            val scheme = DesktopThemeRegistry.get(theme).colorScheme ?: continue
-            checkColorScheme(theme.name, scheme, failures)
+            val spec = DesktopThemeRegistry.get(theme)
+            val scheme = spec.colorScheme ?: continue
+            checkColorScheme(theme.name, scheme, failures, cardAlpha = spec.statusCardAlpha.coerceAtMost(0.82f))
         }
 
         // 2. Classic theme palettes across LIGHT, DARK and AMOLED modes
@@ -48,13 +49,14 @@ class DesktopThemeContrastTest {
     private fun checkColorScheme(
         themeName: String,
         scheme: ColorScheme,
-        failures: MutableList<String>
+        failures: MutableList<String>,
+        cardAlpha: Float = 0.82f
     ) {
         val bg = scheme.background.toArgb()
         val surface = scheme.surface.toArgb()
         val surfaceVariant = scheme.surfaceVariant.toArgb()
         val translucentCard = ThemeContrastUtils.compositeOver(
-            foregroundArgb = scheme.surfaceVariant.copy(alpha = 0.82f).toArgb(),
+            foregroundArgb = scheme.surfaceVariant.copy(alpha = cardAlpha).toArgb(),
             backgroundArgb = bg
         )
 

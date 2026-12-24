@@ -308,7 +308,13 @@ fun MainScreen(
             val isConnectedOffline = coreState == DesktopCoreState.RUNNING && isPhysicalNetworkOffline
             Surface(
                 shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (meshEnabled) 0.82f else 1f),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(
+                    alpha = when {
+                        themeSpec.statusCardAlpha < 1f -> themeSpec.statusCardAlpha
+                        meshEnabled -> 0.82f
+                        else -> 1f
+                    }
+                ),
                 border = BorderStroke(
                     1.dp,
                     when {
