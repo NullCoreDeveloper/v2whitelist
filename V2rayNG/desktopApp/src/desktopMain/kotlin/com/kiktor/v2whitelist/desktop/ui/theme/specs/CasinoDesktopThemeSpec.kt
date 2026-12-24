@@ -41,6 +41,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.kiktor.v2whitelist.core.model.theme.AppVisualTheme
@@ -213,9 +214,9 @@ object CasinoDesktopThemeSpec : DesktopThemeSpec {
             }
 
             val containerBase = if (maxWidth < maxHeight) maxWidth else maxHeight
-            val bw = containerBase * 0.72f
+            val bw = containerBase * 0.70f
             val bh = containerBase * 0.50f
-            val offsetX = -containerBase * 0.042f
+            val offsetX = 0.dp
             val offsetY = containerBase * 0.02f
 
             val sw = bw * 0.72f
@@ -235,9 +236,9 @@ object CasinoDesktopThemeSpec : DesktopThemeSpec {
                 @Suppress("UNUSED_VARIABLE")
                 val tick = frameTick
                 val base = min(size.width, size.height)
-                val cabW = base * 0.72f
+                val cabW = base * 0.70f
                 val cabH = base * 0.50f
-                val cx = size.width / 2f - base * 0.042f
+                val cx = size.width / 2f
                 val cy = size.height / 2f + base * 0.02f
 
                 translate(left = cx, top = cy) {

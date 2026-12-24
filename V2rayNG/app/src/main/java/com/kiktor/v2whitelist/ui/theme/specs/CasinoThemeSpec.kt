@@ -234,9 +234,9 @@ private class CasinoHeroRenderer(context: Context) : ThemeHeroRenderer {
 
     override fun draw(canvas: Canvas, width: Float, height: Float) {
         val base = min(width, height)
-        val bw = base * 0.72f
+        val bw = base * 0.70f
         val bh = base * 0.50f
-        val cx = width / 2f - base * 0.042f
+        val cx = width / 2f
         val cy = height / 2f + base * 0.02f
 
         canvas.save()
