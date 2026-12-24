@@ -228,6 +228,17 @@ interface AppStrings {
     val stalkerDetectorScanning: String
     val stalkerDetectorLocked: String
     val stalkerDetectorError: String
+    val visualThemeCasino: String
+    val visualThemeSpace: String
+    val casinoSignIdle: String
+    val casinoSignSpinning: String
+    val casinoSignJackpot: String
+    val casinoSignError: String
+    val casinoPlateIdle: String
+    val casinoPlateMissPrefix: String
+    val casinoPlateActive: String
+    val casinoPlateError: String
+    val casinoReelWinLetters: String
     val visualThemeClassicOnlyHint: String
     val themeCardTitle: String
     val themeCardDesc: String
@@ -907,6 +918,17 @@ object StringsRu : AppStrings {
     override val stalkerDetectorScanning: String = "СКАНИРОВАНИЕ…"
     override val stalkerDetectorLocked: String = "АРТЕФАКТ ПОЙМАН"
     override val stalkerDetectorError: String = "СБОЙ СИГНАЛА"
+    override val visualThemeCasino: String = "Казино"
+    override val visualThemeSpace: String = "Космос"
+    override val casinoSignIdle: String = "777"
+    override val casinoSignSpinning: String = "КРУТИМ…"
+    override val casinoSignJackpot: String = "★ JACKPOT ★"
+    override val casinoSignError: String = "ОШИБКА"
+    override val casinoPlateIdle: String = "В — П — Н"
+    override val casinoPlateMissPrefix: String = "Мимо:"
+    override val casinoPlateActive: String = "ТУННЕЛЬ АКТИВЕН"
+    override val casinoPlateError: String = "НЕ ПОВЕЗЛО"
+    override val casinoReelWinLetters: String = "В,П,Н"
     override val visualThemeClassicOnlyHint: String = "Доступно в классической теме"
     override val themeCardTitle: String = "Тема интерфейса"
     override val themeCardDesc: String = "Выберите режим отображения интерфейса:"
@@ -1571,6 +1593,17 @@ object StringsEn : AppStrings {
     override val stalkerDetectorScanning: String = "SCANNING…"
     override val stalkerDetectorLocked: String = "ARTIFACT LOCKED"
     override val stalkerDetectorError: String = "SIGNAL LOST"
+    override val visualThemeCasino: String = "Casino"
+    override val visualThemeSpace: String = "Space"
+    override val casinoSignIdle: String = "777"
+    override val casinoSignSpinning: String = "SPINNING…"
+    override val casinoSignJackpot: String = "★ JACKPOT ★"
+    override val casinoSignError: String = "ERROR"
+    override val casinoPlateIdle: String = "V — P — N"
+    override val casinoPlateMissPrefix: String = "Miss:"
+    override val casinoPlateActive: String = "TUNNEL ACTIVE"
+    override val casinoPlateError: String = "NO LUCK"
+    override val casinoReelWinLetters: String = "V,P,N"
     override val visualThemeClassicOnlyHint: String = "Available in the Classic theme"
     override val themeCardTitle: String = "Interface Theme"
     override val themeCardDesc: String = "Choose interface appearance mode:"
@@ -2235,6 +2268,17 @@ object StringsZh : AppStrings {
     override val stalkerDetectorScanning: String = "扫描中…"
     override val stalkerDetectorLocked: String = "已锁定神器"
     override val stalkerDetectorError: String = "信号中断"
+    override val visualThemeCasino: String = "老虎机"
+    override val visualThemeSpace: String = "太空"
+    override val casinoSignIdle: String = "777"
+    override val casinoSignSpinning: String = "SPINNING…"
+    override val casinoSignJackpot: String = "★ JACKPOT ★"
+    override val casinoSignError: String = "ERROR"
+    override val casinoPlateIdle: String = "V — P — N"
+    override val casinoPlateMissPrefix: String = "Miss:"
+    override val casinoPlateActive: String = "隧道已连接"
+    override val casinoPlateError: String = "连接失败"
+    override val casinoReelWinLetters: String = "V,P,N"
     override val visualThemeClassicOnlyHint: String = "仅在经典主题下可用"
     override val themeCardTitle: String = "界面主题"
     override val themeCardDesc: String = "选择应用显示模式："
@@ -2842,6 +2886,17 @@ object StringsFa : AppStrings {
     override val stalkerDetectorScanning: String = "در حال اسکن…"
     override val stalkerDetectorLocked: String = "آرتیفکت قفل شد"
     override val stalkerDetectorError: String = "قطع سیگنال"
+    override val visualThemeCasino: String = "کازینو"
+    override val visualThemeSpace: String = "فضا"
+    override val casinoSignIdle: String = "777"
+    override val casinoSignSpinning: String = "SPINNING…"
+    override val casinoSignJackpot: String = "★ JACKPOT ★"
+    override val casinoSignError: String = "ERROR"
+    override val casinoPlateIdle: String = "V — P — N"
+    override val casinoPlateMissPrefix: String = "Miss:"
+    override val casinoPlateActive: String = "تونل فعال است"
+    override val casinoPlateError: String = "ناموفق"
+    override val casinoReelWinLetters: String = "V,P,N"
     override val visualThemeClassicOnlyHint: String = "فقط در پوسته کلاسیک در دسترس است"
     override val themeCardTitle: String = "پوسته برنامه"
     override val themeCardDesc: String = "انتخاب حالت نمایش رابط کاربری:"
