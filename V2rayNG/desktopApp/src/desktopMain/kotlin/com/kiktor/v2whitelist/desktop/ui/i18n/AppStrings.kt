@@ -213,6 +213,11 @@ interface AppStrings {
     val qrFailGenerate: String
     val appearanceTitle: String
     val appearanceSubtitle: String
+    val visualThemeCardTitle: String
+    val visualThemeCardDesc: String
+    val visualThemeClassic: String
+    val visualThemeNewYear: String
+    val visualThemeClassicOnlyHint: String
     val themeCardTitle: String
     val themeCardDesc: String
     val themeSystem: String
@@ -876,6 +881,11 @@ object StringsRu : AppStrings {
     override val qrFailGenerate: String = "Не удалось сгенерировать QR"
     override val appearanceTitle: String = "Оформление"
     override val appearanceSubtitle: String = "Настройка визуального стиля, темы, палитры цветов и градиентных фонов"
+    override val visualThemeCardTitle: String = "Стиль оформления"
+    override val visualThemeCardDesc: String = "Глобальная визуальная тема приложения с фоном и анимацией кнопки"
+    override val visualThemeClassic: String = "Классический"
+    override val visualThemeNewYear: String = "Новогодний"
+    override val visualThemeClassicOnlyHint: String = "Доступно в классической теме"
     override val themeCardTitle: String = "Тема интерфейса"
     override val themeCardDesc: String = "Выберите режим отображения интерфейса:"
     override val themeSystem: String = "Как в системе (авто)"
@@ -1524,6 +1534,11 @@ object StringsEn : AppStrings {
     override val qrFailGenerate: String = "Failed to generate QR code"
     override val appearanceTitle: String = "Appearance"
     override val appearanceSubtitle: String = "Customize theme, color palette, AMOLED pure black, and animated mesh gradients"
+    override val visualThemeCardTitle: String = "Visual Theme"
+    override val visualThemeCardDesc: String = "Global visual style with custom backdrop and connect button scene"
+    override val visualThemeClassic: String = "Classic"
+    override val visualThemeNewYear: String = "New Year"
+    override val visualThemeClassicOnlyHint: String = "Available in the Classic theme"
     override val themeCardTitle: String = "Interface Theme"
     override val themeCardDesc: String = "Choose interface appearance mode:"
     override val themeSystem: String = "System Default (Auto)"
@@ -2172,6 +2187,11 @@ object StringsZh : AppStrings {
     override val qrFailGenerate: String = "二维码生成失败"
     override val appearanceTitle: String = "外观设置"
     override val appearanceSubtitle: String = "个性化定制主题色彩、暗黑模式、AMOLED 纯黑以及动态流光背景"
+    override val visualThemeCardTitle: String = "视觉主题"
+    override val visualThemeCardDesc: String = "带自定义背景和连接按钮动画的全局视觉风格"
+    override val visualThemeClassic: String = "经典"
+    override val visualThemeNewYear: String = "新年"
+    override val visualThemeClassicOnlyHint: String = "仅在经典主题下可用"
     override val themeCardTitle: String = "界面主题"
     override val themeCardDesc: String = "选择应用显示模式："
     override val themeSystem: String = "跟随系统 (自动)"
@@ -2763,6 +2783,11 @@ object StringsFa : AppStrings {
     override val qrFailGenerate: String = "تولید کد QR ناموفق بود"
     override val appearanceTitle: String = "ظاهر برنامه"
     override val appearanceSubtitle: String = "شخصی‌سازی پوسته، پالت رنگ، سیاه خالص AMOLED و پس‌زمینه‌های گرادینت"
+    override val visualThemeCardTitle: String = "پوسته ظاهری"
+    override val visualThemeCardDesc: String = "سبک بصری کامل با پس‌زمینه و انیمیشن دکمه اتصال"
+    override val visualThemeClassic: String = "کلاسیک"
+    override val visualThemeNewYear: String = "سال نو"
+    override val visualThemeClassicOnlyHint: String = "فقط در پوسته کلاسیک در دسترس است"
     override val themeCardTitle: String = "پوسته برنامه"
     override val themeCardDesc: String = "انتخاب حالت نمایش رابط کاربری:"
     override val themeSystem: String = "هماهنگ با سیستم (خودکار)"

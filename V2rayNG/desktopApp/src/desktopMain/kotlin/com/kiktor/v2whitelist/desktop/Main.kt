@@ -27,6 +27,7 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import dev.nucleusframework.composenativetray.tray.api.Tray
+import com.kiktor.v2whitelist.core.model.theme.ConnectVisualState
 import com.kiktor.v2whitelist.desktop.data.DesktopStorageManager
 import com.kiktor.v2whitelist.desktop.engine.DesktopCoreState
 import com.kiktor.v2whitelist.desktop.state.DesktopAppState
@@ -43,6 +44,7 @@ import com.kiktor.v2whitelist.desktop.ui.screens.SubscriptionsScreen
 import com.kiktor.v2whitelist.desktop.ui.i18n.I18n
 import com.kiktor.v2whitelist.desktop.ui.i18n.LocalAppStrings
 import com.kiktor.v2whitelist.desktop.ui.theme.DesktopTheme
+import com.kiktor.v2whitelist.desktop.ui.theme.DesktopThemeRegistry
 import com.kiktor.v2whitelist.desktop.ui.theme.MeshGradientBackground
 import com.kiktor.v2whitelist.desktop.ui.theme.getAccentColor
 import androidx.compose.foundation.rememberScrollState
@@ -106,26 +108,32 @@ fun App(state: DesktopAppState) {
     val themeMode by state.themeMode.collectAsState()
     val themePalette by state.themePalette.collectAsState()
     val isAmoled by state.pureBlackAmoled.collectAsState()
+    val visualTheme by state.visualTheme.collectAsState()
+    val isV2WScanning by state.isV2WScanning.collectAsState()
+    val fullScanState by state.fullScanState.collectAsState()
     val meshEnabled by state.meshGradientEnabled.collectAsState()
     val meshMode by state.meshGradientMode.collectAsState()
     val isPhysicalNetworkOffline by state.isPhysicalNetworkOffline.collectAsState()
     val appLanguage by state.appLanguage.collectAsState()
 
     val strings = remember(appLanguage) { I18n.get(appLanguage) }
+    val themeSpec = remember(visualTheme) { DesktopThemeRegistry.get(visualTheme) }
+    val connectVisualState = when {
+        coreState == DesktopCoreState.STARTING || isV2WScanning || fullScanState.isScanning -> ConnectVisualState.CONNECTING
+        coreState == DesktopCoreState.RUNNING && isPhysicalNetworkOffline -> ConnectVisualState.ERROR
+        coreState == DesktopCoreState.RUNNING -> ConnectVisualState.CONNECTED
+        coreState == DesktopCoreState.ERROR -> ConnectVisualState.ERROR
+        else -> ConnectVisualState.DISCONNECTED
+    }
 
     CompositionLocalProvider(LocalAppStrings provides strings) {
         DesktopTheme(
             themeMode = themeMode,
             palette = themePalette,
-            isAmoled = isAmoled
+            isAmoled = isAmoled,
+            visualTheme = visualTheme
         ) {
-            MeshGradientBackground(
-                enabled = meshEnabled,
-                mode = meshMode,
-                connected = coreState == DesktopCoreState.RUNNING,
-                isOffline = isPhysicalNetworkOffline,
-                accentColor = getAccentColor(themePalette)
-            ) {
+            val appContent: @Composable () -> Unit = {
                 Row(modifier = Modifier.fillMaxSize()) {
                     Sidebar(
                         currentTab = currentTab,
@@ -159,6 +167,26 @@ fun App(state: DesktopAppState) {
                 val showUpdateDialog by state.showAppUpdateDialog.collectAsState()
                 if (showUpdateDialog && availableUpdate != null) {
                     AppUpdateDialog(state = state, update = availableUpdate!!)
+                }
+            }
+
+            if (themeSpec.usesCustomBackdrop) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    themeSpec.Backdrop(
+                        state = connectVisualState,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    appContent()
+                }
+            } else {
+                MeshGradientBackground(
+                    enabled = meshEnabled,
+                    mode = meshMode,
+                    connected = coreState == DesktopCoreState.RUNNING,
+                    isOffline = isPhysicalNetworkOffline,
+                    accentColor = getAccentColor(themePalette)
+                ) {
+                    appContent()
                 }
             }
         }

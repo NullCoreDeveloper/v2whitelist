@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import com.kiktor.v2whitelist.core.model.theme.AppVisualTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -173,6 +174,7 @@ fun DesktopTheme(
     themeMode: String = "DARK", // "SYSTEM", "LIGHT", "DARK"
     palette: String = "CYAN",   // "CYAN", "BLUE", "MINT", "PURPLE", "AMBER", "ROSE"
     isAmoled: Boolean = false,
+    visualTheme: AppVisualTheme = AppVisualTheme.CLASSIC,
     content: @Composable () -> Unit
 ) {
     val composeSystemDark = isSystemInDarkTheme()
@@ -193,7 +195,8 @@ fun DesktopTheme(
         themeMode.equals("SYSTEM", ignoreCase = true) -> systemIsLight
         else -> false
     }
-    val colorScheme = if (isLight) {
+    val themeSpec = DesktopThemeRegistry.get(visualTheme)
+    val colorScheme = themeSpec.colorScheme ?: if (isLight) {
         buildLightScheme(palette)
     } else {
         buildDarkScheme(palette, isAmoled)

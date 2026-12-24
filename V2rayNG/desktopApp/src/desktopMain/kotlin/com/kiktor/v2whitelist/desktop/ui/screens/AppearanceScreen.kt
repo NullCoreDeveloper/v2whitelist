@@ -14,11 +14,13 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kiktor.v2whitelist.core.model.theme.AppVisualTheme
 import com.kiktor.v2whitelist.desktop.state.DesktopAppState
 import com.kiktor.v2whitelist.desktop.ui.i18n.LocalAppStrings
 import com.kiktor.v2whitelist.desktop.ui.theme.*
@@ -29,6 +31,7 @@ fun AppearanceScreen(
     modifier: Modifier = Modifier
 ) {
     val strings = LocalAppStrings.current
+    val visualTheme by state.visualTheme.collectAsState()
     val themeMode by state.themeMode.collectAsState()
     val themePalette by state.themePalette.collectAsState()
     val isAmoled by state.pureBlackAmoled.collectAsState()
@@ -36,12 +39,17 @@ fun AppearanceScreen(
     val meshEnabled by state.meshGradientEnabled.collectAsState()
     val meshMode by state.meshGradientMode.collectAsState()
 
+    val themeSpec = remember(visualTheme) { DesktopThemeRegistry.get(visualTheme) }
+    val isTransparentBg = meshEnabled || themeSpec.usesCustomBackdrop
+    val isCustomTheme = visualTheme.isCustom
+    val classicControlsEnabled = !isCustomTheme
+
     val scrollState = rememberScrollState()
 
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(if (meshEnabled) Color.Transparent else MaterialTheme.colorScheme.background)
+            .background(if (isTransparentBg) Color.Transparent else MaterialTheme.colorScheme.background)
             .padding(24.dp)
             .verticalScroll(scrollState)
     ) {
@@ -65,10 +73,35 @@ fun AppearanceScreen(
 
         Spacer(Modifier.height(20.dp))
 
-        // 1. Тема интерфейса: Как в системе (авто), светлая, темная
-        AppearanceCard(title = strings.themeCardTitle, meshEnabled = meshEnabled) {
+        // 0. Стиль оформления (глобальные визуальные темы)
+        AppearanceCard(title = strings.visualThemeCardTitle, meshEnabled = isTransparentBg) {
             Text(
-                text = strings.themeCardDesc,
+                text = strings.visualThemeCardDesc,
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                DesktopThemeRegistry.availableThemes().forEach { themeOption ->
+                    val label = when (themeOption) {
+                        AppVisualTheme.CLASSIC -> strings.visualThemeClassic
+                        AppVisualTheme.NEW_YEAR -> strings.visualThemeNewYear
+                    }
+                    OptionChip(
+                        label = label,
+                        selected = visualTheme == themeOption,
+                        onClick = { state.setVisualTheme(themeOption) }
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(16.dp))
+
+        // 1. Тема интерфейса: Как в системе (авто), светлая, темная
+        AppearanceCard(title = strings.themeCardTitle, meshEnabled = isTransparentBg) {
+            Text(
+                text = if (isCustomTheme) strings.visualThemeClassicOnlyHint else strings.themeCardDesc,
                 fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -77,16 +110,19 @@ fun AppearanceScreen(
                 OptionChip(
                     label = strings.themeSystem,
                     selected = themeMode.equals("SYSTEM", ignoreCase = true),
+                    enabled = classicControlsEnabled,
                     onClick = { state.setThemeMode("SYSTEM") }
                 )
                 OptionChip(
                     label = strings.themeLight,
                     selected = themeMode.equals("LIGHT", ignoreCase = true),
+                    enabled = classicControlsEnabled,
                     onClick = { state.setThemeMode("LIGHT") }
                 )
                 OptionChip(
                     label = strings.themeDark,
                     selected = themeMode.equals("DARK", ignoreCase = true),
+                    enabled = classicControlsEnabled,
                     onClick = { state.setThemeMode("DARK") }
                 )
             }
@@ -95,9 +131,9 @@ fun AppearanceScreen(
         Spacer(Modifier.height(16.dp))
 
         // 2. Цветовая палитра: настраиваемый акцент вместо Material You
-        AppearanceCard(title = strings.paletteCardTitle, meshEnabled = meshEnabled) {
+        AppearanceCard(title = strings.paletteCardTitle, meshEnabled = isTransparentBg) {
             Text(
-                text = strings.paletteCardDesc,
+                text = if (isCustomTheme) strings.visualThemeClassicOnlyHint else strings.paletteCardDesc,
                 fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -106,19 +142,19 @@ fun AppearanceScreen(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                ColorPaletteOption(name = "Cyan", color = AccentCyan, selected = themePalette == "CYAN", onClick = { state.setThemePalette("CYAN") })
-                ColorPaletteOption(name = "Blue", color = AccentBlue, selected = themePalette == "BLUE", onClick = { state.setThemePalette("BLUE") })
-                ColorPaletteOption(name = "Mint", color = AccentMint, selected = themePalette == "MINT", onClick = { state.setThemePalette("MINT") })
-                ColorPaletteOption(name = "Purple", color = AccentPurple, selected = themePalette == "PURPLE", onClick = { state.setThemePalette("PURPLE") })
-                ColorPaletteOption(name = "Amber", color = AccentAmber, selected = themePalette == "AMBER", onClick = { state.setThemePalette("AMBER") })
-                ColorPaletteOption(name = "Rose", color = AccentRose, selected = themePalette == "ROSE", onClick = { state.setThemePalette("ROSE") })
+                ColorPaletteOption(name = "Cyan", color = AccentCyan, selected = themePalette == "CYAN", enabled = classicControlsEnabled, onClick = { state.setThemePalette("CYAN") })
+                ColorPaletteOption(name = "Blue", color = AccentBlue, selected = themePalette == "BLUE", enabled = classicControlsEnabled, onClick = { state.setThemePalette("BLUE") })
+                ColorPaletteOption(name = "Mint", color = AccentMint, selected = themePalette == "MINT", enabled = classicControlsEnabled, onClick = { state.setThemePalette("MINT") })
+                ColorPaletteOption(name = "Purple", color = AccentPurple, selected = themePalette == "PURPLE", enabled = classicControlsEnabled, onClick = { state.setThemePalette("PURPLE") })
+                ColorPaletteOption(name = "Amber", color = AccentAmber, selected = themePalette == "AMBER", enabled = classicControlsEnabled, onClick = { state.setThemePalette("AMBER") })
+                ColorPaletteOption(name = "Rose", color = AccentRose, selected = themePalette == "ROSE", enabled = classicControlsEnabled, onClick = { state.setThemePalette("ROSE") })
             }
         }
 
         Spacer(Modifier.height(16.dp))
 
         // 3. Чистый черный (AMOLED)
-        AppearanceCard(title = strings.amoledCardTitle, meshEnabled = meshEnabled) {
+        AppearanceCard(title = strings.amoledCardTitle, meshEnabled = isTransparentBg) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -132,7 +168,7 @@ fun AppearanceScreen(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = strings.amoledSwitchDesc,
+                        text = if (isCustomTheme) strings.visualThemeClassicOnlyHint else strings.amoledSwitchDesc,
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 2.dp)
@@ -140,6 +176,7 @@ fun AppearanceScreen(
                 }
                 Switch(
                     checked = isAmoled,
+                    enabled = classicControlsEnabled,
                     onCheckedChange = { state.setPureBlackAmoled(it) }
                 )
             }
@@ -148,7 +185,7 @@ fun AppearanceScreen(
         Spacer(Modifier.height(16.dp))
 
         // 4. Язык
-        AppearanceCard(title = strings.languageCardTitle, meshEnabled = meshEnabled) {
+        AppearanceCard(title = strings.languageCardTitle, meshEnabled = isTransparentBg) {
             Text(
                 text = strings.languageCardDesc,
                 fontSize = 12.sp,
@@ -167,7 +204,7 @@ fun AppearanceScreen(
         Spacer(Modifier.height(16.dp))
 
         // 5. Градиентные фоны (Mesh)
-        AppearanceCard(title = strings.meshCardTitle, meshEnabled = meshEnabled) {
+        AppearanceCard(title = strings.meshCardTitle, meshEnabled = isTransparentBg) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -181,7 +218,7 @@ fun AppearanceScreen(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = strings.meshSwitchDesc,
+                        text = if (isCustomTheme) strings.visualThemeClassicOnlyHint else strings.meshSwitchDesc,
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 2.dp)
@@ -189,11 +226,12 @@ fun AppearanceScreen(
                 }
                 Switch(
                     checked = meshEnabled,
+                    enabled = classicControlsEnabled,
                     onCheckedChange = { state.setMeshGradientEnabled(it) }
                 )
             }
 
-            if (meshEnabled) {
+            if (meshEnabled && classicControlsEnabled) {
                 Spacer(Modifier.height(12.dp))
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                 Spacer(Modifier.height(12.dp))
@@ -234,7 +272,7 @@ fun AppearanceScreen(
         val showElapsed by state.subShowElapsedTime.collectAsState()
         var timeoutInput by remember(staleTimeoutMin) { mutableStateOf(staleTimeoutMin.toString()) }
 
-        AppearanceCard(title = strings.subStatusCardTitle, meshEnabled = meshEnabled) {
+        AppearanceCard(title = strings.subStatusCardTitle, meshEnabled = isTransparentBg) {
             Text(
                 text = strings.subStatusCardDesc,
                 fontSize = 12.sp,
@@ -399,6 +437,7 @@ private fun AppearanceCard(
 private fun OptionChip(
     label: String,
     selected: Boolean,
+    enabled: Boolean = true,
     onClick: () -> Unit
 ) {
     Surface(
@@ -408,7 +447,9 @@ private fun OptionChip(
             1.dp,
             if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
         ),
-        modifier = Modifier.clickable { onClick() }
+        modifier = Modifier
+            .alpha(if (enabled) 1f else 0.45f)
+            .clickable(enabled = enabled) { onClick() }
     ) {
         Text(
             text = label,
@@ -425,12 +466,14 @@ private fun ColorPaletteOption(
     name: String,
     color: Color,
     selected: Boolean,
+    enabled: Boolean = true,
     onClick: () -> Unit
 ) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
-            .clickable { onClick() }
+            .alpha(if (enabled) 1f else 0.45f)
+            .clickable(enabled = enabled) { onClick() }
             .padding(4.dp)
     ) {
         Box(

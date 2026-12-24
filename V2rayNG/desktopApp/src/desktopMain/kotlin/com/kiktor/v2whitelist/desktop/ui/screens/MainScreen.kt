@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kiktor.v2whitelist.core.model.AppScenario
 import com.kiktor.v2whitelist.core.model.ProfileItem
+import com.kiktor.v2whitelist.core.model.theme.ConnectVisualState
 import com.kiktor.v2whitelist.desktop.engine.DesktopCoreState
 import com.kiktor.v2whitelist.desktop.state.DesktopAppState
 import com.kiktor.v2whitelist.desktop.state.DesktopTab
@@ -64,6 +65,8 @@ fun MainScreen(
     val subscriptions by state.subscriptions.collectAsState()
     val exitIp by state.exitIp.collectAsState()
     val meshEnabled by state.meshGradientEnabled.collectAsState()
+    val visualTheme by state.visualTheme.collectAsState()
+    val themeSpec = remember(visualTheme) { DesktopThemeRegistry.get(visualTheme) }
     val isManualSelection by state.isManualSelection.collectAsState()
     val isPhysicalNetworkOffline by state.isPhysicalNetworkOffline.collectAsState()
 
@@ -96,7 +99,10 @@ fun MainScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(if (meshEnabled) Color.Transparent else MaterialTheme.colorScheme.background)
+            .background(
+                if (meshEnabled || themeSpec.usesCustomBackdrop) Color.Transparent
+                else MaterialTheme.colorScheme.background
+            )
     ) {
         Column(
             modifier = Modifier
@@ -445,85 +451,108 @@ fun MainScreen(
 
             // ================= 3. ЦЕНТРАЛЬНАЯ КНОПКА ПОДКЛЮЧЕНИЯ (220dp) =================
             val isAnimating = coreState == DesktopCoreState.STARTING || isV2WScanning || isFullScanning
+            val connectVisualState = when {
+                isAnimating -> ConnectVisualState.CONNECTING
+                coreState == DesktopCoreState.RUNNING && isPhysicalNetworkOffline -> ConnectVisualState.ERROR
+                coreState == DesktopCoreState.RUNNING -> ConnectVisualState.CONNECTED
+                coreState == DesktopCoreState.ERROR -> ConnectVisualState.ERROR
+                else -> ConnectVisualState.DISCONNECTED
+            }
+            val heroClickAction = {
+                if (isFullScanning && coreState != DesktopCoreState.RUNNING && coreState != DesktopCoreState.STARTING) {
+                    state.stopFullScan()
+                } else {
+                    state.toggleConnect()
+                }
+            }
+            val heroButtonLabel = if (isAnimating) {
+                strings.btnCancel
+            } else {
+                when (coreState) {
+                    DesktopCoreState.RUNNING -> strings.btnStop
+                    DesktopCoreState.ERROR -> strings.btnRetry
+                    else -> strings.btnStart
+                }
+            }
 
             Box(
                 modifier = Modifier
                     .size(320.dp),
                 contentAlignment = Alignment.Center
             ) {
-                // Анимированный PulseConnectingView вокруг кнопки
-                if (isAnimating) {
-                    PulseConnectingView(
-                        modifier = Modifier.fillMaxSize(),
-                        size = 320.dp,
-                        activeColor = AccentAmber
+                if (themeSpec.usesCustomHero) {
+                    themeSpec.HeroButton(
+                        state = connectVisualState,
+                        label = heroButtonLabel,
+                        enabled = true,
+                        onClick = heroClickAction,
+                        modifier = Modifier.size(300.dp)
                     )
-                }
+                } else {
+                    // Анимированный PulseConnectingView вокруг кнопки
+                    if (isAnimating) {
+                        PulseConnectingView(
+                            modifier = Modifier.fillMaxSize(),
+                            size = 320.dp,
+                            activeColor = AccentAmber
+                        )
+                    }
 
-                // Круглая кнопка подключения (220dp, как btn_big_connect на Android)
-                Button(
-                    onClick = {
-                        if (isFullScanning && coreState != DesktopCoreState.RUNNING && coreState != DesktopCoreState.STARTING) {
-                            state.stopFullScan()
-                        } else {
-                            state.toggleConnect()
-                        }
-                    },
-                    shape = CircleShape,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = when {
-                            isAnimating -> AccentAmber
-                            coreState == DesktopCoreState.RUNNING -> AccentMint
-                            coreState == DesktopCoreState.ERROR -> AccentRed
-                            else -> MaterialTheme.colorScheme.surfaceVariant
-                        },
-                        contentColor = when {
-                            isAnimating || coreState == DesktopCoreState.RUNNING || coreState == DesktopCoreState.ERROR -> Color.Black
-                            else -> MaterialTheme.colorScheme.onSurface
-                        }
-                    ),
-                    modifier = Modifier.size(220.dp),
-                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 8.dp, pressedElevation = 2.dp),
-                    border = BorderStroke(
-                        2.dp,
-                        if (!isAnimating && coreState == DesktopCoreState.STOPPED) MaterialTheme.colorScheme.outline else Color.Transparent
-                    )
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
+                    // Круглая кнопка подключения (220dp, как btn_big_connect на Android)
+                    Button(
+                        onClick = heroClickAction,
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = when {
+                                isAnimating -> AccentAmber
+                                coreState == DesktopCoreState.RUNNING -> AccentMint
+                                coreState == DesktopCoreState.ERROR -> AccentRed
+                                else -> MaterialTheme.colorScheme.surfaceVariant
+                            },
+                            contentColor = when {
+                                isAnimating || coreState == DesktopCoreState.RUNNING || coreState == DesktopCoreState.ERROR -> Color.Black
+                                else -> MaterialTheme.colorScheme.onSurface
+                            }
+                        ),
+                        modifier = Modifier.size(220.dp),
+                        elevation = ButtonDefaults.buttonElevation(defaultElevation = 8.dp, pressedElevation = 2.dp),
+                        border = BorderStroke(
+                            2.dp,
+                            if (!isAnimating && coreState == DesktopCoreState.STOPPED) MaterialTheme.colorScheme.outline else Color.Transparent
+                        )
                     ) {
-                        if (isAnimating) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(36.dp),
-                                color = Color.Black,
-                                strokeWidth = 3.5.dp
-                            )
-                            Spacer(Modifier.height(10.dp))
-                            Text(
-                                text = strings.btnCancel,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 18.sp,
-                                color = Color.Black
-                            )
-                        } else {
-                            Icon(
-                                imageVector = if (coreState == DesktopCoreState.RUNNING) Icons.Default.PowerSettingsNew else Icons.Default.PlayArrow,
-                                contentDescription = null,
-                                modifier = Modifier.size(46.dp),
-                                tint = if (coreState == DesktopCoreState.STOPPED) MaterialTheme.colorScheme.primary else Color.Black
-                            )
-                            Spacer(Modifier.height(6.dp))
-                            Text(
-                                text = when (coreState) {
-                                    DesktopCoreState.RUNNING -> strings.btnStop
-                                    DesktopCoreState.ERROR -> strings.btnRetry
-                                    else -> strings.btnStart
-                                },
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 20.sp,
-                                color = if (coreState == DesktopCoreState.STOPPED) MaterialTheme.colorScheme.onSurface else Color.Black
-                            )
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            if (isAnimating) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(36.dp),
+                                    color = Color.Black,
+                                    strokeWidth = 3.5.dp
+                                )
+                                Spacer(Modifier.height(10.dp))
+                                Text(
+                                    text = heroButtonLabel,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 18.sp,
+                                    color = Color.Black
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = if (coreState == DesktopCoreState.RUNNING) Icons.Default.PowerSettingsNew else Icons.Default.PlayArrow,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(46.dp),
+                                    tint = if (coreState == DesktopCoreState.STOPPED) MaterialTheme.colorScheme.primary else Color.Black
+                                )
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    text = heroButtonLabel,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 20.sp,
+                                    color = if (coreState == DesktopCoreState.STOPPED) MaterialTheme.colorScheme.onSurface else Color.Black
+                                )
+                            }
                         }
                     }
                 }

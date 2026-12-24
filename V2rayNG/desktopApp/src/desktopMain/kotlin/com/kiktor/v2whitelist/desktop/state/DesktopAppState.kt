@@ -30,6 +30,7 @@ import com.kiktor.v2whitelist.core.model.network.NetworkActivityPreset
 import com.kiktor.v2whitelist.core.model.network.ServiceRoutePolicy
 import com.kiktor.v2whitelist.core.model.network.WinTunSelfTestPolicy
 import com.kiktor.v2whitelist.core.model.network.withManualEdit
+import com.kiktor.v2whitelist.core.model.theme.AppVisualTheme
 import com.kiktor.v2whitelist.core.model.update.CheckUpdateResult
 import com.kiktor.v2whitelist.core.model.update.TargetPlatform
 import com.kiktor.v2whitelist.core.repository.ServerRepository
@@ -301,6 +302,9 @@ class DesktopAppState(
     var discardSettingsAction: (() -> Unit)? = null
 
     // Оформление
+    val visualTheme = MutableStateFlow(
+        AppVisualTheme.fromId(settingsRepo.getString("pref_visual_theme", AppVisualTheme.DEFAULT.id))
+    )
     val themeMode = MutableStateFlow(settingsRepo.getString("pref_theme_mode", "DARK")) // SYSTEM, LIGHT, DARK
     val themePalette = MutableStateFlow(settingsRepo.getString("pref_theme_palette", "CYAN")) // CYAN, BLUE, MINT, PURPLE, AMBER, ROSE
     val pureBlackAmoled = MutableStateFlow(settingsRepo.getBoolean("pref_amoled_black", false))
@@ -1576,6 +1580,11 @@ class DesktopAppState(
     fun setUiTheme(theme: String) {
         uiTheme.value = theme
         settingsRepo.setString("ui_theme", theme)
+    }
+
+    fun setVisualTheme(theme: AppVisualTheme) {
+        visualTheme.value = theme
+        settingsRepo.setString("pref_visual_theme", theme.id)
     }
 
     fun setThemeMode(mode: String) {
@@ -4494,6 +4503,7 @@ class DesktopAppState(
         subStaleTimeoutMinutes.value = 60
         subShowFailedStatus.value = true
         subShowElapsedTime.value = true
+        visualTheme.value = AppVisualTheme.DEFAULT
         themeMode.value = "DARK"
         themePalette.value = "CYAN"
         pureBlackAmoled.value = false
@@ -5098,6 +5108,7 @@ class DesktopAppState(
             .coerceIn(SubscriptionStatusEvaluator.MIN_TIMEOUT_MINUTES, SubscriptionStatusEvaluator.MAX_TIMEOUT_MINUTES)
         subShowFailedStatus.value = settingsRepo.getBoolean("pref_sub_show_failed", true)
         subShowElapsedTime.value = settingsRepo.getBoolean("pref_sub_show_elapsed", true)
+        visualTheme.value = AppVisualTheme.fromId(settingsRepo.getString("pref_visual_theme", AppVisualTheme.DEFAULT.id))
         themeMode.value = settingsRepo.getString("pref_theme_mode", "DARK")
         themePalette.value = settingsRepo.getString("pref_theme_palette", "CYAN")
         pureBlackAmoled.value = settingsRepo.getBoolean("pref_pure_black_amoled", false)
