@@ -41,6 +41,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.zIndex
 import kotlinx.coroutines.isActive
 import com.kiktor.v2whitelist.core.model.PersonalServersConfig
+import com.kiktor.v2whitelist.core.subscription.defaults.RemoteDefaultsSyncStatus
 import com.kiktor.v2whitelist.core.subscription.model.CustomSubData
 import com.kiktor.v2whitelist.desktop.state.DesktopAppState
 import com.kiktor.v2whitelist.desktop.ui.components.DeviceHwidSection
@@ -56,6 +57,10 @@ fun SubscriptionsScreen(
     val subscriptions by state.subscriptions.collectAsState()
     val servers by state.servers.collectAsState()
     val isUpdatingSub by state.isUpdatingSub.collectAsState()
+    val isSyncingCatalog by state.isSyncingRemoteDefaultsState.collectAsState()
+    val catalogLastSyncMs by state.remoteDefaultsLastSyncMs.collectAsState()
+    val catalogManifestUpdatedAt by state.remoteDefaultsManifestUpdatedAt.collectAsState()
+    val catalogLastOutcome by state.remoteDefaultsLastOutcome.collectAsState()
 
     var editingSub by remember { mutableStateOf<CustomSubData?>(null) }
     var isAddingNew by remember { mutableStateOf(false) }
@@ -158,6 +163,108 @@ fun SubscriptionsScreen(
         }
 
         Spacer(Modifier.height(14.dp))
+
+        val syncedText = remember(catalogLastSyncMs, strings.subCatalogNeverSynced) {
+            if (catalogLastSyncMs > 0L) {
+                java.text.SimpleDateFormat("dd.MM.yyyy HH:mm", java.util.Locale.getDefault())
+                    .format(java.util.Date(catalogLastSyncMs))
+            } else {
+                strings.subCatalogNeverSynced
+            }
+        }
+        val catalogMetaText = remember(
+            catalogManifestUpdatedAt,
+            catalogLastSyncMs,
+            syncedText,
+            strings.subCatalogVersionPrefix,
+            strings.subCatalogSyncedPrefix,
+            strings.subCatalogNeverSynced
+        ) {
+            when {
+                catalogManifestUpdatedAt.isNotBlank() && catalogLastSyncMs > 0L ->
+                    "${strings.subCatalogVersionPrefix} $catalogManifestUpdatedAt · ${strings.subCatalogSyncedPrefix} $syncedText"
+                catalogManifestUpdatedAt.isNotBlank() ->
+                    "${strings.subCatalogVersionPrefix} $catalogManifestUpdatedAt · $syncedText"
+                catalogLastSyncMs > 0L ->
+                    "${strings.subCatalogSyncedPrefix} $syncedText"
+                else ->
+                    strings.subCatalogNeverSynced
+            }
+        }
+
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = strings.subCatalogTitle,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = catalogMetaText,
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    catalogLastOutcome?.let { outcome ->
+                        Spacer(Modifier.height(2.dp))
+                        val (outcomeText, outcomeColor) = when (outcome.status) {
+                            RemoteDefaultsSyncStatus.UPDATED ->
+                                String.format(
+                                    strings.subCatalogUpdatedFmt,
+                                    outcome.addedCount,
+                                    outcome.removedCount,
+                                    outcome.updatedCount
+                                ) to MaterialTheme.colorScheme.primary
+                            RemoteDefaultsSyncStatus.UP_TO_DATE ->
+                                strings.subCatalogUpToDate to MaterialTheme.colorScheme.primary
+                            RemoteDefaultsSyncStatus.BLOCKED_BY_POLICY ->
+                                strings.subCatalogBlockedByPolicy to AccentRed
+                            RemoteDefaultsSyncStatus.ERROR ->
+                                strings.subCatalogSyncFailed to AccentRed
+                        }
+                        Text(
+                            text = outcomeText,
+                            fontSize = 12.sp,
+                            color = outcomeColor
+                        )
+                    }
+                }
+
+                OutlinedButton(
+                    onClick = { state.syncRemoteDefaultsIfDueAsync(force = true) },
+                    enabled = !isSyncingCatalog,
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    if (isSyncingCatalog) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(14.dp),
+                            strokeWidth = 2.dp
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(strings.subCatalogRefreshingBtn, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    } else {
+                        Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(strings.subCatalogRefreshBtn, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
 
         OutlinedTextField(
             value = searchQuery,

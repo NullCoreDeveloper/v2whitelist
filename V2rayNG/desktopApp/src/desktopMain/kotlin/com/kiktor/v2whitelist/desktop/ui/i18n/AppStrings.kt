@@ -212,6 +212,16 @@ interface AppStrings {
     val subAddBtn: String
     val subUpdateAllBtn: String
     val subUpdateSingleBtn: String
+    val subCatalogTitle: String
+    val subCatalogVersionPrefix: String
+    val subCatalogSyncedPrefix: String
+    val subCatalogNeverSynced: String
+    val subCatalogRefreshBtn: String
+    val subCatalogRefreshingBtn: String
+    val subCatalogUpToDate: String
+    val subCatalogUpdatedFmt: String
+    val subCatalogBlockedByPolicy: String
+    val subCatalogSyncFailed: String
     val personalRulesHeader: String
     val personalRulesHeaderDesc: String
     val personalBlacklistRuleTitle: String
@@ -857,6 +867,16 @@ object StringsRu : AppStrings {
     override val subAddBtn: String = "Добавить"
     override val subUpdateAllBtn: String = "Обновить все"
     override val subUpdateSingleBtn: String = "Обновить подписку"
+    override val subCatalogTitle: String = "Каталог подписок (GitHub)"
+    override val subCatalogVersionPrefix: String = "от"
+    override val subCatalogSyncedPrefix: String = "синхр.:"
+    override val subCatalogNeverSynced: String = "встроенный (не синхронизировался)"
+    override val subCatalogRefreshBtn: String = "Обновить каталог"
+    override val subCatalogRefreshingBtn: String = "Проверка…"
+    override val subCatalogUpToDate: String = "Каталог уже актуален"
+    override val subCatalogUpdatedFmt: String = "Обновлено: +%d добавлено, -%d удалено, %d изменено"
+    override val subCatalogBlockedByPolicy: String = "Недоступно: в «Контроле сети» выбран режим «Только через VPN»"
+    override val subCatalogSyncFailed: String = "Не удалось загрузить каталог (попробуйте с включённым VPN)"
     override val personalRulesHeader: String = "Правила сценариев для доверенных узлов"
     override val personalRulesHeaderDesc: String = "Настройте правила использования личных узлов или публичных подписок под разные сценарии"
     override val personalBlacklistRuleTitle: String = "При сценарии ЧС / YouTube (обычный интернет)"
@@ -1487,6 +1507,16 @@ object StringsEn : AppStrings {
     override val subAddBtn: String = "Add"
     override val subUpdateAllBtn: String = "Update All"
     override val subUpdateSingleBtn: String = "Update subscription"
+    override val subCatalogTitle: String = "Subscriptions catalog (GitHub)"
+    override val subCatalogVersionPrefix: String = "version"
+    override val subCatalogSyncedPrefix: String = "synced:"
+    override val subCatalogNeverSynced: String = "built-in (not synced yet)"
+    override val subCatalogRefreshBtn: String = "Refresh catalog"
+    override val subCatalogRefreshingBtn: String = "Checking…"
+    override val subCatalogUpToDate: String = "Catalog is already up to date"
+    override val subCatalogUpdatedFmt: String = "Updated: +%d added, -%d removed, %d modified"
+    override val subCatalogBlockedByPolicy: String = "Blocked: Network Control is set to VPN only"
+    override val subCatalogSyncFailed: String = "Failed to fetch catalog (try with VPN enabled)"
     override val personalRulesHeader: String = "Scenario Rules for Trusted Servers"
     override val personalRulesHeaderDesc: String = "Configure usage of personal nodes vs public subscriptions per scenario"
     override val personalBlacklistRuleTitle: String = "In Blacklist / YouTube scenario (open internet)"
@@ -2117,6 +2147,16 @@ object StringsZh : AppStrings {
     override val subAddBtn: String = "添加"
     override val subUpdateAllBtn: String = "更新全部"
     override val subUpdateSingleBtn: String = "更新订阅"
+    override val subCatalogTitle: String = "默认订阅目录 (GitHub)"
+    override val subCatalogVersionPrefix: String = "版本"
+    override val subCatalogSyncedPrefix: String = "已同步："
+    override val subCatalogNeverSynced: String = "内置（尚未同步）"
+    override val subCatalogRefreshBtn: String = "更新目录"
+    override val subCatalogRefreshingBtn: String = "检查中…"
+    override val subCatalogUpToDate: String = "目录已是最新"
+    override val subCatalogUpdatedFmt: String = "已更新：+%d 新增，-%d 移除，%d 修改"
+    override val subCatalogBlockedByPolicy: String = "不可用：网络控制设为仅通过 VPN"
+    override val subCatalogSyncFailed: String = "无法获取目录（请尝试开启 VPN）"
     override val personalRulesHeader: String = "专属服务器场景规则"
     override val personalRulesHeaderDesc: String = "配置在不同场景下使用专属节点还是公共订阅"
     override val personalBlacklistRuleTitle: String = "黑名单 / YouTube 模式 (开放网络)"
@@ -2690,6 +2730,16 @@ object StringsFa : AppStrings {
     override val subAddBtn: String = "افزودن"
     override val subUpdateAllBtn: String = "به‌روزرسانی همه"
     override val subUpdateSingleBtn: String = "به‌روزرسانی اشتراک"
+    override val subCatalogTitle: String = "فهرست اشتراک‌ها (GitHub)"
+    override val subCatalogVersionPrefix: String = "نسخه"
+    override val subCatalogSyncedPrefix: String = "همگام‌سازی:"
+    override val subCatalogNeverSynced: String = "داخلی (هنوز همگام‌سازی نشده)"
+    override val subCatalogRefreshBtn: String = "به‌روزرسانی فهرست"
+    override val subCatalogRefreshingBtn: String = "در حال بررسی…"
+    override val subCatalogUpToDate: String = "فهرست به‌روز است"
+    override val subCatalogUpdatedFmt: String = "به‌روزرسانی شد: +%d افزوده، -%d حذف، %d تغییر"
+    override val subCatalogBlockedByPolicy: String = "مسدود: کنترل شبکه روی «فقط از طریق VPN» است"
+    override val subCatalogSyncFailed: String = "دریافت فهرست ناموفق بود (با VPN امتحان کنید)"
     override val personalRulesHeader: String = "قوانین سناریو برای سرورهای مورد اعتماد"
     override val personalRulesHeaderDesc: String = "پیکربندی استفاده از گره‌های شخصی یا اشتراک‌های عمومی بر اساس سناریو"
     override val personalBlacklistRuleTitle: String = "در سناریوی لیست سیاه / یوتیوب (اینترنت آزاد)"

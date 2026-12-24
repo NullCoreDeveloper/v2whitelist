@@ -710,6 +710,27 @@ class DesktopAppState(
     private var activeTunBindInterface: String? = null
 
     private val isSyncingRemoteDefaults = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val _isSyncingRemoteDefaultsState = MutableStateFlow(false)
+    val isSyncingRemoteDefaultsState: StateFlow<Boolean> = _isSyncingRemoteDefaultsState.asStateFlow()
+
+    private val _remoteDefaultsLastSyncMs = MutableStateFlow(
+        settingsRepo.getString("pref_remote_defaults_last_sync_ms", "0").toLongOrNull() ?: 0L
+    )
+    val remoteDefaultsLastSyncMs: StateFlow<Long> = _remoteDefaultsLastSyncMs.asStateFlow()
+
+    private val _remoteDefaultsManifestUpdatedAt = MutableStateFlow(
+        com.kiktor.v2whitelist.core.subscription.defaults.RemoteDefaultSubscriptionsSync.extractManifestUpdatedAt(
+            settingsRepo.getString("pref_remote_defaults_cache_json", "")
+        )
+    )
+    val remoteDefaultsManifestUpdatedAt: StateFlow<String> = _remoteDefaultsManifestUpdatedAt.asStateFlow()
+
+    private val _remoteDefaultsLastOutcome = MutableStateFlow<
+        com.kiktor.v2whitelist.core.subscription.defaults.RemoteDefaultsSyncOutcome?
+    >(null)
+    val remoteDefaultsLastOutcome: StateFlow<
+        com.kiktor.v2whitelist.core.subscription.defaults.RemoteDefaultsSyncOutcome?
+    > = _remoteDefaultsLastOutcome.asStateFlow()
 
     val serverSwitchCooldown = com.kiktor.v2whitelist.core.domain.failover.ServerSwitchCooldown()
 
@@ -1153,6 +1174,12 @@ class DesktopAppState(
                         NetworkAuditStatus.BLOCKED_BY_POLICY,
                         "VPN_ONLY without active VPN"
                     )
+                    if (force) {
+                        _remoteDefaultsLastOutcome.value =
+                            com.kiktor.v2whitelist.core.subscription.defaults.RemoteDefaultsSyncOutcome(
+                                status = com.kiktor.v2whitelist.core.subscription.defaults.RemoteDefaultsSyncStatus.BLOCKED_BY_POLICY
+                            )
+                    }
                     return
                 }
                 httpPort.value
@@ -1161,11 +1188,15 @@ class DesktopAppState(
             ServiceRoutePolicy.AUTO -> if (isRunning && httpPort.value > 0) httpPort.value else 0
         }
         if (!isSyncingRemoteDefaults.compareAndSet(false, true)) return
+        _isSyncingRemoteDefaultsState.value = true
+        if (force) {
+            _remoteDefaultsLastOutcome.value = null
+        }
 
         scope.launch {
             try {
                 val fetched = withContext(Dispatchers.IO) {
-                    com.kiktor.v2whitelist.core.subscription.defaults.RemoteDefaultSubscriptionsSync.fetchManifest(
+                    com.kiktor.v2whitelist.core.subscription.defaults.RemoteDefaultSubscriptionsSync.fetchManifestWithMeta(
                         httpProxyHost = "127.0.0.1",
                         httpProxyPort = proxyPort,
                         extraHeadersProvider = gitAuthHeadersProvider()
@@ -1177,11 +1208,23 @@ class DesktopAppState(
                     if (proxyPort > 0) NetworkAuditRoute.VPN else NetworkAuditRoute.DIRECT,
                     if (fetched != null) NetworkAuditStatus.OK else NetworkAuditStatus.ERROR
                 )
-                if (fetched == null) return@launch
+                if (fetched == null) {
+                    if (force) {
+                        _remoteDefaultsLastOutcome.value =
+                            com.kiktor.v2whitelist.core.subscription.defaults.RemoteDefaultsSyncOutcome(
+                                status = com.kiktor.v2whitelist.core.subscription.defaults.RemoteDefaultsSyncStatus.ERROR
+                            )
+                    }
+                    return@launch
+                }
 
-                val (rawManifest, remoteDefaults) = fetched
+                val rawManifest = fetched.rawJson
+                val remoteDefaults = fetched.manifest.subscriptions
+                val manifestUpdatedAt = fetched.manifest.updatedAt
                 settingsRepo.setString("pref_remote_defaults_cache_json", rawManifest)
                 settingsRepo.setString("pref_remote_defaults_last_sync_ms", nowMs.toString())
+                _remoteDefaultsLastSyncMs.value = nowMs
+                _remoteDefaultsManifestUpdatedAt.value = manifestUpdatedAt
 
                 val mergeResult = com.kiktor.v2whitelist.core.subscription.defaults.RemoteDefaultSubscriptionsSync.mergeSubscriptions(
                     currentSubs = _subscriptions.value,
@@ -1198,9 +1241,31 @@ class DesktopAppState(
                         "Синхронизация subscriptions.json: всего=${mergeResult.subscriptions.size}, удалено=${mergeResult.deletedDefaultIds.size}"
                     )
                 }
+                _remoteDefaultsLastOutcome.value =
+                    com.kiktor.v2whitelist.core.subscription.defaults.RemoteDefaultsSyncOutcome(
+                        status = if (mergeResult.changed) {
+                            com.kiktor.v2whitelist.core.subscription.defaults.RemoteDefaultsSyncStatus.UPDATED
+                        } else {
+                            com.kiktor.v2whitelist.core.subscription.defaults.RemoteDefaultsSyncStatus.UP_TO_DATE
+                        },
+                        addedCount = mergeResult.addedCount,
+                        updatedCount = mergeResult.updatedCount,
+                        removedCount = mergeResult.deletedDefaultIds.size,
+                        manifestUpdatedAt = manifestUpdatedAt,
+                        syncedAtMs = nowMs,
+                        mirrorUsed = fetched.mirrorUrl
+                    )
             } catch (e: Exception) {
                 GeekModeLogger.log("Subscriptions", "Не удалось синхронизировать subscriptions.json: ${e.message}")
+                if (force) {
+                    _remoteDefaultsLastOutcome.value =
+                        com.kiktor.v2whitelist.core.subscription.defaults.RemoteDefaultsSyncOutcome(
+                            status = com.kiktor.v2whitelist.core.subscription.defaults.RemoteDefaultsSyncStatus.ERROR,
+                            errorMessage = e.message.orEmpty()
+                        )
+                }
             } finally {
+                _isSyncingRemoteDefaultsState.value = false
                 isSyncingRemoteDefaults.set(false)
             }
         }
