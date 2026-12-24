@@ -610,12 +610,7 @@ class DesktopAppState(
 
     private fun saveAndApplyNetworkPolicy(policy: NetworkActivityPolicy) {
         val normalized = policy.normalized()
-        val finalPolicy = if (normalized.preset == NetworkActivityPreset.CUSTOM) {
-            normalized
-        } else {
-            val detected = NetworkActivityPolicy.detectPreset(normalized)
-            if (detected == normalized.preset) normalized else normalized.copy(preset = NetworkActivityPreset.CUSTOM)
-        }
+        val finalPolicy = normalized.copy(preset = NetworkActivityPolicy.detectPreset(normalized))
         networkPolicy.value = finalPolicy
         subscriptionAutoUpdate.value = finalPolicy.subAutoUpdateEnabled
         subscriptionUpdateIntervalMinutes.value = finalPolicy.subUpdateIntervalMinutes

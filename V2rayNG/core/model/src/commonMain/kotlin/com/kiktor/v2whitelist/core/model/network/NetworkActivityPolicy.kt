@@ -301,10 +301,13 @@ data class NetworkActivityPolicy(
 }
 
 /**
- * Применяет ручное изменение к политике и переводит пресет в [NetworkActivityPreset.CUSTOM].
+ * Применяет ручное изменение к политике и автоматически определяет пресет
+ * (возвращает [NetworkActivityPreset.STANDARD]/[NetworkActivityPreset.RESTRAINED]/[NetworkActivityPreset.MINIMUM],
+ * если значения совпадают с одним из встроенных пресетов, иначе [NetworkActivityPreset.CUSTOM]).
  */
 fun NetworkActivityPolicy.withManualEdit(
     transform: (NetworkActivityPolicy) -> NetworkActivityPolicy
 ): NetworkActivityPolicy {
-    return transform(this).normalized().copy(preset = NetworkActivityPreset.CUSTOM)
+    val updated = transform(this).normalized()
+    return updated.copy(preset = NetworkActivityPolicy.detectPreset(updated))
 }

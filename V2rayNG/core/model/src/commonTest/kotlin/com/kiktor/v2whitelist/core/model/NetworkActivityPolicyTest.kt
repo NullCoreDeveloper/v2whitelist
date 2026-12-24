@@ -66,6 +66,26 @@ class NetworkActivityPolicyTest {
     }
 
     @Test
+    fun testManualEditRevertsToPresetWhenValuesMatchStandard() {
+        val std = NetworkActivityPolicy.forPreset(NetworkActivityPreset.STANDARD)
+
+        val sameAsStd = std.withManualEdit {
+            it.copy(subRoutePolicy = ServiceRoutePolicy.AUTO, subAutoUpdateEnabled = true)
+        }
+        assertEquals(NetworkActivityPreset.STANDARD, sameAsStd.preset)
+
+        val custom = sameAsStd.withManualEdit {
+            it.copy(subRoutePolicy = ServiceRoutePolicy.VPN_ONLY)
+        }
+        assertEquals(NetworkActivityPreset.CUSTOM, custom.preset)
+
+        val reverted = custom.withManualEdit {
+            it.copy(subRoutePolicy = ServiceRoutePolicy.AUTO)
+        }
+        assertEquals(NetworkActivityPreset.STANDARD, reverted.preset)
+    }
+
+    @Test
     fun testSerializationRoundTrip() {
         val original = NetworkActivityPolicy.forPreset(NetworkActivityPreset.RESTRAINED)
             .withManualEdit { it.copy(subRoutePolicy = ServiceRoutePolicy.DIRECT_ONLY, geoAutoUpdateDays = 14) }
