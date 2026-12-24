@@ -3,6 +3,10 @@ package com.kiktor.v2whitelist.handler
 import android.content.Context
 import com.kiktor.v2whitelist.AppConfig
 import com.kiktor.v2whitelist.R
+import com.kiktor.v2whitelist.core.domain.esap.EsapJsonCodec
+import com.kiktor.v2whitelist.core.domain.esap.EsapNetworkContext
+import com.kiktor.v2whitelist.core.domain.esap.V2WStrategyPreferences
+import com.kiktor.v2whitelist.core.domain.esap.V2WStrategySnapshot
 import com.kiktor.v2whitelist.dto.ProfileItem
 import libv2ray.Libv2ray
 import libv2ray.V2WScanCallback
@@ -36,9 +40,52 @@ object V2WScannerEngine {
         }
     }
 
+    internal fun appendStrategyOptions(
+        root: JSONObject,
+        strategyPreferences: V2WStrategyPreferences?,
+        strategySnapshot: V2WStrategySnapshot?
+    ) {
+        strategyPreferences?.dialStartsPerSec?.takeIf { it != 0 }?.let {
+            root.put("dial_starts_per_sec", it)
+        }
+        strategyPreferences?.dialBurst?.takeIf { it > 0 }?.let {
+            root.put("dial_burst", it)
+        }
+        strategyPreferences?.hedgeDelayMs?.takeIf { it != 0 }?.let {
+            root.put("hedge_delay_ms", it)
+        }
+        strategyPreferences?.preferredStrategy?.trim()?.takeIf { it.isNotEmpty() }?.let {
+            root.put("preferred_strategy", it)
+        }
+        strategySnapshot?.let { snap ->
+            runCatching {
+                root.put("strategy_snapshot", JSONObject(EsapJsonCodec.encodeStrategySnapshot(snap)))
+            }
+        }
+    }
+
+    internal fun fetchLastStrategySnapshot(): V2WStrategySnapshot? {
+        val raw = runCatching {
+            Libv2ray::class.java.getMethod("getLastV2WStrategySnapshotJSON").invoke(null) as? String
+        }.getOrNull()?.trim()
+        if (raw.isNullOrEmpty()) return null
+        return EsapJsonCodec.decodeStrategySnapshot(raw)
+    }
+
+    internal fun captureAndSaveStrategySnapshot(
+        context: Context,
+        networkContext: EsapNetworkContext
+    ) {
+        fetchLastStrategySnapshot()?.let { snapshot ->
+            AndroidEsapManager.recordStrategySnapshot(context, networkContext, snapshot)
+        }
+    }
+
     internal fun buildV2wOptionsHeader(
         tcpConcurrency: Int,
-        verifyConcurrency: Int
+        verifyConcurrency: Int,
+        strategyPreferences: V2WStrategyPreferences? = null,
+        strategySnapshot: V2WStrategySnapshot? = null
     ): String {
         val customEpEnabled = MmkvManager.decodeSettingsBool(AppConfig.PREF_CUSTOM_ENDPOINT_ENABLED, false)
         val endpointUrl = if (customEpEnabled) {
@@ -76,6 +123,7 @@ object V2WScannerEngine {
             put("endpoint_e2e", endpointE2e)
             put("service_check", serviceCheckEnabled && endpointUrl.isBlank())
             put("services", servicesArray)
+            appendStrategyOptions(this, strategyPreferences, strategySnapshot)
         }
         return "#v2w-opts:${root}"
     }
@@ -84,11 +132,20 @@ object V2WScannerEngine {
         servers: List<Pair<String, ProfileItem>>,
         fullVerifyMode: Boolean,
         tcpConcurrency: Int,
-        verifyConcurrency: Int
+        verifyConcurrency: Int,
+        strategyPreferences: V2WStrategyPreferences? = null,
+        strategySnapshot: V2WStrategySnapshot? = null
     ): Pair<String, Map<String, Pair<String, ProfileItem>>> {
         val sb = java.lang.StringBuilder()
         if (fullVerifyMode) {
-            sb.append(buildV2wOptionsHeader(tcpConcurrency, verifyConcurrency)).append("\n")
+            sb.append(
+                buildV2wOptionsHeader(
+                    tcpConcurrency = tcpConcurrency,
+                    verifyConcurrency = verifyConcurrency,
+                    strategyPreferences = strategyPreferences,
+                    strategySnapshot = strategySnapshot
+                )
+            ).append("\n")
         }
         val urlToGuid = mutableMapOf<String, Pair<String, ProfileItem>>()
         for (server in servers) {
@@ -188,6 +245,8 @@ object V2WScannerEngine {
         val fullVerifyMode = MmkvManager.isV2wFullVerifyMode()
         val profileCheckEnabled = MmkvManager.decodeSettingsBool(AppConfig.PREF_PROFILE_CHECK_ENABLED, true)
         val esapMode = AndroidEsapManager.resolveCurrentMode()
+        val esapContext = AndroidEsapManager.resolveNetworkContext(internetStatus)
+        val (strategyPrefs, strategySnap) = AndroidEsapManager.getStrategySettings(context, esapContext)
         val isExitNodeMode = (esapMode == com.kiktor.v2whitelist.core.domain.esap.EsapMode.EXIT_NODE)
         val esapRegexMap = AndroidEsapManager.buildGroupRegexMap()
 
@@ -199,7 +258,9 @@ object V2WScannerEngine {
             servers = servers,
             fullVerifyMode = fullVerifyMode,
             tcpConcurrency = tcpConcurrency,
-            verifyConcurrency = concurrency
+            verifyConcurrency = concurrency,
+            strategyPreferences = strategyPrefs,
+            strategySnapshot = strategySnap
         )
 
         if (urlToGuid.isEmpty()) return@coroutineScope false
@@ -328,6 +389,7 @@ object V2WScannerEngine {
             }
         } finally {
             Libv2ray.stopV2WScanner()
+            captureAndSaveStrategySnapshot(context, esapContext)
         }
 
         if (connected) {
@@ -376,12 +438,16 @@ object V2WScannerEngine {
         val tcpConcurrency = MmkvManager.getV2wTcpConcurrency().coerceIn(24, 60)
         val fullVerifyMode = MmkvManager.isV2wFullVerifyMode()
         val profileCheckEnabled = MmkvManager.decodeSettingsBool(AppConfig.PREF_PROFILE_CHECK_ENABLED, true)
+        val esapContext = AndroidEsapManager.resolveNetworkContext()
+        val (strategyPrefs, strategySnap) = AndroidEsapManager.getStrategySettings(context, esapContext)
 
         val (payload, urlToGuid) = buildScanPayloadAndMap(
             servers = servers,
             fullVerifyMode = fullVerifyMode,
             tcpConcurrency = tcpConcurrency,
-            verifyConcurrency = verifyConcurrency
+            verifyConcurrency = verifyConcurrency,
+            strategyPreferences = strategyPrefs,
+            strategySnapshot = strategySnap
         )
         if (urlToGuid.isEmpty()) return@coroutineScope null
 
@@ -471,6 +537,7 @@ object V2WScannerEngine {
             }
         } finally {
             Libv2ray.stopV2WScanner()
+            captureAndSaveStrategySnapshot(context, esapContext)
         }
 
         winner

@@ -13,6 +13,8 @@ import com.kiktor.v2whitelist.core.domain.esap.EsapReportSource
 import com.kiktor.v2whitelist.core.domain.esap.EsapServerSample
 import com.kiktor.v2whitelist.core.domain.esap.EsapSessionStabilityEvent
 import com.kiktor.v2whitelist.core.domain.esap.EsapStoreState
+import com.kiktor.v2whitelist.core.domain.esap.V2WStrategyPreferences
+import com.kiktor.v2whitelist.core.domain.esap.V2WStrategySnapshot
 import com.kiktor.v2whitelist.core.domain.failover.PhysicalNetworkState
 import com.kiktor.v2whitelist.core.model.PersonalServersConfig
 import com.kiktor.v2whitelist.core.model.ProfileItem
@@ -529,6 +531,56 @@ object AndroidEsapManager {
             "ESAP",
             "Сессия ${session.subscriptionName} (${session.tag}, ${session.networkContext}): ${uptimeSec}с, failure=$endedByFailure"
         )
+    }
+
+    fun getStrategySettings(
+        context: Context,
+        networkContext: EsapNetworkContext = resolveNetworkContext()
+    ): Pair<V2WStrategyPreferences, V2WStrategySnapshot?> {
+        ensureLoaded(context)
+        val bucket = _state.value.bucketFor(networkContext)
+        return bucket.strategyPreferences to bucket.strategySnapshot
+    }
+
+    fun recordStrategySnapshot(
+        context: Context,
+        networkContext: EsapNetworkContext,
+        snapshot: V2WStrategySnapshot
+    ) {
+        ensureLoaded(context)
+        synchronized(stateLock) {
+            _state.value = EsapAggregator.recordStrategySnapshot(_state.value, networkContext, snapshot)
+        }
+        mutateAndPersistAsync(context) { diskState ->
+            EsapAggregator.recordStrategySnapshot(diskState, networkContext, snapshot)
+        }
+    }
+
+    fun updateStrategyPreferences(
+        context: Context,
+        networkContext: EsapNetworkContext,
+        preferences: V2WStrategyPreferences
+    ) {
+        ensureLoaded(context)
+        synchronized(stateLock) {
+            _state.value = EsapAggregator.updateStrategyPreferences(_state.value, networkContext, preferences)
+        }
+        mutateAndPersistAsync(context) { diskState ->
+            EsapAggregator.updateStrategyPreferences(diskState, networkContext, preferences)
+        }
+    }
+
+    fun resetStrategySnapshot(
+        context: Context,
+        networkContext: EsapNetworkContext
+    ) {
+        ensureLoaded(context)
+        synchronized(stateLock) {
+            _state.value = EsapAggregator.resetStrategySnapshot(_state.value, networkContext)
+        }
+        mutateAndPersistAsync(context) { diskState ->
+            EsapAggregator.resetStrategySnapshot(diskState, networkContext)
+        }
     }
 
     fun clearAll(context: Context) {

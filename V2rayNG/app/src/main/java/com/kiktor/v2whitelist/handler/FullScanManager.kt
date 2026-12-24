@@ -6,6 +6,8 @@ import com.kiktor.v2whitelist.AppConfig
 import com.kiktor.v2whitelist.core.domain.esap.EsapMode
 import com.kiktor.v2whitelist.core.domain.esap.EsapNetworkContext
 import com.kiktor.v2whitelist.core.domain.esap.EsapServerSample
+import com.kiktor.v2whitelist.core.domain.esap.V2WStrategyPreferences
+import com.kiktor.v2whitelist.core.domain.esap.V2WStrategySnapshot
 import com.kiktor.v2whitelist.core.model.EConfigType
 import com.kiktor.v2whitelist.core.model.PersonalServersConfig
 import com.kiktor.v2whitelist.core.model.ProfileItem
@@ -121,7 +123,9 @@ object FullScanManager {
     private fun buildFullScanOptionsHeader(
         tcpConcurrency: Int,
         verifyConcurrency: Int,
-        checkServices: Boolean
+        checkServices: Boolean,
+        strategyPreferences: V2WStrategyPreferences? = null,
+        strategySnapshot: V2WStrategySnapshot? = null
     ): String {
         val destUrl = SettingsManager.getDelayTestUrl()
             .trim()
@@ -155,6 +159,7 @@ object FullScanManager {
             put("endpoint_e2e", false)
             put("service_check", checkServices)
             put("services", servicesArray)
+            V2WScannerEngine.appendStrategyOptions(this, strategyPreferences, strategySnapshot)
         }
         return "#v2w-opts:${root}"
     }
@@ -163,10 +168,20 @@ object FullScanManager {
         guids: List<String>,
         tcpConcurrency: Int,
         verifyConcurrency: Int,
-        checkServices: Boolean
+        checkServices: Boolean,
+        strategyPreferences: V2WStrategyPreferences? = null,
+        strategySnapshot: V2WStrategySnapshot? = null
     ): Triple<String, Map<String, String>, Map<String, String>> {
         val sb = StringBuilder()
-        sb.append(buildFullScanOptionsHeader(tcpConcurrency, verifyConcurrency, checkServices)).append("\n")
+        sb.append(
+            buildFullScanOptionsHeader(
+                tcpConcurrency = tcpConcurrency,
+                verifyConcurrency = verifyConcurrency,
+                checkServices = checkServices,
+                strategyPreferences = strategyPreferences,
+                strategySnapshot = strategySnapshot
+            )
+        ).append("\n")
 
         val exactMap = LinkedHashMap<String, String>(guids.size)
         val noFragmentMap = LinkedHashMap<String, String>(guids.size)
@@ -406,12 +421,16 @@ object FullScanManager {
                 val fullVerifyMode = MmkvManager.isV2wFullVerifyMode()
                 val profileCheckEnabled = MmkvManager.decodeSettingsBool(AppConfig.PREF_PROFILE_CHECK_ENABLED, true)
                 val endpointEffective = isEndpointCheckActive()
+                val esapContext = AndroidEsapManager.resolveNetworkContext()
+                val (strategyPrefs, strategySnap) = AndroidEsapManager.getStrategySettings(appContext, esapContext)
 
                 val (payload, urlToGuid) = V2WScannerEngine.buildScanPayloadAndMap(
                     servers = prioritized,
                     fullVerifyMode = fullVerifyMode,
                     tcpConcurrency = tcpConcurrency,
-                    verifyConcurrency = verifyConcurrency
+                    verifyConcurrency = verifyConcurrency,
+                    strategyPreferences = strategyPrefs,
+                    strategySnapshot = strategySnap
                 )
                 if (urlToGuid.isEmpty()) {
                     return@launch
@@ -556,6 +575,7 @@ object FullScanManager {
                 try {
                     Libv2ray.stopV2WScanner()
                 } catch (_: Exception) {}
+                V2WScannerEngine.captureAndSaveStrategySnapshot(appContext, AndroidEsapManager.resolveNetworkContext())
                 ServerListStore.refreshVipFromMmkv()
                 ServerListStore.bumpRevision()
                 if (sessionSeq.get() == sessionId) {
@@ -676,11 +696,14 @@ object FullScanManager {
 
             val tcpConcurrency = MmkvManager.getV2wTcpConcurrency()
             val verifyConcurrency = MmkvManager.getV2wCoreConcurrency()
+            val (strategyPrefs, strategySnap) = AndroidEsapManager.getStrategySettings(appContext, esapContext)
             val (payload, exactMap, fallbackMap) = buildPayloadAndLookup(
                 guids = guids,
                 tcpConcurrency = tcpConcurrency,
                 verifyConcurrency = verifyConcurrency,
-                checkServices = checkServices
+                checkServices = checkServices,
+                strategyPreferences = strategyPrefs,
+                strategySnapshot = strategySnap
             )
 
             val totalCount = exactMap.size
@@ -863,6 +886,7 @@ object FullScanManager {
 
                         flushLoopJob?.cancel()
                         flushPendingToMmkv()
+                        V2WScannerEngine.captureAndSaveStrategySnapshot(appContext, esapContext)
 
                         val finalAlive = aliveCounter.get()
                         val finalFailed = failedCounter.get()
@@ -946,6 +970,9 @@ object FullScanManager {
             }
         } catch (_: Exception) {}
         flushPendingToMmkv()
+        lastAppContext?.let { ctx ->
+            V2WScannerEngine.captureAndSaveStrategySnapshot(ctx, activeEsapContext)
+        }
 
         if (cur.mode == FullScanMode.FULL && cur.completedCount > 0) {
             MmkvManager.encodeFullScanMeta(
@@ -990,11 +1017,15 @@ object FullScanManager {
         val endpointEffective = isEndpointCheckActive()
         val checkServices = isServiceCheckEnabledForScan(endpointEffective)
 
+        val esapContext = AndroidEsapManager.resolveNetworkContext()
+        val (strategyPrefs, strategySnap) = AndroidEsapManager.getStrategySettings(appContext, esapContext)
         val (payload, exactMap, _) = buildPayloadAndLookup(
             guids = listOf(guid),
             tcpConcurrency = 1,
             verifyConcurrency = 1,
-            checkServices = checkServices
+            checkServices = checkServices,
+            strategyPreferences = strategyPrefs,
+            strategySnapshot = strategySnap
         )
         if (exactMap.isEmpty()) return@withContext null
 
