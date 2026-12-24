@@ -155,19 +155,6 @@ object DefaultSubscriptions {
             targetScenarios = listOf(CustomSubData.SCENARIO_WHITELIST)
         ),
 
-        // --- 16. Vlesstrojan kort0881 ---
-        CustomSubData(
-            id = "def_kort_white",
-            name = "Vlesstrojan (kort0881 White) [@vlesstrojan]",
-            url = listOf(
-                "https://raw.githubusercontent.com/kort0881/vpn-checker-backend/main/checked/RU_Best/ru_white_all_WHITE.txt",
-                "https://fastly.jsdelivr.net/gh/kort0881/vpn-checker-backend@main/checked/RU_Best/ru_white_all_WHITE.txt"
-            ).joinToString("|"),
-            groupRegex = "(?i)\\[\\d+ms\\s+([A-Z]{2})\\b",
-            enabled = true,
-            targetScenarios = listOf(CustomSubData.SCENARIO_WHITELIST)
-        ),
-
         // --- 17. FreeCFGHub ---
         CustomSubData(
             id = "def_freecfghub",

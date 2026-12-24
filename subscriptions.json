@@ -147,18 +147,6 @@
       "targetScenarios": ["WHITELIST"]
     },
     {
-      "id": "def_kort_white",
-      "name": "Vlesstrojan (kort0881 White) [@vlesstrojan]",
-      "urls": [
-        "https://raw.githubusercontent.com/kort0881/vpn-checker-backend/main/checked/RU_Best/ru_white_all_WHITE.txt",
-        "https://fastly.jsdelivr.net/gh/kort0881/vpn-checker-backend@main/checked/RU_Best/ru_white_all_WHITE.txt"
-      ],
-      "filter": "",
-      "groupRegex": "(?i)\\[\\d+ms\\s+([A-Z]{2})\\b",
-      "enabled": true,
-      "targetScenarios": ["WHITELIST"]
-    },
-    {
       "id": "def_freecfghub",
       "name": "FreeCFGHub (Hysteria2 & SS) [@FreeCFGHub]",
       "urls": [
