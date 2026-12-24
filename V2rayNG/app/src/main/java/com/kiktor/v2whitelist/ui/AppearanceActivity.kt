@@ -50,11 +50,18 @@ class AppearanceActivity : BaseActivity() {
             fun updateVisualThemeDependencies(theme: AppVisualTheme) {
                 if (theme.isCustom) {
                     val classicOnlySummary = getString(R.string.summary_pref_classic_theme_only)
+                    nightModePref?.isEnabled = false
+                    nightModePref?.summary = classicOnlySummary
                     palettePref?.isEnabled = false
                     palettePref?.summary = classicOnlySummary
                     amoledPref?.isEnabled = false
                     amoledPref?.summary = classicOnlySummary
                 } else {
+                    nightModePref?.isEnabled = true
+                    nightModePref?.let { lp ->
+                        val idx = lp.findIndexOfValue(lp.value)
+                        if (idx >= 0) lp.summary = lp.entries[idx]
+                    }
                     amoledPref?.isEnabled = true
                     amoledPref?.summary = getString(R.string.summary_pref_amoled_black)
                     if (!DynamicColors.isDynamicColorAvailable()) {
@@ -77,6 +84,7 @@ class AppearanceActivity : BaseActivity() {
                     lp.summary = if (idx >= 0) lp.entries[idx] else getVisualThemeLabel(selected)
                 }
                 SettingsManager.setVisualTheme(selected)
+                SettingsManager.setNightMode()
                 updateVisualThemeDependencies(selected)
                 activity?.recreate()
                 true

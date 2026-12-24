@@ -116,6 +116,7 @@
         <item name="colorSurfaceContainerHighest">@color/ny_surface_container_highest</item>
         <item name="colorSurfaceContainerLow">@color/ny_bg_deep</item>
         <item name="colorSurfaceContainerLowest">@color/ny_bg_deep</item>
+        <item name="android:colorBackgroundFloating">@color/ny_surface_container_high</item>
         <item name="colorOutline">@color/ny_outline</item>
         <item name="colorOutlineVariant">@color/ny_outline_variant</item>
         <item name="android:windowBackground">@color/ny_bg_deep</item>
@@ -149,6 +150,7 @@
         <item name="colorSurfaceContainerHighest">@color/med_surface_container_highest</item>
         <item name="colorSurfaceContainerLow">@color/med_bg_deep</item>
         <item name="colorSurfaceContainerLowest">@color/med_bg_deep</item>
+        <item name="android:colorBackgroundFloating">@color/med_surface_container_high</item>
         <item name="colorOutline">@color/med_outline</item>
         <item name="colorOutlineVariant">@color/med_outline_variant</item>
         <item name="android:windowBackground">@color/med_bg_deep</item>
@@ -182,6 +184,7 @@
         <item name="colorSurfaceContainerHighest">@color/nth_surface_container_highest</item>
         <item name="colorSurfaceContainerLow">@color/nth_bg_deep</item>
         <item name="colorSurfaceContainerLowest">@color/nth_bg_deep</item>
+        <item name="android:colorBackgroundFloating">@color/nth_surface_container_high</item>
         <item name="colorOutline">@color/nth_outline</item>
         <item name="colorOutlineVariant">@color/nth_outline_variant</item>
         <item name="android:windowBackground">@color/nth_bg_deep</item>
@@ -218,6 +221,7 @@
         <item name="colorSurfaceContainerHighest">@color/souls_surface_container_highest</item>
         <item name="colorSurfaceContainerLow">@color/souls_bg_deep</item>
         <item name="colorSurfaceContainerLowest">@color/souls_bg_deep</item>
+        <item name="android:colorBackgroundFloating">@color/souls_surface_container_high</item>
         <item name="colorOutline">@color/souls_outline</item>
         <item name="colorOutlineVariant">@color/souls_outline_variant</item>
         <item name="android:windowBackground">@color/souls_bg_deep</item>
@@ -254,6 +258,7 @@
         <item name="colorSurfaceContainerHighest">@color/cp_surface_container_highest</item>
         <item name="colorSurfaceContainerLow">@color/cp_bg_deep</item>
         <item name="colorSurfaceContainerLowest">@color/cp_bg_deep</item>
+        <item name="android:colorBackgroundFloating">@color/cp_surface_container_high</item>
         <item name="colorOutline">@color/cp_outline</item>
         <item name="colorOutlineVariant">@color/cp_outline_variant</item>
         <item name="android:windowBackground">@color/cp_bg_deep</item>
@@ -290,6 +295,7 @@
         <item name="colorSurfaceContainerHighest">@color/stalker_surface_container_highest</item>
         <item name="colorSurfaceContainerLow">@color/stalker_bg_deep</item>
         <item name="colorSurfaceContainerLowest">@color/stalker_bg_deep</item>
+        <item name="android:colorBackgroundFloating">@color/stalker_surface_container_high</item>
         <item name="colorOutline">@color/stalker_outline</item>
         <item name="colorOutlineVariant">@color/stalker_outline_variant</item>
         <item name="android:windowBackground">@color/stalker_bg_deep</item>
@@ -326,6 +332,7 @@
         <item name="colorSurfaceContainerHighest">@color/bub_surface_container_highest</item>
         <item name="colorSurfaceContainerLow">@color/bub_bg_deep</item>
         <item name="colorSurfaceContainerLowest">@color/bub_bg_deep</item>
+        <item name="android:colorBackgroundFloating">@color/bub_surface_container_high</item>
         <item name="colorOutline">@color/bub_outline</item>
         <item name="colorOutlineVariant">@color/bub_outline_variant</item>
         <item name="android:windowBackground">@color/bub_bg_deep</item>
@@ -361,6 +368,7 @@
         <item name="colorSurfaceContainerHighest">@color/cas_surface_container_highest</item>
         <item name="colorSurfaceContainerLow">@color/cas_bg_deep</item>
         <item name="colorSurfaceContainerLowest">@color/cas_bg_deep</item>
+        <item name="android:colorBackgroundFloating">@color/cas_surface_container_high</item>
         <item name="colorOutline">@color/cas_outline</item>
         <item name="colorOutlineVariant">@color/cas_outline_variant</item>
         <item name="android:windowBackground">@color/cas_bg_deep</item>
@@ -396,6 +404,7 @@
         <item name="colorSurfaceContainerHighest">@color/space_surface_container_highest</item>
         <item name="colorSurfaceContainerLow">@color/space_bg_deep</item>
         <item name="colorSurfaceContainerLowest">@color/space_bg_deep</item>
+        <item name="android:colorBackgroundFloating">@color/space_surface_container_high</item>
         <item name="colorOutline">@color/space_outline</item>
         <item name="colorOutlineVariant">@color/space_outline_variant</item>
         <item name="android:windowBackground">@color/space_bg_deep</item>

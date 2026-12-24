@@ -22,6 +22,7 @@ import com.kiktor.v2whitelist.dto.V2rayConfig
 import com.kiktor.v2whitelist.enums.VpnInterfaceAddressConfig
 import com.kiktor.v2whitelist.handler.MmkvManager.decodeServerConfig
 import com.kiktor.v2whitelist.handler.MmkvManager.decodeServerList
+import com.kiktor.v2whitelist.ui.theme.ThemeRegistry
 import com.kiktor.v2whitelist.util.JsonUtil
 import com.kiktor.v2whitelist.util.Utils
 import java.io.File
@@ -412,6 +413,13 @@ object SettingsManager {
      * Set night mode.
      */
     fun setNightMode() {
+        val prefersDark = ThemeRegistry.get(getVisualTheme()).prefersDarkSystemBars
+        if (prefersDark != null) {
+            AppCompatDelegate.setDefaultNightMode(
+                if (prefersDark) AppCompatDelegate.MODE_NIGHT_YES else AppCompatDelegate.MODE_NIGHT_NO
+            )
+            return
+        }
         when (MmkvManager.decodeSettingsString(AppConfig.PREF_UI_MODE_NIGHT, "0")) {
             "0" -> AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)
             "1" -> AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO)
