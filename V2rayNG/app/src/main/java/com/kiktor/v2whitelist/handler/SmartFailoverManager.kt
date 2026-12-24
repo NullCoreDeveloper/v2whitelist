@@ -54,8 +54,39 @@ object SmartFailoverManager {
     @Volatile
     private var activeService: Service? = null
 
+    internal const val WARMUP_DURATION_MS = 10_000L
+
+    internal fun shouldIgnoreWakeupDuringWarmup(
+        monitorStartedAtMs: Long,
+        nowElapsedMs: Long,
+        killswitchHold: Boolean,
+        warmupDurationMs: Long = WARMUP_DURATION_MS
+    ): Boolean {
+        if (killswitchHold) return false
+        if (monitorStartedAtMs <= 0L) return false
+        val elapsed = nowElapsedMs - monitorStartedAtMs
+        return elapsed in 0L until warmupDurationMs
+    }
+
+    internal fun shouldSuppressInitialNetworkAvailable(
+        networkHandle: Long,
+        initialHandle: Long?,
+        skipInitial: Boolean
+    ): Boolean {
+        return skipInitial && initialHandle != null && networkHandle == initialHandle
+    }
+
     @Volatile
     private var lastWakeupCheckMs = 0L
+
+    @Volatile
+    private var monitorStartedAtMs = 0L
+
+    @Volatile
+    private var initialPhysicalNetworkHandle: Long? = null
+
+    @Volatile
+    private var skipNextInitialAvailable = false
 
     private val _isPhysicalNetworkOffline = MutableStateFlow(false)
     val isPhysicalNetworkOffline: StateFlow<Boolean> = _isPhysicalNetworkOffline
@@ -120,6 +151,21 @@ object SmartFailoverManager {
     private fun startPhysicalNetworkObserver(context: Context) {
         stopPhysicalNetworkObserver()
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
+        val activeNet = cm.activeNetwork
+        val activeCaps = activeNet?.let { cm.getNetworkCapabilities(it) }
+        val activePhysicalHandle = if (
+            activeNet != null &&
+            activeCaps != null &&
+            activeCaps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+            !activeCaps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+        ) {
+            activeNet.networkHandle
+        } else {
+            null
+        }
+        initialPhysicalNetworkHandle = activePhysicalHandle
+        skipNextInitialAvailable = activePhysicalHandle != null
+
         val request = NetworkRequest.Builder()
             .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
             .build()
@@ -127,10 +173,17 @@ object SmartFailoverManager {
             override fun onAvailable(network: Network) {
                 val caps = cm.getNetworkCapabilities(network)
                 if (caps?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true) return
+                if (shouldSuppressInitialNetworkAvailable(network.networkHandle, initialPhysicalNetworkHandle, skipNextInitialAvailable)) {
+                    skipNextInitialAvailable = false
+                    schedulePhysicalNetworkCheck(context, 600L, triggerWakeupOnOnline = false)
+                    return
+                }
+                skipNextInitialAvailable = false
                 schedulePhysicalNetworkCheck(context, 600L, triggerWakeupOnOnline = true)
             }
 
             override fun onLost(network: Network) {
+                skipNextInitialAvailable = false
                 schedulePhysicalNetworkCheck(context, 600L, triggerWakeupOnOnline = false)
             }
         }
@@ -147,6 +200,8 @@ object SmartFailoverManager {
         networkCheckJob = null
         offlineRecoveryJob?.cancel()
         offlineRecoveryJob = null
+        initialPhysicalNetworkHandle = null
+        skipNextInitialAvailable = false
         val cb = networkCallback ?: return
         networkCallback = null
         val ctx = appContext ?: return
@@ -178,6 +233,7 @@ object SmartFailoverManager {
         updatePhysicalOfflineState(false)
 
         val policy = NetworkControlManager.getPolicy()
+        monitorStartedAtMs = if (policy.heartbeatEnabled) android.os.SystemClock.elapsedRealtime() else 0L
         if (policy.networkArbitrationEnabled &&
             (!policy.networkCallbackOnlyWhenFailoverEnabled || policy.heartbeatEnabled)
         ) {
@@ -201,8 +257,8 @@ object SmartFailoverManager {
         )
 
         monitorJob = scope.launch {
-            Log.i(AppConfig.TAG, "Failover monitor started. Waiting 10s warmup...")
-            delay(10_000L) // Начальный прогрев туннеля
+            Log.i(AppConfig.TAG, "Failover monitor started. Waiting ${WARMUP_DURATION_MS / 1000}s warmup...")
+            delay(WARMUP_DURATION_MS) // Начальный прогрев туннеля
 
             while (isActive && isMonitoring && V2RayServiceManager.isRunning()) {
                 val intervalSec = NetworkControlManager.getPolicy().heartbeatIntervalSec.toLong()
@@ -222,6 +278,7 @@ object SmartFailoverManager {
      */
     fun stopFailoverMonitor() {
         isMonitoring = false
+        monitorStartedAtMs = 0L
         activeService = null
         monitorJob?.cancel()
         monitorJob = null
@@ -246,6 +303,10 @@ object SmartFailoverManager {
             return
         }
         val now = android.os.SystemClock.elapsedRealtime()
+        if (shouldIgnoreWakeupDuringWarmup(monitorStartedAtMs, now, killswitchHold)) {
+            GeekModeLogger.log("Failover", "Ignoring wakeup ($source) during ${WARMUP_DURATION_MS / 1000}s tunnel warmup")
+            return
+        }
         if (now - lastWakeupCheckMs < 5_000L) return
         lastWakeupCheckMs = now
 
@@ -258,6 +319,9 @@ object SmartFailoverManager {
         if (isMonitoring && V2RayServiceManager.isRunning() && !isProbing.get() && !isSwitching.get()) {
             scope.launch {
                 delay(800L)
+                if (shouldIgnoreWakeupDuringWarmup(monitorStartedAtMs, android.os.SystemClock.elapsedRealtime(), V2RayServiceManager.isKillswitchHoldActive())) {
+                    return@launch
+                }
                 if (isMonitoring && V2RayServiceManager.isRunning() && !isProbing.get() && !isSwitching.get()) {
                     triggerExpressProbe(svc, "Wakeup ($source)")
                 }
