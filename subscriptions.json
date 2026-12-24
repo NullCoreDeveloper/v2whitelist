@@ -5,8 +5,7 @@
       "id": "def_rkp_whitelist",
       "name": "RKP (Белые списки) [@roskompozor]",
       "urls": [
-        "https://hub.mos.ru/rkp/sub-roskompozor/raw/main/wl",
-        "https://raw.githubusercontent.com/rkp-community/sub/main/wl"
+        "https://hub.mos.ru/rkp/subs/-/raw/main/wl"
       ],
       "filter": "",
       "groupRegex": "(?i)#([A-Za-zА-Яа-я0-9]+)",
@@ -17,8 +16,7 @@
       "id": "def_rkp_blacklist",
       "name": "RKP (Черные списки) [@roskompozor]",
       "urls": [
-        "https://hub.mos.ru/rkp/sub-roskompozor/raw/main/bl",
-        "https://raw.githubusercontent.com/rkp-community/sub/main/bl"
+        "https://hub.mos.ru/rkp/subs/-/raw/main/bl"
       ],
       "filter": "",
       "groupRegex": "(?i)#([A-Za-zА-Яа-я0-9]+)",
@@ -27,7 +25,7 @@
     },
     {
       "id": "def_aetris_yt",
-      "name": "AetrisVPN (YouTube & BL) [@YoutubeUnBlockRu]",
+      "name": "AetrisVPN (Белые списки) [@YoutubeUnBlockRu]",
       "urls": [
         "https://raw.githubusercontent.com/flaafix/AetrisVPN/main/AetrisVPN.txt",
         "https://fastly.jsdelivr.net/gh/flaafix/AetrisVPN@main/AetrisVPN.txt",
@@ -36,7 +34,7 @@
       "filter": "",
       "groupRegex": "",
       "enabled": true,
-      "targetScenarios": ["BLACKLIST"]
+      "targetScenarios": ["WHITELIST"]
     },
     {
       "id": "def_cp042_white",
@@ -56,19 +54,6 @@
       "urls": [
         "https://raw.githubusercontent.com/NullCoreDeveloper/cyberportal-mirror/master/cp-001.txt",
         "https://warp-gen.cyb-portal.org/CP-001"
-      ],
-      "filter": "",
-      "groupRegex": "",
-      "enabled": true,
-      "targetScenarios": ["BLACKLIST"]
-    },
-    {
-      "id": "def_igareck_bl",
-      "name": "igareck (Черные списки [BL]) [@vpn_configs_ru]",
-      "urls": [
-        "https://gitlab.com/igareck/vpn-configs-for-russia/raw/main/BLACK_VLESS_RUS_mobile.txt",
-        "https://codeberg.org/igareck/vpn-configs-for-russia/raw/branch/main/BLACK_VLESS_RUS_mobile.txt",
-        "https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/main/BLACK_VLESS_RUS_mobile.txt"
       ],
       "filter": "",
       "groupRegex": "",
@@ -100,20 +85,6 @@
       "groupRegex": "(?i)(CIDR-[A-Za-z0-9_-]+|SNI-[A-Za-z0-9_-]+|YoutubeUnBlockRu)",
       "enabled": true,
       "targetScenarios": ["WHITELIST"]
-    },
-    {
-      "id": "def_etoneya_yt",
-      "name": "ЭтоНеЯ (YouTube Unblock) [@etoneya]",
-      "urls": [
-        "https://alley.serv00.net/youtube",
-        "https://etoneya.su/youtube",
-        "https://etoneya.best/youtube",
-        "https://etoskam.ru/youtube"
-      ],
-      "filter": "",
-      "groupRegex": "",
-      "enabled": true,
-      "targetScenarios": ["BLACKLIST"]
     },
     {
       "id": "def_rjsxrd_all",
@@ -242,9 +213,7 @@
         "https://gitverse.ru/api/repos/zieng2/wl/raw/branch/master/list_universal.txt",
         "https://raw.githubusercontent.com/zieng2/wl/main/vless_universal.txt",
         "https://fastly.jsdelivr.net/gh/zieng2/wl@main/vless_universal.txt",
-        "https://hub.mos.ru/zieng2/wl/raw/main/list_universal.txt",
-        "https://codeberg.org/zieng2/wl/raw/branch/main/vless_universal.txt",
-        "https://gitlab.com/zieng2/wl/raw/main/vless_universal.txt"
+        "https://bitbucket.org/zieng2/wl/raw/main/vless_universal.txt"
       ],
       "filter": "",
       "groupRegex": "(?i)\\b([A-Z]{2})\\b",
@@ -288,18 +257,6 @@
       "targetScenarios": ["WHITELIST"]
     },
     {
-      "id": "def_cyberportal_cp006",
-      "name": "CYBERPORTAL (CIDR White All RU) [@cyb_portal]",
-      "urls": [
-        "https://raw.githubusercontent.com/NullCoreDeveloper/cyberportal-mirror/master/cp-006.txt",
-        "https://warp-gen.cyb-portal.org/CP-006"
-      ],
-      "filter": "",
-      "groupRegex": "(?i)(CIDR)",
-      "enabled": true,
-      "targetScenarios": ["WHITELIST"]
-    },
-    {
       "id": "def_cyberportal_cp008",
       "name": "CYBERPORTAL (SNI White All RU) [@cyb_portal]",
       "urls": [
@@ -326,40 +283,77 @@
       "targetScenarios": ["BLACKLIST"]
     },
     {
-      "id": "def_etoneya_gemini",
-      "name": "ЭтоНеЯ (Работает Gemini) [@etoneya]",
-      "urls": [
-        "https://etoneya.su/gemini",
-        "https://etoneya.best/gemini",
-        "https://alley.serv00.net/gemini",
-        "https://etoskam.ru/gemini"
-      ],
-      "filter": "",
-      "groupRegex": "",
-      "enabled": true,
-      "targetScenarios": ["BLACKLIST"]
-    },
-    {
-      "id": "def_etoneya_ytm",
-      "name": "ЭтоНеЯ (YouTube Music) [@etoneya]",
-      "urls": [
-        "https://etoneya.su/ytm",
-        "https://etoneya.best/ytm",
-        "https://alley.serv00.net/ytm",
-        "https://etoskam.ru/ytm"
-      ],
-      "filter": "",
-      "groupRegex": "",
-      "enabled": true,
-      "targetScenarios": ["BLACKLIST"]
-    },
-    {
       "id": "def_airlink_whitelist",
       "name": "AirLinkVPN (Белые списки РКН) [github/AirLinkVPN1]",
       "urls": [
         "https://raw.githubusercontent.com/AirLinkVPN1/AirLinkVPN/main/rkn_white_list",
         "https://fastly.jsdelivr.net/gh/AirLinkVPN1/AirLinkVPN@main/rkn_white_list",
         "https://cdn.jsdelivr.net/gh/AirLinkVPN1/AirLinkVPN@main/rkn_white_list"
+      ],
+      "filter": "",
+      "groupRegex": "",
+      "enabled": true,
+      "targetScenarios": ["WHITELIST"]
+    },
+    {
+      "id": "def_splatedk_ai",
+      "name": "splatedk (AI & Черные списки) [github/splatedk-web]",
+      "urls": [
+        "https://raw.githubusercontent.com/splatedk-web/vless-splate-configs-country/main/subscriptions/ai.txt",
+        "https://fastly.jsdelivr.net/gh/splatedk-web/vless-splate-configs-country@main/subscriptions/ai.txt",
+        "https://cdn.jsdelivr.net/gh/splatedk-web/vless-splate-configs-country@main/subscriptions/ai.txt"
+      ],
+      "filter": "",
+      "groupRegex": "",
+      "enabled": true,
+      "targetScenarios": ["BLACKLIST"]
+    },
+    {
+      "id": "def_aetris_bl",
+      "name": "AetrisVPN (Черные списки) [@YoutubeUnBlockRu]",
+      "urls": [
+        "https://raw.githubusercontent.com/flaafix/AetrisVPN-black-list/main/configs.txt",
+        "https://fastly.jsdelivr.net/gh/flaafix/AetrisVPN-black-list@main/configs.txt",
+        "https://cdn.jsdelivr.net/gh/flaafix/AetrisVPN-black-list@main/configs.txt"
+      ],
+      "filter": "",
+      "groupRegex": "",
+      "enabled": true,
+      "targetScenarios": ["BLACKLIST"]
+    },
+    {
+      "id": "def_splatedk_wl",
+      "name": "splatedk (Белые списки) [github/splatedk-web]",
+      "urls": [
+        "https://raw.githubusercontent.com/splatedk-web/vless-splate-configs-country/main/subscriptions/whitelist.txt",
+        "https://fastly.jsdelivr.net/gh/splatedk-web/vless-splate-configs-country@main/subscriptions/whitelist.txt",
+        "https://cdn.jsdelivr.net/gh/splatedk-web/vless-splate-configs-country@main/subscriptions/whitelist.txt"
+      ],
+      "filter": "",
+      "groupRegex": "",
+      "enabled": true,
+      "targetScenarios": ["WHITELIST"]
+    },
+    {
+      "id": "def_sylphnet_mix",
+      "name": "SylphNet (Public Mix) [github/ProblemTheCode]",
+      "urls": [
+        "https://raw.githubusercontent.com/ProblemTheCode/SylphNet-public/main/sub/sub.txt",
+        "https://fastly.jsdelivr.net/gh/ProblemTheCode/SylphNet-public@main/sub/sub.txt",
+        "https://cdn.jsdelivr.net/gh/ProblemTheCode/SylphNet-public@main/sub/sub.txt"
+      ],
+      "filter": "",
+      "groupRegex": "",
+      "enabled": true,
+      "targetScenarios": ["WHITELIST", "BLACKLIST"]
+    },
+    {
+      "id": "def_buffetbarko_wl",
+      "name": "Buffetbarko (Белые списки) [github/Buffetbarko]",
+      "urls": [
+        "https://raw.githubusercontent.com/Buffetbarko/Universal-Proxy-Config-Parser-/main/whitelist_vpn.txt",
+        "https://fastly.jsdelivr.net/gh/Buffetbarko/Universal-Proxy-Config-Parser-@main/whitelist_vpn.txt",
+        "https://cdn.jsdelivr.net/gh/Buffetbarko/Universal-Proxy-Config-Parser-@main/whitelist_vpn.txt"
       ],
       "filter": "",
       "groupRegex": "",

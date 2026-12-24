@@ -14,10 +14,7 @@ object DefaultSubscriptions {
         CustomSubData(
             id = "def_rkp_whitelist",
             name = "RKP (Белые списки) [@roskompozor]",
-            url = listOf(
-                "https://hub.mos.ru/rkp/sub-roskompozor/raw/main/wl",
-                "https://raw.githubusercontent.com/rkp-community/sub/main/wl"
-            ).joinToString("|"),
+            url = "https://hub.mos.ru/rkp/subs/-/raw/main/wl",
             groupRegex = "(?i)#([A-Za-zА-Яа-я0-9]+)",
             enabled = true,
             targetScenarios = listOf(CustomSubData.SCENARIO_WHITELIST)
@@ -27,10 +24,7 @@ object DefaultSubscriptions {
         CustomSubData(
             id = "def_rkp_blacklist",
             name = "RKP (Черные списки) [@roskompozor]",
-            url = listOf(
-                "https://hub.mos.ru/rkp/sub-roskompozor/raw/main/bl",
-                "https://raw.githubusercontent.com/rkp-community/sub/main/bl"
-            ).joinToString("|"),
+            url = "https://hub.mos.ru/rkp/subs/-/raw/main/bl",
             groupRegex = "(?i)#([A-Za-zА-Яа-я0-9]+)",
             enabled = true,
             targetScenarios = listOf(CustomSubData.SCENARIO_BLACKLIST)
@@ -39,14 +33,14 @@ object DefaultSubscriptions {
         // --- 3. AetrisVPN ---
         CustomSubData(
             id = "def_aetris_yt",
-            name = "AetrisVPN (YouTube & BL) [@YoutubeUnBlockRu]",
+            name = "AetrisVPN (Белые списки) [@YoutubeUnBlockRu]",
             url = listOf(
                 "https://raw.githubusercontent.com/flaafix/AetrisVPN/main/AetrisVPN.txt",
                 "https://fastly.jsdelivr.net/gh/flaafix/AetrisVPN@main/AetrisVPN.txt",
                 "https://cdn.jsdelivr.net/gh/flaafix/AetrisVPN@main/AetrisVPN.txt"
             ).joinToString("|"),
             enabled = true,
-            targetScenarios = listOf(CustomSubData.SCENARIO_BLACKLIST)
+            targetScenarios = listOf(CustomSubData.SCENARIO_WHITELIST)
         ),
 
         // --- 4. CYBERPORTAL White Keys ---
@@ -69,19 +63,6 @@ object DefaultSubscriptions {
             url = listOf(
                 "https://raw.githubusercontent.com/NullCoreDeveloper/cyberportal-mirror/master/cp-001.txt",
                 "https://warp-gen.cyb-portal.org/CP-001"
-            ).joinToString("|"),
-            enabled = true,
-            targetScenarios = listOf(CustomSubData.SCENARIO_BLACKLIST)
-        ),
-
-        // --- 6. igareck Blacklist ---
-        CustomSubData(
-            id = "def_igareck_bl",
-            name = "igareck (Черные списки [BL]) [@vpn_configs_ru]",
-            url = listOf(
-                "https://gitlab.com/igareck/vpn-configs-for-russia/raw/main/BLACK_VLESS_RUS_mobile.txt",
-                "https://codeberg.org/igareck/vpn-configs-for-russia/raw/branch/main/BLACK_VLESS_RUS_mobile.txt",
-                "https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/main/BLACK_VLESS_RUS_mobile.txt"
             ).joinToString("|"),
             enabled = true,
             targetScenarios = listOf(CustomSubData.SCENARIO_BLACKLIST)
@@ -113,20 +94,6 @@ object DefaultSubscriptions {
             groupRegex = "(?i)(CIDR-[A-Za-z0-9_-]+|SNI-[A-Za-z0-9_-]+|YoutubeUnBlockRu)",
             enabled = true,
             targetScenarios = listOf(CustomSubData.SCENARIO_WHITELIST)
-        ),
-
-        // --- 9. ЭтоНеЯ YouTube ---
-        CustomSubData(
-            id = "def_etoneya_yt",
-            name = "ЭтоНеЯ (YouTube Unblock) [@etoneya]",
-            url = listOf(
-                "https://alley.serv00.net/youtube",
-                "https://etoneya.su/youtube",
-                "https://etoneya.best/youtube",
-                "https://etoskam.ru/youtube"
-            ).joinToString("|"),
-            enabled = true,
-            targetScenarios = listOf(CustomSubData.SCENARIO_BLACKLIST)
         ),
 
         // --- 10. rjsxrd Bypass All ---
@@ -259,9 +226,7 @@ object DefaultSubscriptions {
                 "https://gitverse.ru/api/repos/zieng2/wl/raw/branch/master/list_universal.txt",
                 "https://raw.githubusercontent.com/zieng2/wl/main/vless_universal.txt",
                 "https://fastly.jsdelivr.net/gh/zieng2/wl@main/vless_universal.txt",
-                "https://hub.mos.ru/zieng2/wl/raw/main/list_universal.txt",
-                "https://codeberg.org/zieng2/wl/raw/branch/main/vless_universal.txt",
-                "https://gitlab.com/zieng2/wl/raw/main/vless_universal.txt"
+                "https://bitbucket.org/zieng2/wl/raw/main/vless_universal.txt"
             ).joinToString("|"),
             groupRegex = "(?i)\\b([A-Z]{2})\\b",
             enabled = true,
@@ -305,19 +270,6 @@ object DefaultSubscriptions {
             targetScenarios = listOf(CustomSubData.SCENARIO_WHITELIST)
         ),
 
-        // --- 30. CYBERPORTAL CIDR White All RU ---
-        CustomSubData(
-            id = "def_cyberportal_cp006",
-            name = "CYBERPORTAL (CIDR White All RU) [@cyb_portal]",
-            url = listOf(
-                "https://raw.githubusercontent.com/NullCoreDeveloper/cyberportal-mirror/master/cp-006.txt",
-                "https://warp-gen.cyb-portal.org/CP-006"
-            ).joinToString("|"),
-            groupRegex = "(?i)(CIDR)",
-            enabled = true,
-            targetScenarios = listOf(CustomSubData.SCENARIO_WHITELIST)
-        ),
-
         // --- 31. CYBERPORTAL SNI White All RU ---
         CustomSubData(
             id = "def_cyberportal_cp008",
@@ -345,34 +297,6 @@ object DefaultSubscriptions {
             targetScenarios = listOf(CustomSubData.SCENARIO_BLACKLIST)
         ),
 
-        // --- 33. ЭтоНеЯ Gemini ---
-        CustomSubData(
-            id = "def_etoneya_gemini",
-            name = "ЭтоНеЯ (Работает Gemini) [@etoneya]",
-            url = listOf(
-                "https://etoneya.su/gemini",
-                "https://etoneya.best/gemini",
-                "https://alley.serv00.net/gemini",
-                "https://etoskam.ru/gemini"
-            ).joinToString("|"),
-            enabled = true,
-            targetScenarios = listOf(CustomSubData.SCENARIO_BLACKLIST)
-        ),
-
-        // --- 34. ЭтоНеЯ YouTube Music ---
-        CustomSubData(
-            id = "def_etoneya_ytm",
-            name = "ЭтоНеЯ (YouTube Music) [@etoneya]",
-            url = listOf(
-                "https://etoneya.su/ytm",
-                "https://etoneya.best/ytm",
-                "https://alley.serv00.net/ytm",
-                "https://etoskam.ru/ytm"
-            ).joinToString("|"),
-            enabled = true,
-            targetScenarios = listOf(CustomSubData.SCENARIO_BLACKLIST)
-        ),
-
         // --- 35. AirLinkVPN (Белые списки РКН) ---
         CustomSubData(
             id = "def_airlink_whitelist",
@@ -381,6 +305,71 @@ object DefaultSubscriptions {
                 "https://raw.githubusercontent.com/AirLinkVPN1/AirLinkVPN/main/rkn_white_list",
                 "https://fastly.jsdelivr.net/gh/AirLinkVPN1/AirLinkVPN@main/rkn_white_list",
                 "https://cdn.jsdelivr.net/gh/AirLinkVPN1/AirLinkVPN@main/rkn_white_list"
+            ).joinToString("|"),
+            enabled = true,
+            targetScenarios = listOf(CustomSubData.SCENARIO_WHITELIST)
+        ),
+
+        // --- 36. splatedk AI ---
+        CustomSubData(
+            id = "def_splatedk_ai",
+            name = "splatedk (AI & Черные списки) [github/splatedk-web]",
+            url = listOf(
+                "https://raw.githubusercontent.com/splatedk-web/vless-splate-configs-country/main/subscriptions/ai.txt",
+                "https://fastly.jsdelivr.net/gh/splatedk-web/vless-splate-configs-country@main/subscriptions/ai.txt",
+                "https://cdn.jsdelivr.net/gh/splatedk-web/vless-splate-configs-country@main/subscriptions/ai.txt"
+            ).joinToString("|"),
+            enabled = true,
+            targetScenarios = listOf(CustomSubData.SCENARIO_BLACKLIST)
+        ),
+
+        // --- 37. AetrisVPN Blacklist ---
+        CustomSubData(
+            id = "def_aetris_bl",
+            name = "AetrisVPN (Черные списки) [@YoutubeUnBlockRu]",
+            url = listOf(
+                "https://raw.githubusercontent.com/flaafix/AetrisVPN-black-list/main/configs.txt",
+                "https://fastly.jsdelivr.net/gh/flaafix/AetrisVPN-black-list@main/configs.txt",
+                "https://cdn.jsdelivr.net/gh/flaafix/AetrisVPN-black-list@main/configs.txt"
+            ).joinToString("|"),
+            enabled = true,
+            targetScenarios = listOf(CustomSubData.SCENARIO_BLACKLIST)
+        ),
+
+        // --- 38. splatedk Whitelist ---
+        CustomSubData(
+            id = "def_splatedk_wl",
+            name = "splatedk (Белые списки) [github/splatedk-web]",
+            url = listOf(
+                "https://raw.githubusercontent.com/splatedk-web/vless-splate-configs-country/main/subscriptions/whitelist.txt",
+                "https://fastly.jsdelivr.net/gh/splatedk-web/vless-splate-configs-country@main/subscriptions/whitelist.txt",
+                "https://cdn.jsdelivr.net/gh/splatedk-web/vless-splate-configs-country@main/subscriptions/whitelist.txt"
+            ).joinToString("|"),
+            enabled = true,
+            targetScenarios = listOf(CustomSubData.SCENARIO_WHITELIST)
+        ),
+
+        // --- 39. SylphNet Public Mix ---
+        CustomSubData(
+            id = "def_sylphnet_mix",
+            name = "SylphNet (Public Mix) [github/ProblemTheCode]",
+            url = listOf(
+                "https://raw.githubusercontent.com/ProblemTheCode/SylphNet-public/main/sub/sub.txt",
+                "https://fastly.jsdelivr.net/gh/ProblemTheCode/SylphNet-public@main/sub/sub.txt",
+                "https://cdn.jsdelivr.net/gh/ProblemTheCode/SylphNet-public@main/sub/sub.txt"
+            ).joinToString("|"),
+            enabled = true,
+            targetScenarios = listOf(CustomSubData.SCENARIO_WHITELIST, CustomSubData.SCENARIO_BLACKLIST)
+        ),
+
+        // --- 40. Buffetbarko Whitelist ---
+        CustomSubData(
+            id = "def_buffetbarko_wl",
+            name = "Buffetbarko (Белые списки) [github/Buffetbarko]",
+            url = listOf(
+                "https://raw.githubusercontent.com/Buffetbarko/Universal-Proxy-Config-Parser-/main/whitelist_vpn.txt",
+                "https://fastly.jsdelivr.net/gh/Buffetbarko/Universal-Proxy-Config-Parser-@main/whitelist_vpn.txt",
+                "https://cdn.jsdelivr.net/gh/Buffetbarko/Universal-Proxy-Config-Parser-@main/whitelist_vpn.txt"
             ).joinToString("|"),
             enabled = true,
             targetScenarios = listOf(CustomSubData.SCENARIO_WHITELIST)
