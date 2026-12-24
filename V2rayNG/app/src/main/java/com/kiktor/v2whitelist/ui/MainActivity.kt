@@ -127,7 +127,13 @@ class MainActivity : HelperBaseActivity() {
     private val scannerLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == RESULT_OK) {
             val scanResult = result.data?.getStringExtra("SCAN_RESULT") ?: return@registerForActivityResult
-            
+
+            // Безопасный AI-патч настроек PROBEL-PATCH-V1
+            if (com.kiktor.v2whitelist.core.model.diagnostics.AiSettingsPatchParser.containsPatch(scanResult)) {
+                com.kiktor.v2whitelist.helper.AiDiagnosticsHelper.showApplyPatchDialog(this, scanResult)
+                return@registerForActivityResult
+            }
+
             // Если это наш диплинк на подписку или пресет
             if (processDeepLinkString(scanResult)) return@registerForActivityResult
             
@@ -1361,6 +1367,10 @@ class MainActivity : HelperBaseActivity() {
             val content = com.kiktor.v2whitelist.util.Utils.getClipboard(this)
             if (content.isNullOrEmpty()) {
                 toast(R.string.toast_none_data_clipboard)
+                return
+            }
+            if (com.kiktor.v2whitelist.core.model.diagnostics.AiSettingsPatchParser.containsPatch(content)) {
+                com.kiktor.v2whitelist.helper.AiDiagnosticsHelper.showApplyPatchDialog(this, content)
                 return
             }
             if (processDeepLinkString(content)) return

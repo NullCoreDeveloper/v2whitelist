@@ -569,6 +569,25 @@
     <string name="geek_mode_btn_clear_logs">Очистить</string>
     <string name="geek_mode_share_logs_chooser">Отправить диагностику ПроБел</string>
     <string name="geek_mode_share_logs_error">Не удалось собрать логи</string>
+    <string name="geek_mode_btn_ask_ai">Спросить ИИ</string>
+    <string name="ai_diag_title">Спросить ИИ (диагностика)</string>
+    <string name="ai_diag_send_to_app">Отправить в %1$s</string>
+    <string name="ai_diag_open_in_browser">Открыть ИИ в браузере (скопировать текст)</string>
+    <string name="ai_diag_share_txt">Поделиться файлом (.txt)…</string>
+    <string name="ai_diag_chooser_title">Отправить AI-диагностику</string>
+    <string name="ai_diag_copy_text">Скопировать текст для ИИ</string>
+    <string name="ai_diag_preview_text">Посмотреть текст диагностики</string>
+    <string name="ai_diag_copied_msg">Диагностика скопирована в буфер</string>
+    <string name="ai_diag_copied_paste_hint">Скопировано в буфер — вставьте в чат</string>
+    <string name="ai_patch_apply_from_clipboard">Применить AI-патч из буфера</string>
+    <string name="ai_patch_no_changes">Патч не меняет текущие настройки</string>
+    <string name="ai_patch_parse_error">Не удалось разобрать патч</string>
+    <string name="ai_patch_confirm_title">Подтвердите AI-патч настроек</string>
+    <string name="ai_patch_confirm_subtitle">Будут изменены только указанные безопасные параметры:</string>
+    <string name="ai_patch_rejected_unsafe">Заблокированы небезопасные ключи</string>
+    <string name="ai_patch_ignored_unknown">Пропущены неизвестные ключи</string>
+    <string name="ai_patch_apply_btn">Применить</string>
+    <string name="ai_patch_applied">Применено изменений из AI-патча</string>
     <string name="geek_mode_no_server">Сервер не выбран</string>
     <string name="geek_mode_unknown_config">Неизвестный конфиг</string>
 

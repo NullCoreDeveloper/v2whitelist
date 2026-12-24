@@ -63,6 +63,10 @@ class GeekModeActivity : BaseActivity() {
             com.kiktor.v2whitelist.handler.GeekModeLogger.clear()
         }
 
+        binding.btnAskAi.setOnClickListener {
+            com.kiktor.v2whitelist.helper.AiDiagnosticsHelper.showAskAiDialog(this)
+        }
+
         binding.btnShareLogs.setOnClickListener {
             binding.btnShareLogs.isEnabled = false
             lifecycleScope.launch {

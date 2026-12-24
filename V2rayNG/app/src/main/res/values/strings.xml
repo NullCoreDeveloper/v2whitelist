@@ -587,6 +587,25 @@
     <string name="geek_mode_btn_clear_logs">Clear</string>
     <string name="geek_mode_share_logs_chooser">Share ProBel Diagnostics</string>
     <string name="geek_mode_share_logs_error">Failed to export logs</string>
+    <string name="geek_mode_btn_ask_ai">Ask AI</string>
+    <string name="ai_diag_title">Ask AI (Diagnostics)</string>
+    <string name="ai_diag_send_to_app">Send to %1$s</string>
+    <string name="ai_diag_open_in_browser">Open AI in browser (copy text)</string>
+    <string name="ai_diag_share_txt">Share file (.txt)…</string>
+    <string name="ai_diag_chooser_title">Share AI diagnostics</string>
+    <string name="ai_diag_copy_text">Copy text for AI</string>
+    <string name="ai_diag_preview_text">Preview diagnostics text</string>
+    <string name="ai_diag_copied_msg">Diagnostics copied to clipboard</string>
+    <string name="ai_diag_copied_paste_hint">Copied to clipboard — paste into the chat</string>
+    <string name="ai_patch_apply_from_clipboard">Apply AI patch from clipboard</string>
+    <string name="ai_patch_no_changes">Patch introduces no changes</string>
+    <string name="ai_patch_parse_error">Failed to parse patch</string>
+    <string name="ai_patch_confirm_title">Confirm AI settings patch</string>
+    <string name="ai_patch_confirm_subtitle">Only these safe parameters will be updated:</string>
+    <string name="ai_patch_rejected_unsafe">Blocked unsafe keys</string>
+    <string name="ai_patch_ignored_unknown">Ignored unknown keys</string>
+    <string name="ai_patch_apply_btn">Apply</string>
+    <string name="ai_patch_applied">Applied AI patch changes</string>
     <string name="geek_mode_no_server">No server selected</string>
     <string name="geek_mode_unknown_config">Unknown config</string>
 
