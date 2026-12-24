@@ -20,6 +20,8 @@ class VisualThemeModelsTest {
         assertEquals(AppVisualTheme.NEW_YEAR, AppVisualTheme.fromId("  NEW_YEAR "))
         assertEquals(AppVisualTheme.MEDIEVAL, AppVisualTheme.fromId("medieval"))
         assertEquals(AppVisualTheme.NOTHING, AppVisualTheme.fromId("nothing"))
+        assertEquals(AppVisualTheme.SOULS, AppVisualTheme.fromId("souls"))
+        assertEquals(AppVisualTheme.CYBERPUNK, AppVisualTheme.fromId("cyberpunk"))
     }
 
     @Test
@@ -38,6 +40,8 @@ class VisualThemeModelsTest {
         assertTrue(AppVisualTheme.NEW_YEAR.isCustom)
         assertTrue(AppVisualTheme.MEDIEVAL.isCustom)
         assertTrue(AppVisualTheme.NOTHING.isCustom)
+        assertTrue(AppVisualTheme.SOULS.isCustom)
+        assertTrue(AppVisualTheme.CYBERPUNK.isCustom)
     }
 
     @Test
