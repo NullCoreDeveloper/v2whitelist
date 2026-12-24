@@ -110,18 +110,64 @@ func InspectNode(
 	targetDest net.Destination,
 	enabledServices []core.ServiceCheckSpec,
 ) FullScanNodeResult {
-	// Шаг A: Живость + Exit IP + авто-фрагментация.
-	// 1) Direct ProbeExitIP (быстрый путь для живых direct-нод: сразу даёт IP и CountryCode).
-	probeCtx, cancelProbe := context.WithTimeout(ctx, time.Duration(opts.TimeoutSec)*time.Second)
-	exitInfo, err := scanner.ProbeExitIP(probeCtx, handler, dialer)
-	cancelProbe()
+	// Шаг A: Живость + Exit IP + авто-фрагментация (Staggered Hedging / Happy Eyeballs).
+	canFrag := cand.stream != nil && cand.dest.Network == net.Network_TCP &&
+		(cand.stream.SecurityType == "tls" || cand.stream.SecurityType == "reality")
 
+	type probePayload struct {
+		exitInfo *core.ExitIPInfo
+		delayMs  int64
+	}
+
+	out := runHedgedVerify(
+		ctx,
+		time.Duration(opts.TimeoutSec)*time.Second,
+		time.Duration(opts.FragTimeoutSec)*time.Second,
+		opts.EffectiveHedgeDelay(),
+		canFrag,
+		func(dErr error) bool {
+			if strings.Contains(strings.ToLower(dErr.Error()), "empty cloudflare trace response") {
+				return false
+			}
+			return shouldRetryWithFragment(dErr, cand)
+		},
+		func(dCtx context.Context) (probePayload, error) {
+			info, pErr := scanner.ProbeExitIP(dCtx, handler, dialer)
+			return probePayload{exitInfo: info}, pErr
+		},
+		func(fCtx context.Context, _ internet.FragmentMode) (probePayload, error) {
+			fRes := scanner.TestNode(fCtx, handler, dialer, targetDest)
+			if fRes.Error != nil {
+				return probePayload{}, fRes.Error
+			}
+			return probePayload{delayMs: fRes.Latency.Milliseconds()}, nil
+		},
+	)
+
+	var exitInfo *core.ExitIPInfo
 	fragMode := ""
 	var fallbackDelayMs int64
+	err := out.err
 
-	// 2) Если direct вернул HTTPStatusError, пустой ответ CF trace или фрагментация неприменима —
-	// проверяем лёгкий direct 204 без лишних кругов фрагментации.
-	if err != nil && ctx.Err() == nil {
+	if err == nil {
+		exitInfo = out.value.exitInfo
+		fallbackDelayMs = out.value.delayMs
+		fragMode = out.fragTag
+		if fragMode != "" && ctx.Err() == nil {
+			exitTimeout := time.Duration(opts.FragTimeoutSec) * time.Second
+			if exitTimeout <= 0 || exitTimeout > 3*time.Second {
+				exitTimeout = 3 * time.Second
+			}
+			exCtx, cancelEx := context.WithTimeout(ctx, exitTimeout)
+			exCtx = internet.ContextWithFragment(exCtx, out.mode)
+			if fInfo, fErr := scanner.ProbeExitIP(exCtx, handler, dialer); fErr == nil && fInfo != nil {
+				exitInfo = fInfo
+			}
+			cancelEx()
+		}
+	} else if ctx.Err() == nil {
+		// Если direct вернул HTTPStatusError, пустой CF trace или фрагментация неприменима —
+		// делаем 1 direct fallback 204.
 		var httpStatusErr *core.HTTPStatusError
 		cfContentErr := strings.Contains(strings.ToLower(err.Error()), "empty cloudflare trace response")
 		if errors.As(err, &httpStatusErr) || cfContentErr || !shouldRetryWithFragment(err, cand) {
@@ -134,38 +180,6 @@ func InspectNode(
 				fragMode = ""
 				fallbackDelayMs = fbRes.Latency.Milliseconds()
 			}
-		}
-	}
-
-	// 3) Если direct упал и возможна блокировка DPI на TLS/Reality —
-	// запускаем FragmentTCP и FragmentRecord параллельно через лёгкий 204,
-	// а ExitIP подтягиваем только для уже пробившейся живой ноды.
-	if err != nil && shouldRetryWithFragment(err, cand) && ctx.Err() == nil {
-		winner, ok := raceFragmentStrategies(
-			ctx,
-			time.Duration(opts.FragTimeoutSec)*time.Second,
-			func(fragCtx context.Context, _ internet.FragmentMode) (int64, error) {
-				fRes := scanner.TestNode(fragCtx, handler, dialer, targetDest)
-				if fRes.Error != nil {
-					return 0, fRes.Error
-				}
-				return fRes.Latency.Milliseconds(), nil
-			},
-		)
-		if ok {
-			err = nil
-			fragMode = winner.tag
-			fallbackDelayMs = winner.delayMs
-			exitTimeout := time.Duration(opts.FragTimeoutSec) * time.Second
-			if exitTimeout <= 0 || exitTimeout > 3*time.Second {
-				exitTimeout = 3 * time.Second
-			}
-			exCtx, cancelEx := context.WithTimeout(ctx, exitTimeout)
-			exCtx = internet.ContextWithFragment(exCtx, winner.mode)
-			if fInfo, fErr := scanner.ProbeExitIP(exCtx, handler, dialer); fErr == nil && fInfo != nil {
-				exitInfo = fInfo
-			}
-			cancelEx()
 		}
 	}
 
@@ -520,6 +534,7 @@ func RunFullScanPipeline(
 	dispatchChan := make(chan dispatchedCandidate, verifyWorkers)
 	notify := make(chan struct{}, 1)
 	go dispatchCandidates(ctx, aliveChan, dispatchChan, hostGates, sniGates, notify)
+	pacer := newDialPacer(opts.EffectiveDialRate(), opts.EffectiveDialBurst())
 
 	for i := 0; i < verifyWorkers; i++ {
 		verifyWg.Add(1)
@@ -535,7 +550,7 @@ func RunFullScanPipeline(
 						}
 					}()
 
-					if ctx.Err() != nil {
+					if err := pacer.Wait(ctx); err != nil {
 						return
 					}
 					cand := item.cand

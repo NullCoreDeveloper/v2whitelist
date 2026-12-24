@@ -33,6 +33,9 @@ type ScanOptions struct {
 	VerifyConcurrency int                     `json:"verify_concurrency"`
 	TimeoutSec        int                     `json:"timeout_sec"`
 	FragTimeoutSec    int                     `json:"frag_timeout_sec"`
+	DialStartsPerSec  int                     `json:"dial_starts_per_sec,omitempty"` // 0 = авто max(60, VerifyConcurrency*2), <0 = выключен
+	DialBurst         int                     `json:"dial_burst,omitempty"`          // размер стартового всплеска dialPacer (по умолчанию 8)
+	HedgeDelayMs      int                     `json:"hedge_delay_ms,omitempty"`      // 0 = 900ms, <0 = выключить staggered hedging
 	EndpointURL       string                  `json:"endpoint_url"`
 	EndpointE2E       bool                    `json:"endpoint_e2e"`
 	ServiceCheck      bool                    `json:"service_check"`
@@ -296,6 +299,234 @@ func raceFragmentStrategies(
 	return fragRaceResult{err: lastErr}, false
 }
 
+// dialPacer сглаживает стартовые всплески проверок без фоновых горутин.
+type dialPacer struct {
+	mu       sync.Mutex
+	interval time.Duration
+	burst    time.Duration
+	next     time.Time
+}
+
+func newDialPacer(startsPerSec int, burst int) *dialPacer {
+	if startsPerSec <= 0 {
+		return nil
+	}
+	if burst <= 0 {
+		burst = 8
+	}
+	interval := time.Second / time.Duration(startsPerSec)
+	if interval <= 0 {
+		interval = time.Millisecond
+	}
+	return &dialPacer{
+		interval: interval,
+		burst:    time.Duration(burst-1) * interval,
+	}
+}
+
+func (p *dialPacer) Wait(ctx context.Context) error {
+	if p == nil {
+		return ctx.Err()
+	}
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+
+	p.mu.Lock()
+	now := time.Now()
+	earliest := now.Add(-p.burst)
+	if p.next.Before(earliest) {
+		p.next = earliest
+	}
+	scheduled := p.next
+	p.next = scheduled.Add(p.interval)
+	p.mu.Unlock()
+
+	wait := scheduled.Sub(now)
+	if wait <= 0 {
+		return nil
+	}
+	timer := time.NewTimer(wait)
+	defer timer.Stop()
+	select {
+	case <-timer.C:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+type hedgedOutcome[T any] struct {
+	value   T
+	fragTag string
+	mode    internet.FragmentMode
+	err     error
+}
+
+// runHedgedVerify реализует Staggered Hedging (Happy Eyeballs):
+// 1) T=0 стартует только direct (1 сокет).
+// 2) Если direct отвечает успешно — фрагментация вообще не запускается.
+// 3) Если direct упал с ошибкой, пригодной для фрагментации, или молчит hedgeDelay —
+//    параллельно запускаются FragmentTCP и FragmentRecord; первый успех отменяет остальные.
+func runHedgedVerify[T any](
+	ctx context.Context,
+	directTimeout time.Duration,
+	fragTimeout time.Duration,
+	hedgeDelay time.Duration,
+	canFrag bool,
+	shouldRetry func(error) bool,
+	directFn func(context.Context) (T, error),
+	fragFn func(context.Context, internet.FragmentMode) (T, error),
+) hedgedOutcome[T] {
+	if directTimeout <= 0 {
+		directTimeout = 6 * time.Second
+	}
+	if fragTimeout <= 0 {
+		fragTimeout = 4 * time.Second
+	}
+	if !canFrag || hedgeDelay <= 0 {
+		dCtx, cancelD := context.WithTimeout(ctx, directTimeout)
+		val, err := directFn(dCtx)
+		cancelD()
+		if err == nil {
+			return hedgedOutcome[T]{value: val}
+		}
+		if canFrag && ctx.Err() == nil && (shouldRetry == nil || shouldRetry(err)) {
+			fCtx, cancelF := context.WithTimeout(ctx, fragTimeout)
+			defer cancelF()
+			steps := []struct {
+				mode internet.FragmentMode
+				tag  string
+			}{
+				{internet.FragmentTCP, "tcp"},
+				{internet.FragmentRecord, "record"},
+			}
+			resCh := make(chan hedgedOutcome[T], len(steps))
+			for _, st := range steps {
+				st := st
+				go func() {
+					sCtx := internet.ContextWithFragment(fCtx, st.mode)
+					v, fErr := fragFn(sCtx, st.mode)
+					resCh <- hedgedOutcome[T]{value: v, fragTag: st.tag, mode: st.mode, err: fErr}
+				}()
+			}
+			for i := 0; i < len(steps); i++ {
+				res := <-resCh
+				if res.err == nil {
+					cancelF()
+					return res
+				}
+			}
+		}
+		return hedgedOutcome[T]{err: err}
+	}
+
+	allCtx, cancelAll := context.WithCancel(ctx)
+	defer cancelAll()
+
+	type taggedResult struct {
+		isDirect bool
+		out      hedgedOutcome[T]
+	}
+	resCh := make(chan taggedResult, 3)
+
+	directCtx, cancelDirect := context.WithTimeout(allCtx, directTimeout)
+	go func() {
+		v, dErr := directFn(directCtx)
+		cancelDirect()
+		resCh <- taggedResult{
+			isDirect: true,
+			out:      hedgedOutcome[T]{value: v, err: dErr},
+		}
+	}()
+
+	launchFrag := func() {
+		steps := []struct {
+			mode internet.FragmentMode
+			tag  string
+		}{
+			{internet.FragmentTCP, "tcp"},
+			{internet.FragmentRecord, "record"},
+		}
+		for _, st := range steps {
+			st := st
+			go func() {
+				fCtx, cancelF := context.WithTimeout(allCtx, fragTimeout)
+				defer cancelF()
+				fCtx = internet.ContextWithFragment(fCtx, st.mode)
+				v, fErr := fragFn(fCtx, st.mode)
+				resCh <- taggedResult{
+					isDirect: false,
+					out:      hedgedOutcome[T]{value: v, fragTag: st.tag, mode: st.mode, err: fErr},
+				}
+			}()
+		}
+	}
+
+	timer := time.NewTimer(hedgeDelay)
+	defer timer.Stop()
+
+	expected := 1
+	received := 0
+	fragLaunched := false
+	var directErr error
+	var lastErr error
+
+	for {
+		if !fragLaunched {
+			select {
+			case tr := <-resCh:
+				received++
+				if tr.out.err == nil {
+					cancelAll()
+					return tr.out
+				}
+				directErr = tr.out.err
+				lastErr = tr.out.err
+				if shouldRetry != nil && !shouldRetry(tr.out.err) {
+					cancelAll()
+					return hedgedOutcome[T]{err: directErr}
+				}
+				if allCtx.Err() != nil {
+					return hedgedOutcome[T]{err: directErr}
+				}
+				timer.Stop()
+				fragLaunched = true
+				expected += 2
+				launchFrag()
+			case <-timer.C:
+				if allCtx.Err() != nil {
+					return hedgedOutcome[T]{err: allCtx.Err()}
+				}
+				fragLaunched = true
+				expected += 2
+				launchFrag()
+			case <-ctx.Done():
+				cancelAll()
+				return hedgedOutcome[T]{err: ctx.Err()}
+			}
+			continue
+		}
+
+		tr := <-resCh
+		received++
+		if tr.out.err == nil {
+			cancelAll()
+			return tr.out
+		}
+		if tr.isDirect {
+			directErr = tr.out.err
+		}
+		lastErr = tr.out.err
+		if received >= expected {
+			if directErr != nil {
+				return hedgedOutcome[T]{err: directErr}
+			}
+			return hedgedOutcome[T]{err: lastErr}
+		}
+	}
+}
+
 // DefaultScanOptions возвращает стандартные настройки: 100 потоков TCP pre-check, 35 потоков проверки.
 func DefaultScanOptions() ScanOptions {
 	return ScanOptions{
@@ -303,6 +534,8 @@ func DefaultScanOptions() ScanOptions {
 		VerifyConcurrency: 35,
 		TimeoutSec:        6,
 		FragTimeoutSec:    4,
+		DialBurst:         8,
+		HedgeDelayMs:      900,
 		DestURL:           "http://cp.cloudflare.com/generate_204",
 	}
 }
@@ -320,9 +553,49 @@ func (o *ScanOptions) normalize() {
 	if o.FragTimeoutSec <= 0 {
 		o.FragTimeoutSec = 4
 	}
+	if o.DialBurst <= 0 {
+		o.DialBurst = 8
+	}
+	if o.HedgeDelayMs == 0 {
+		o.HedgeDelayMs = 900
+	}
 	if strings.TrimSpace(o.DestURL) == "" {
 		o.DestURL = "http://cp.cloudflare.com/generate_204"
 	}
+}
+
+// EffectiveDialRate возвращает целевой лимит стартов проверок в секунду (0 = без лимита).
+func (o ScanOptions) EffectiveDialRate() int {
+	if o.DialStartsPerSec < 0 {
+		return 0
+	}
+	if o.DialStartsPerSec > 0 {
+		return o.DialStartsPerSec
+	}
+	rate := o.VerifyConcurrency * 2
+	if rate < 60 {
+		rate = 60
+	}
+	return rate
+}
+
+// EffectiveDialBurst возвращает размер стартового всплеска dialPacer.
+func (o ScanOptions) EffectiveDialBurst() int {
+	if o.DialBurst > 0 {
+		return o.DialBurst
+	}
+	return 8
+}
+
+// EffectiveHedgeDelay возвращает задержку до параллельного запуска фрагментации (0 = выключено).
+func (o ScanOptions) EffectiveHedgeDelay() time.Duration {
+	if o.HedgeDelayMs < 0 {
+		return 0
+	}
+	if o.HedgeDelayMs == 0 {
+		return 900 * time.Millisecond
+	}
+	return time.Duration(o.HedgeDelayMs) * time.Millisecond
 }
 
 // EnabledServices возвращает только включённые сервисы с непустым URL.
@@ -396,6 +669,15 @@ func ParseConfigsWithOptions(rawConfigs string, fallbackConcurrency int) (ScanOp
 					}
 					if parsed.FragTimeoutSec > 0 {
 						opts.FragTimeoutSec = parsed.FragTimeoutSec
+					}
+					if parsed.DialStartsPerSec != 0 {
+						opts.DialStartsPerSec = parsed.DialStartsPerSec
+					}
+					if parsed.DialBurst > 0 {
+						opts.DialBurst = parsed.DialBurst
+					}
+					if parsed.HedgeDelayMs != 0 {
+						opts.HedgeDelayMs = parsed.HedgeDelayMs
 					}
 					if strings.TrimSpace(parsed.DestURL) != "" {
 						opts.DestURL = parsed.DestURL
@@ -666,13 +948,15 @@ func RunScanPipeline(ctx context.Context, links []string, opts ScanOptions, cb S
 	if verifyWorkers > len(links) {
 		verifyWorkers = len(links)
 	}
+	pacer := newDialPacer(opts.EffectiveDialRate(), opts.EffectiveDialBurst())
+	hedgeDelay := opts.EffectiveHedgeDelay()
 
 	for i := 0; i < verifyWorkers; i++ {
 		verifyWg.Add(1)
 		go func() {
 			defer verifyWg.Done()
 			for cand := range aliveChan {
-				if ctx.Err() != nil {
+				if err := pacer.Wait(ctx); err != nil {
 					return
 				}
 				handler, hErr := BuildProxyHandler(cand.config, cand.stream)
@@ -685,42 +969,41 @@ func RunScanPipeline(ctx context.Context, links []string, opts ScanOptions, cb S
 				}
 				dialer := &customDialer{streamSettings: cand.stream}
 
-				nodeCtx, cancelNode := context.WithTimeout(ctx, time.Duration(opts.TimeoutSec)*time.Second)
-				delayMs, err := verifyNode(nodeCtx, cand, handler, dialer)
-				cancelNode()
+				canFrag := cand.stream != nil && cand.dest.Network == net.Network_TCP &&
+					(cand.stream.SecurityType == "tls" || cand.stream.SecurityType == "reality")
+				out := runHedgedVerify(
+					ctx,
+					time.Duration(opts.TimeoutSec)*time.Second,
+					time.Duration(opts.FragTimeoutSec)*time.Second,
+					hedgeDelay,
+					canFrag,
+					func(dErr error) bool { return shouldRetryWithFragment(dErr, cand) },
+					func(dCtx context.Context) (int64, error) {
+						return verifyNode(dCtx, cand, handler, dialer)
+					},
+					func(fCtx context.Context, _ internet.FragmentMode) (int64, error) {
+						return verifyNode(fCtx, cand, handler, dialer)
+					},
+				)
 
-				if err == nil {
+				if out.err == nil {
 					atomic.AddInt64(&successCount, 1)
-					if cb.OnSuccess != nil {
-						cb.OnSuccess(cand.link, delayMs, mode, "")
+					if out.fragTag != "" {
+						atomic.AddInt64(&fragRevived, 1)
+						revivedLink := tagLinkWithFragment(cand.link, out.fragTag)
+						if cb.OnSuccess != nil {
+							cb.OnSuccess(revivedLink, out.value, mode, out.fragTag)
+						}
+					} else if cb.OnSuccess != nil {
+						cb.OnSuccess(cand.link, out.value, mode, "")
 					}
 					continue
 				}
 
-				// Fallback на параллельную фрагментацию ClientHello при TLS/Reality ошибке внешнего узла
-				revived := false
-				if shouldRetryWithFragment(err, cand) && ctx.Err() == nil {
-					winner, ok := raceFragmentStrategies(
-						ctx,
-						time.Duration(opts.FragTimeoutSec)*time.Second,
-						func(fragCtx context.Context, _ internet.FragmentMode) (int64, error) {
-							return verifyNode(fragCtx, cand, handler, dialer)
-						},
-					)
-					if ok {
-						atomic.AddInt64(&successCount, 1)
-						atomic.AddInt64(&fragRevived, 1)
-						revivedLink := tagLinkWithFragment(cand.link, winner.tag)
-						if cb.OnSuccess != nil {
-							cb.OnSuccess(revivedLink, winner.delayMs, mode, winner.tag)
-						}
-						revived = true
-					}
-				}
-				if !revived {
+				if ctx.Err() == nil {
 					atomic.AddInt64(&failCount, 1)
 					if cb.OnFailed != nil {
-						cb.OnFailed(cand.link, err.Error())
+						cb.OnFailed(cand.link, out.err.Error())
 					}
 				}
 			}

@@ -3,6 +3,7 @@ package internet
 import (
 	"context"
 	"encoding/binary"
+	"math/rand/v2"
 	stdnet "net"
 	"sync"
 	"time"
@@ -14,7 +15,7 @@ type FragmentMode int
 
 const (
 	FragmentNone FragmentMode = iota
-	FragmentTCP               // TCP segment splitting (split at ~100 bytes, interval 12ms)
+	FragmentTCP               // Multi-chunk TCP segment splitting (random 50-150 bytes, interval 10-20ms)
 	FragmentRecord            // TLS record layer splitting (split into 2 TLS records at ~64 bytes, interval 12ms)
 )
 
@@ -36,16 +37,22 @@ type FragmentConn struct {
 	mode           FragmentMode
 	firstWriteMu   sync.Mutex
 	firstWriteDone bool
-	splitSize      int
+	minSplit       int
+	maxSplit       int
+	minInterval    time.Duration
+	maxInterval    time.Duration
 	interval       time.Duration
 }
 
 func NewFragmentConn(conn net.Conn, mode FragmentMode) net.Conn {
 	return &FragmentConn{
-		Conn:      conn,
-		mode:      mode,
-		splitSize: 100,
-		interval:  12 * time.Millisecond,
+		Conn:        conn,
+		mode:        mode,
+		minSplit:    50,
+		maxSplit:    150,
+		minInterval: 10 * time.Millisecond,
+		maxInterval: 20 * time.Millisecond,
+		interval:    12 * time.Millisecond,
 	}
 }
 
@@ -70,24 +77,53 @@ func (fc *FragmentConn) Write(b []byte) (int, error) {
 
 	switch fc.mode {
 	case FragmentTCP:
-		// Split ClientHello into two TCP segments: b[:split] and b[split:]
-		split := fc.splitSize
-		if split <= 0 || split >= len(b) {
-			split = 100
+		// Split ClientHello into multiple randomized TCP segments (tlshello-style: 50-150 bytes, 10-20ms)
+		minSplit := fc.minSplit
+		maxSplit := fc.maxSplit
+		if minSplit <= 0 {
+			minSplit = 50
 		}
-		if split >= len(b) {
+		if maxSplit < minSplit {
+			maxSplit = minSplit
+		}
+		if len(b) <= minSplit {
 			return fc.Conn.Write(b)
 		}
 
-		n1, err := fc.Conn.Write(b[:split])
-		if err != nil {
-			return n1, err
+		minInt := fc.minInterval
+		maxInt := fc.maxInterval
+		if minInt < 0 {
+			minInt = 0
 		}
+		if maxInt < minInt {
+			maxInt = minInt
+		}
+		intSpan := int64(maxInt - minInt)
+		splitSpan := maxSplit - minSplit + 1
 
-		time.Sleep(fc.interval)
-
-		n2, err := fc.Conn.Write(b[split:])
-		return n1 + n2, err
+		totalWritten := 0
+		for offset := 0; offset < len(b); {
+			chunkLen := minSplit + rand.IntN(splitSpan)
+			if offset+chunkLen > len(b) {
+				chunkLen = len(b) - offset
+			}
+			n, err := fc.Conn.Write(b[offset : offset+chunkLen])
+			totalWritten += n
+			if err != nil {
+				return totalWritten, err
+			}
+			offset += chunkLen
+			if offset < len(b) {
+				delay := minInt
+				if intSpan > 0 {
+					delay += time.Duration(rand.Int64N(intSpan + 1))
+				}
+				if delay > 0 {
+					time.Sleep(delay)
+				}
+			}
+		}
+		return totalWritten, nil
 
 	case FragmentRecord:
 		// Split into two RFC-compliant TLS records

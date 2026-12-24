@@ -114,6 +114,9 @@ func main() {
 	tcpConcurrency := flag.Int("tcp-concurrency", 100, "Maximum concurrent TCP pre-check jobs")
 	timeoutSec := flag.Int("timeout", 6, "Per-node scan timeout in seconds")
 	fragTimeoutSec := flag.Int("frag-timeout", 4, "Timeout in seconds for TLS fragmentation retry")
+	dialRate := flag.Int("dial-rate", 0, "Max verify starts per second (0=auto, <0=disabled)")
+	dialBurst := flag.Int("dial-burst", 0, "Burst size for verify start pacer (0=default 8)")
+	hedgeDelayMs := flag.Int("hedge-delay-ms", 0, "Delay in ms before hedging fragmentation (0=default 900, <0=disabled)")
 	destURL := flag.String("dest", "http://cp.cloudflare.com/generate_204", "Destination URL to test connectivity")
 	endpointURL := flag.String("endpoint", "", "Optional exit node URL for E2E chained verification")
 	endpointE2E := flag.Bool("endpoint-e2e", false, "Run E2E connectivity check through exit node (ignores service checks)")
@@ -144,6 +147,15 @@ func main() {
 	}
 	if (explicitFlags["frag-timeout"] || !hasHeader) && *fragTimeoutSec > 0 {
 		opts.FragTimeoutSec = *fragTimeoutSec
+	}
+	if explicitFlags["dial-rate"] {
+		opts.DialStartsPerSec = *dialRate
+	}
+	if explicitFlags["dial-burst"] && *dialBurst > 0 {
+		opts.DialBurst = *dialBurst
+	}
+	if explicitFlags["hedge-delay-ms"] {
+		opts.HedgeDelayMs = *hedgeDelayMs
 	}
 	if (explicitFlags["dest"] || !hasHeader) && strings.TrimSpace(*destURL) != "" {
 		opts.DestURL = strings.TrimSpace(*destURL)

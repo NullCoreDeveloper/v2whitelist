@@ -263,3 +263,114 @@ func TestInspectNodeParallelFragmentRace(t *testing.T) {
 		t.Fatalf("expected parallel race to finish fast without waiting for FragmentTCP, took %v", elapsed)
 	}
 }
+
+func TestDialPacerRespectsRateAndContext(t *testing.T) {
+	// 50 стартов/сек (интервал 20мс), burst=2 -> 5 стартов должны занять ~60мс.
+	pacer := newDialPacer(50, 2)
+	start := time.Now()
+	for i := 0; i < 5; i++ {
+		if err := pacer.Wait(context.Background()); err != nil {
+			t.Fatalf("unexpected pacer error on call %d: %v", i, err)
+		}
+	}
+	elapsed := time.Since(start)
+	if elapsed < 45*time.Millisecond {
+		t.Fatalf("expected pacer to throttle calls after burst, took only %v", elapsed)
+	}
+
+	// Отмена контекста должна немедленно разблокировать ожидание.
+	slow := newDialPacer(1, 1)
+	if err := slow.Wait(context.Background()); err != nil {
+		t.Fatalf("unexpected first wait error: %v", err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Millisecond)
+	defer cancel()
+	cStart := time.Now()
+	if err := slow.Wait(ctx); err == nil {
+		t.Fatal("expected context error from slow pacer")
+	}
+	if time.Since(cStart) > 250*time.Millisecond {
+		t.Fatalf("pacer did not exit promptly on context cancel: %v", time.Since(cStart))
+	}
+}
+
+type hedgeMockHandler struct {
+	tlsCfg *tls.Config
+}
+
+func (h *hedgeMockHandler) Process(ctx context.Context, link *transport.Link, dialer internet.Dialer, target xnet.Destination) error {
+	mode := internet.FragmentModeFromContext(ctx)
+	switch mode {
+	case internet.FragmentNone:
+		// Имитируем зависший direct (DPI blackhole) — должен быть отменён после победы FragmentTCP.
+		select {
+		case <-ctx.Done():
+			if cl, ok := link.Writer.(io.Closer); ok {
+				_ = cl.Close()
+			}
+			return ctx.Err()
+		case <-time.After(5 * time.Second):
+			return fmt.Errorf("direct timed out")
+		}
+	case internet.FragmentTCP:
+		mock := &tlsMockHTTPHandler{
+			tlsCfg: h.tlsCfg,
+			responder: func(host, reqPath string) (int, map[string]string, string) {
+				if reqPath == "/generate_204" {
+					return 204, nil, ""
+				}
+				if reqPath == "/cdn-cgi/trace" {
+					return 200, map[string]string{"Content-Type": "text/plain"}, "ip=198.51.100.42\nloc=NL\n"
+				}
+				return 404, nil, ""
+			},
+		}
+		return mock.Process(ctx, link, dialer, target)
+	default:
+		select {
+		case <-ctx.Done():
+			if cl, ok := link.Writer.(io.Closer); ok {
+				_ = cl.Close()
+			}
+			return ctx.Err()
+		case <-time.After(5 * time.Second):
+			return fmt.Errorf("record timed out")
+		}
+	}
+}
+
+func TestStaggeredHedgingStartsFragBeforeDirectTimeout(t *testing.T) {
+	scanner := core.NewScanner()
+	tlsCfg := mustTestTLSConfig(t)
+	handler := &hedgeMockHandler{tlsCfg: tlsCfg}
+
+	cand := parsedCandidate{
+		link:   "vless://11111111-1111-1111-1111-111111111111@1.2.3.4:443?security=tls#Hedge",
+		stream: &internet.MemoryStreamConfig{SecurityType: "tls"},
+		dest:   xnet.TCPDestination(xnet.DomainAddress("1.2.3.4"), 443),
+	}
+	opts := DefaultScanOptions()
+	opts.TimeoutSec = 3
+	opts.FragTimeoutSec = 2
+	opts.HedgeDelayMs = 150
+
+	start := time.Now()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	res := InspectNode(ctx, scanner, cand, handler, &mockDialer{}, opts, nil, parseTargetDest(opts.DestURL), nil)
+	elapsed := time.Since(start)
+
+	if !res.Alive {
+		t.Fatalf("expected Alive=true via hedged FragmentTCP, got error: %s", res.Error)
+	}
+	if res.FragMode != "tcp" {
+		t.Fatalf("expected FragMode=tcp, got %q", res.FragMode)
+	}
+	if res.ExitIP != "198.51.100.42" || res.CountryCode != "NL" {
+		t.Fatalf("unexpected exit info: ip=%q cc=%q", res.ExitIP, res.CountryCode)
+	}
+	if elapsed > 800*time.Millisecond {
+		t.Fatalf("expected staggered hedging to finish before direct 3s timeout, took %v", elapsed)
+	}
+}
