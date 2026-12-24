@@ -9,7 +9,9 @@ import kotlinx.serialization.Serializable
 @Serializable
 enum class AppVisualTheme(val id: String) {
     CLASSIC("classic"),
-    NEW_YEAR("new_year");
+    NEW_YEAR("new_year"),
+    MEDIEVAL("medieval"),
+    NOTHING("nothing");
 
     val isCustom: Boolean
         get() = this != CLASSIC

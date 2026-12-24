@@ -18,6 +18,8 @@ class VisualThemeModelsTest {
         assertEquals(AppVisualTheme.CLASSIC, AppVisualTheme.fromId("classic"))
         assertEquals(AppVisualTheme.NEW_YEAR, AppVisualTheme.fromId("new_year"))
         assertEquals(AppVisualTheme.NEW_YEAR, AppVisualTheme.fromId("  NEW_YEAR "))
+        assertEquals(AppVisualTheme.MEDIEVAL, AppVisualTheme.fromId("medieval"))
+        assertEquals(AppVisualTheme.NOTHING, AppVisualTheme.fromId("nothing"))
     }
 
     @Test
@@ -34,6 +36,8 @@ class VisualThemeModelsTest {
         assertEquals(ids.size, ids.toSet().size, "Theme IDs must be unique")
         assertFalse(AppVisualTheme.CLASSIC.isCustom)
         assertTrue(AppVisualTheme.NEW_YEAR.isCustom)
+        assertTrue(AppVisualTheme.MEDIEVAL.isCustom)
+        assertTrue(AppVisualTheme.NOTHING.isCustom)
     }
 
     @Test

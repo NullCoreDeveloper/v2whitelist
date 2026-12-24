@@ -86,6 +86,7 @@ fun AppearanceScreen(
                     val label = when (themeOption) {
                         AppVisualTheme.CLASSIC -> strings.visualThemeClassic
                         AppVisualTheme.NEW_YEAR -> strings.visualThemeNewYear
+                        else -> themeOption.id
                     }
                     OptionChip(
                         label = label,
