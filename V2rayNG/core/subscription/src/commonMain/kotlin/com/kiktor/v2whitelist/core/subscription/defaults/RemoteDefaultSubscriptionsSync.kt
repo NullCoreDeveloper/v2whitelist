@@ -22,13 +22,46 @@ data class RemoteSubscriptionEntry(
 @Serializable
 data class RemoteSubscriptionsManifest(
     val schemaVersion: Int = 1,
+    val updatedAt: String = "",
     val subscriptions: List<RemoteSubscriptionEntry> = emptyList()
+)
+
+data class ParsedSubscriptionsManifest(
+    val schemaVersion: Int,
+    val updatedAt: String,
+    val subscriptions: List<CustomSubData>
+)
+
+data class FetchedSubscriptionsManifest(
+    val rawJson: String,
+    val manifest: ParsedSubscriptionsManifest,
+    val mirrorUrl: String
+)
+
+enum class RemoteDefaultsSyncStatus {
+    UPDATED,
+    UP_TO_DATE,
+    BLOCKED_BY_POLICY,
+    ERROR
+}
+
+data class RemoteDefaultsSyncOutcome(
+    val status: RemoteDefaultsSyncStatus,
+    val addedCount: Int = 0,
+    val updatedCount: Int = 0,
+    val removedCount: Int = 0,
+    val manifestUpdatedAt: String = "",
+    val syncedAtMs: Long = 0L,
+    val mirrorUsed: String = "",
+    val errorMessage: String = ""
 )
 
 data class DefaultsMergeResult(
     val subscriptions: List<CustomSubData>,
     val deletedDefaultIds: List<String>,
-    val changed: Boolean
+    val changed: Boolean,
+    val addedCount: Int = 0,
+    val updatedCount: Int = 0
 )
 
 /**
@@ -60,10 +93,10 @@ object RemoteDefaultSubscriptionsSync {
     }
 
     /**
-     * Парсит и валидирует JSON-манифест подписок.
+     * Парсит и валидирует JSON-манифест подписок вместе с метаданными (`updatedAt`).
      * При ошибке формата, неподдерживаемой схеме или пустом списке возвращает null.
      */
-    fun parseAndValidateManifest(jsonText: String): List<CustomSubData>? {
+    fun parseAndValidateManifestWithMeta(jsonText: String): ParsedSubscriptionsManifest? {
         if (jsonText.isBlank() || jsonText.length > MAX_MANIFEST_BYTES) return null
         val manifest = runCatching { json.decodeFromString<RemoteSubscriptionsManifest>(jsonText) }
             .getOrNull() ?: return null
@@ -108,18 +141,41 @@ object RemoteDefaultSubscriptionsSync {
                 )
             )
         }
-        return result.takeIf { it.isNotEmpty() }
+        if (result.isEmpty()) return null
+        return ParsedSubscriptionsManifest(
+            schemaVersion = manifest.schemaVersion,
+            updatedAt = manifest.updatedAt.trim().take(32),
+            subscriptions = result
+        )
     }
 
     /**
-     * Скачивает и валидирует удалённый `subscriptions.json` по списку зеркал.
+     * Парсит и валидирует JSON-манифест подписок.
+     * При ошибке формата, неподдерживаемой схеме или пустом списке возвращает null.
      */
-    suspend fun fetchManifest(
+    fun parseAndValidateManifest(jsonText: String): List<CustomSubData>? {
+        return parseAndValidateManifestWithMeta(jsonText)?.subscriptions
+    }
+
+    /**
+     * Безопасно извлекает поле `updatedAt` из JSON-манифеста.
+     */
+    fun extractManifestUpdatedAt(jsonText: String?): String {
+        if (jsonText.isNullOrBlank()) return ""
+        return runCatching {
+            json.decodeFromString<RemoteSubscriptionsManifest>(jsonText).updatedAt.trim().take(32)
+        }.getOrDefault("")
+    }
+
+    /**
+     * Скачивает и валидирует удалённый `subscriptions.json` по списку зеркал с метаданными.
+     */
+    suspend fun fetchManifestWithMeta(
         httpProxyHost: String = "127.0.0.1",
         httpProxyPort: Int = 0,
         mirrorUrls: List<String> = MANIFEST_MIRROR_URLS,
         extraHeadersProvider: ((String) -> Map<String, String>)? = null
-    ): Pair<String, List<CustomSubData>>? {
+    ): FetchedSubscriptionsManifest? {
         val client = SubscriptionFetcher.createHttpClient(
             httpProxyHost = httpProxyHost,
             httpProxyPort = httpProxyPort,
@@ -132,13 +188,34 @@ object RemoteDefaultSubscriptionsSync {
                     url = mirror,
                     extraHeadersProvider = extraHeadersProvider
                 ).getOrNull() ?: continue
-                val parsed = parseAndValidateManifest(fetched.content) ?: continue
-                return fetched.content to parsed
+                val parsed = parseAndValidateManifestWithMeta(fetched.content) ?: continue
+                return FetchedSubscriptionsManifest(
+                    rawJson = fetched.content,
+                    manifest = parsed,
+                    mirrorUrl = mirror
+                )
             }
             null
         } finally {
             client.close()
         }
+    }
+
+    /**
+     * Скачивает и валидирует удалённый `subscriptions.json` по списку зеркал.
+     */
+    suspend fun fetchManifest(
+        httpProxyHost: String = "127.0.0.1",
+        httpProxyPort: Int = 0,
+        mirrorUrls: List<String> = MANIFEST_MIRROR_URLS,
+        extraHeadersProvider: ((String) -> Map<String, String>)? = null
+    ): Pair<String, List<CustomSubData>>? {
+        return fetchManifestWithMeta(
+            httpProxyHost = httpProxyHost,
+            httpProxyPort = httpProxyPort,
+            mirrorUrls = mirrorUrls,
+            extraHeadersProvider = extraHeadersProvider
+        )?.let { it.rawJson to it.manifest.subscriptions }
     }
 
     /**
@@ -160,6 +237,8 @@ object RemoteDefaultSubscriptionsSync {
     ): DefaultsMergeResult {
         val defaultById = defaults.associateBy { it.id }
         val deletedDefaultIds = mutableListOf<String>()
+        var addedCount = 0
+        var updatedCount = 0
 
         // 1. Обновляем/фильтруем существующий список с сохранением порядка пользователя
         val updatedExisting = mutableListOf<CustomSubData>()
@@ -189,16 +268,18 @@ object RemoteDefaultSubscriptionsSync {
                     if (normalized != sub.targetScenarios) sub.copy(targetScenarios = normalized) else sub
                 )
             } else {
-                updatedExisting.add(
-                    sub.copy(
-                        name = defSub.name,
-                        url = defSub.url,
-                        filter = defSub.filter,
-                        groupRegex = defSub.groupRegex,
-                        targetScenarios = CustomSubData.normalizeScenarios(defSub.targetScenarios),
-                        userModified = false
-                    )
+                val updated = sub.copy(
+                    name = defSub.name,
+                    url = defSub.url,
+                    filter = defSub.filter,
+                    groupRegex = defSub.groupRegex,
+                    targetScenarios = CustomSubData.normalizeScenarios(defSub.targetScenarios),
+                    userModified = false
                 )
+                if (updated != sub) {
+                    updatedCount++
+                }
+                updatedExisting.add(updated)
             }
         }
 
@@ -239,13 +320,16 @@ object RemoteDefaultSubscriptionsSync {
             updatedExisting.add(insertAt, defSub.copy(userModified = false))
             presentIds.add(defSub.id)
             publicInsertBoundary++
+            addedCount++
         }
 
         val changed = updatedExisting != currentSubs || deletedDefaultIds.isNotEmpty()
         return DefaultsMergeResult(
             subscriptions = updatedExisting,
             deletedDefaultIds = deletedDefaultIds,
-            changed = changed
+            changed = changed,
+            addedCount = addedCount,
+            updatedCount = updatedCount
         )
     }
 }

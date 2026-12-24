@@ -106,6 +106,8 @@ class RemoteDefaultSubscriptionsSyncTest {
 
         assertTrue(res.changed)
         assertTrue(res.deletedDefaultIds.isEmpty())
+        assertEquals(1, res.addedCount)
+        assertEquals(1, res.updatedCount)
         assertEquals(listOf("def_1", "def_new", "def_2", "1700000001"), res.subscriptions.map { it.id })
 
         val d1 = res.subscriptions.first { it.id == "def_1" }
@@ -163,5 +165,30 @@ class RemoteDefaultSubscriptionsSyncTest {
         assertNotNull(RemoteDefaultSubscriptionsSync.parseAndValidateManifest(
             """{"schemaVersion":1,"subscriptions":[{"id":"def_1","name":"Name","urls":["https://a.com"]}]}"""
         ))
+    }
+
+    @Test
+    fun parseAndValidateManifestWithMeta_extractsUpdatedAtAndAllowsMissing() {
+        val withDate = """
+            {
+              "schemaVersion": 1,
+              "updatedAt": "2026-12-24",
+              "subscriptions": [
+                {"id": "def_1", "name": "Name", "urls": ["https://a.com"]}
+              ]
+            }
+        """.trimIndent()
+        val parsedWithDate = RemoteDefaultSubscriptionsSync.parseAndValidateManifestWithMeta(withDate)
+        assertNotNull(parsedWithDate)
+        assertEquals("2026-12-24", parsedWithDate.updatedAt)
+        assertEquals("2026-12-24", RemoteDefaultSubscriptionsSync.extractManifestUpdatedAt(withDate))
+
+        val withoutDate = """{"schemaVersion":1,"subscriptions":[{"id":"def_1","name":"Name","urls":["https://a.com"]}]}"""
+        val parsedWithoutDate = RemoteDefaultSubscriptionsSync.parseAndValidateManifestWithMeta(withoutDate)
+        assertNotNull(parsedWithoutDate)
+        assertEquals("", parsedWithoutDate.updatedAt)
+
+        assertEquals("", RemoteDefaultSubscriptionsSync.extractManifestUpdatedAt(null))
+        assertEquals("", RemoteDefaultSubscriptionsSync.extractManifestUpdatedAt("bad json"))
     }
 }
