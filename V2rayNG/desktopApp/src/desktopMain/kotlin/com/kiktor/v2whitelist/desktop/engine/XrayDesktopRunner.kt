@@ -189,6 +189,8 @@ class XrayDesktopRunner(
 
             GeekModeLogger.log("DesktopRunner", "Запуск ядра: ${binary.absolutePath} run -c stdin:")
             val pb = ProcessBuilder(binary.absolutePath, "run", "-c", "stdin:").redirectErrorStream(true)
+            pb.environment().putIfAbsent("GOMEMLIMIT", "96MiB")
+            pb.environment().putIfAbsent("GOGC", "50")
             pb.directory(binary.parentFile)
 
             // Настройка расположения геофайлов geosite.dat и geoip.dat

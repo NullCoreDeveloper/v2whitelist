@@ -955,6 +955,8 @@ object DesktopTunManager {
 
         try {
             val pb = ProcessBuilder(tunArgs).redirectErrorStream(true)
+            pb.environment().putIfAbsent("GOMEMLIMIT", "64MiB")
+            pb.environment().putIfAbsent("GOGC", "50")
             effectiveBinary.parentFile?.let { if (it.exists()) pb.directory(it) }
             val proc = pb.start()
             tunProcess = proc

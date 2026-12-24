@@ -93,6 +93,8 @@ object DesktopProfileVerifier {
             }
             val pb = ProcessBuilder(binary.absolutePath, "run", "-c", tempConfig.absolutePath)
                 .redirectErrorStream(true)
+            pb.environment().putIfAbsent("GOMEMLIMIT", "64MiB")
+            pb.environment().putIfAbsent("GOGC", "50")
             pb.directory(binary.parentFile)
             val assetDir = runner.findAssetLocation(binary) ?: binary.parentFile
             if (assetDir != null && assetDir.exists()) {
@@ -204,6 +206,8 @@ object DesktopProfileVerifier {
 
             val pb = ProcessBuilder(binary.absolutePath, "run", "-c", tempConfig.absolutePath)
                 .redirectErrorStream(true)
+            pb.environment().putIfAbsent("GOMEMLIMIT", "64MiB")
+            pb.environment().putIfAbsent("GOGC", "50")
             pb.directory(binary.parentFile)
             val assetDir = runner.findAssetLocation(binary) ?: binary.parentFile
             if (assetDir != null && assetDir.exists()) {
@@ -290,6 +294,8 @@ object DesktopProfileVerifier {
                         }
                         val chainedPb = ProcessBuilder(binary.absolutePath, "run", "-c", chainedTempConfig.absolutePath)
                             .redirectErrorStream(true)
+                        chainedPb.environment().putIfAbsent("GOMEMLIMIT", "64MiB")
+                        chainedPb.environment().putIfAbsent("GOGC", "50")
                         chainedPb.directory(binary.parentFile)
                         if (assetDir != null && assetDir.exists()) {
                             chainedPb.environment()["XRAY_LOCATION_ASSET"] = assetDir.absolutePath

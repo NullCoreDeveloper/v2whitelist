@@ -88,6 +88,11 @@ compose.desktop {
         mainClass = "com.kiktor.v2whitelist.desktop.MainKt"
         val hostOs = org.gradle.internal.os.OperatingSystem.current()
         jvmArgs += buildList {
+            add("-Xms32m")
+            add("-Xmx384m")
+            add("-XX:+UseSerialGC")
+            add("-XX:MinHeapFreeRatio=15")
+            add("-XX:MaxHeapFreeRatio=30")
             add("-Dfile.encoding=UTF-8")
             add("-Dstdout.encoding=UTF-8")
             add("-Djdk.http.auth.tunneling.disabledSchemes=")
@@ -264,6 +269,11 @@ tasks.matching {
                     exit 1
                 fi
                 exec "${'$'}JAVA_EXEC" \
+                    -Xms32m \
+                    -Xmx384m \
+                    -XX:+UseSerialGC \
+                    -XX:MinHeapFreeRatio=15 \
+                    -XX:MaxHeapFreeRatio=30 \
                     -Djdk.gtk.version=3 \
                     -Djdk.lang.Process.launchMechanism=vfork \
                     -Dapp.dir="${'$'}APPDIR" \

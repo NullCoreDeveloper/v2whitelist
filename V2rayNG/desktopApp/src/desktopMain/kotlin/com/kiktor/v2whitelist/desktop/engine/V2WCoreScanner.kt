@@ -258,6 +258,8 @@ object V2WCoreScanner {
         var failCount = 0
 
         val pb = ProcessBuilder(cmd).redirectErrorStream(false)
+        pb.environment().putIfAbsent("GOMEMLIMIT", "128MiB")
+        pb.environment().putIfAbsent("GOGC", "50")
         binary.parentFile?.let { pDir ->
             if (pDir.exists()) {
                 pb.directory(pDir)
@@ -519,6 +521,8 @@ object V2WCoreScanner {
         var failCount = 0
 
         val pb = ProcessBuilder(cmd).redirectErrorStream(false)
+        pb.environment().putIfAbsent("GOMEMLIMIT", "128MiB")
+        pb.environment().putIfAbsent("GOGC", "50")
         binary.parentFile?.let { pDir ->
             if (pDir.exists()) pb.directory(pDir)
         }
