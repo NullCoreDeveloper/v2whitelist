@@ -1,6 +1,7 @@
 package com.kiktor.v2whitelist.desktop.ui.theme
 
 import com.kiktor.v2whitelist.core.model.theme.AppVisualTheme
+import com.kiktor.v2whitelist.desktop.ui.theme.specs.NewYearDesktopThemeSpec
 
 /**
  * Central registry mapping [AppVisualTheme] values to their Desktop [DesktopThemeSpec].
@@ -8,7 +9,8 @@ import com.kiktor.v2whitelist.core.model.theme.AppVisualTheme
  */
 object DesktopThemeRegistry {
     private val specs: Map<AppVisualTheme, DesktopThemeSpec> = linkedMapOf(
-        AppVisualTheme.CLASSIC to ClassicDesktopThemeSpec
+        AppVisualTheme.CLASSIC to ClassicDesktopThemeSpec,
+        AppVisualTheme.NEW_YEAR to NewYearDesktopThemeSpec
     )
 
     fun get(theme: AppVisualTheme): DesktopThemeSpec = specs[theme] ?: ClassicDesktopThemeSpec
