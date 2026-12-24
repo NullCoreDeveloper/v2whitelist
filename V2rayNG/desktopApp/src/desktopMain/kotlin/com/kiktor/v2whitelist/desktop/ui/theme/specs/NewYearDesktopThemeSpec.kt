@@ -4,8 +4,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
@@ -303,7 +304,7 @@ object NewYearDesktopThemeSpec : DesktopThemeSpec {
 
         val scaleFactor = 1f - anim.pressBounce * 0.06f
 
-        Box(
+        BoxWithConstraints(
             modifier = modifier
                 .pointerHoverIcon(PointerIcon.Hand)
                 .clickable(
@@ -314,6 +315,7 @@ object NewYearDesktopThemeSpec : DesktopThemeSpec {
                 ),
             contentAlignment = Alignment.Center
         ) {
+            val labelOffsetY = maxHeight * 0.05f
             Canvas(modifier = Modifier.fillMaxSize()) {
                 @Suppress("UNUSED_VARIABLE")
                 val tick = frameTick
@@ -449,11 +451,12 @@ object NewYearDesktopThemeSpec : DesktopThemeSpec {
                 color = Color.White,
                 fontSize = 21.sp,
                 fontWeight = FontWeight.Bold,
-                modifier = Modifier.graphicsLayer {
-                    translationY = size.height * 0.05f
-                    scaleX = scaleFactor
-                    scaleY = scaleFactor
-                }
+                modifier = Modifier
+                    .offset(y = labelOffsetY)
+                    .graphicsLayer {
+                        scaleX = scaleFactor
+                        scaleY = scaleFactor
+                    }
             )
         }
     }

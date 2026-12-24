@@ -4,8 +4,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
@@ -171,7 +172,7 @@ object NothingDesktopThemeSpec : DesktopThemeSpec {
 
         val scaleFactor = 1f - pressBounce[0] * 0.04f
 
-        Box(
+        BoxWithConstraints(
             modifier = modifier
                 .pointerHoverIcon(PointerIcon.Hand)
                 .clickable(
@@ -182,6 +183,7 @@ object NothingDesktopThemeSpec : DesktopThemeSpec {
                 ),
             contentAlignment = Alignment.Center
         ) {
+            val unitDp = min(maxWidth.value, maxHeight.value).dp / 240f
             Canvas(modifier = Modifier.fillMaxSize()) {
                 @Suppress("UNUSED_VARIABLE")
                 val tick = frameTick
@@ -257,14 +259,14 @@ object NothingDesktopThemeSpec : DesktopThemeSpec {
                     drawCircle(
                         color = if (dotOn) Color(0xFFD71921) else Color(0xFF2C2C2E),
                         radius = 4.5f * unit,
-                        center = Offset(center.x, center.y - 34f * unit)
+                        center = Offset(center.x, center.y - 38f * unit)
                     )
 
                     // Shared 5x7 dot-matrix dial text (OFF / SCAN / ON / ERR)
                     val matrixText = DotMatrixGlyphs.labelForState(currentState)
                     val dotR = (if (matrixText.length > 3) 2.1f else 3.0f) * unit
                     val pitch = (if (matrixText.length > 3) 5.2f else 7.6f) * unit
-                    drawDotText(matrixText, center.x, center.y + 3f * unit, dotR, pitch)
+                    drawDotText(matrixText, center.x, center.y - 2f * unit, dotR, pitch)
                 }
             }
 
@@ -278,11 +280,12 @@ object NothingDesktopThemeSpec : DesktopThemeSpec {
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
                 fontFamily = FontFamily.Monospace,
-                modifier = Modifier.graphicsLayer {
-                    translationY = size.height * 0.19f
-                    scaleX = scaleFactor
-                    scaleY = scaleFactor
-                }
+                modifier = Modifier
+                    .offset(y = unitDp * 44f * scaleFactor)
+                    .graphicsLayer {
+                        scaleX = scaleFactor
+                        scaleY = scaleFactor
+                    }
             )
         }
     }
