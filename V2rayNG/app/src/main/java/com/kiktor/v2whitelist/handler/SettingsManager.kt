@@ -11,6 +11,7 @@ import com.kiktor.v2whitelist.AppConfig.GEOIP_PRIVATE
 import com.kiktor.v2whitelist.AppConfig.GEOSITE_PRIVATE
 import com.kiktor.v2whitelist.AppConfig.TAG_DIRECT
 import com.kiktor.v2whitelist.AppConfig.VPN
+import com.kiktor.v2whitelist.core.model.theme.AppVisualTheme
 import com.kiktor.v2whitelist.enums.EConfigType
 import com.kiktor.v2whitelist.enums.Language
 import com.kiktor.v2whitelist.dto.ProfileItem
@@ -423,6 +424,9 @@ object SettingsManager {
      * True by default if available on the device, unless the user switched to classic theme.
      */
     fun isDynamicColorEnabled(): Boolean {
+        if (getVisualTheme().isCustom) {
+            return false
+        }
         if (!com.google.android.material.color.DynamicColors.isDynamicColorAvailable()) {
             return false
         }
@@ -437,7 +441,25 @@ object SettingsManager {
      * Checks if pure black AMOLED theme is enabled.
      */
     fun isAmoledBlackEnabled(): Boolean {
+        if (getVisualTheme().isCustom) {
+            return false
+        }
         return MmkvManager.decodeSettingsBool(AppConfig.PREF_AMOLED_BLACK, false)
+    }
+
+    /**
+     * Returns the selected visual theme (defaults to [AppVisualTheme.CLASSIC]).
+     */
+    fun getVisualTheme(): AppVisualTheme {
+        val id = MmkvManager.decodeSettingsString(AppConfig.PREF_VISUAL_THEME, AppVisualTheme.DEFAULT.id)
+        return AppVisualTheme.fromId(id)
+    }
+
+    /**
+     * Saves the selected visual theme.
+     */
+    fun setVisualTheme(theme: AppVisualTheme) {
+        MmkvManager.encodeSettings(AppConfig.PREF_VISUAL_THEME, theme.id)
     }
 
     /**

@@ -1,0 +1,52 @@
+package com.kiktor.v2whitelist.core.model
+
+import com.kiktor.v2whitelist.core.model.theme.AppVisualTheme
+import com.kiktor.v2whitelist.core.model.theme.ConnectVisualState
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class VisualThemeModelsTest {
+
+    private val json = Json { ignoreUnknownKeys = true }
+
+    @Test
+    fun testFromIdValidValuesAndNormalization() {
+        assertEquals(AppVisualTheme.CLASSIC, AppVisualTheme.fromId("classic"))
+        assertEquals(AppVisualTheme.NEW_YEAR, AppVisualTheme.fromId("new_year"))
+        assertEquals(AppVisualTheme.NEW_YEAR, AppVisualTheme.fromId("  NEW_YEAR "))
+    }
+
+    @Test
+    fun testFromIdFallbackToDefault() {
+        assertEquals(AppVisualTheme.CLASSIC, AppVisualTheme.fromId(null))
+        assertEquals(AppVisualTheme.CLASSIC, AppVisualTheme.fromId(""))
+        assertEquals(AppVisualTheme.CLASSIC, AppVisualTheme.fromId("   "))
+        assertEquals(AppVisualTheme.CLASSIC, AppVisualTheme.fromId("unknown_theme"))
+    }
+
+    @Test
+    fun testUniqueIdsAndCustomFlag() {
+        val ids = AppVisualTheme.entries.map { it.id }
+        assertEquals(ids.size, ids.toSet().size, "Theme IDs must be unique")
+        assertFalse(AppVisualTheme.CLASSIC.isCustom)
+        assertTrue(AppVisualTheme.NEW_YEAR.isCustom)
+    }
+
+    @Test
+    fun testSerializationRoundTrip() {
+        for (theme in AppVisualTheme.entries) {
+            val encoded = json.encodeToString(theme)
+            val decoded = json.decodeFromString<AppVisualTheme>(encoded)
+            assertEquals(theme, decoded)
+        }
+        for (state in ConnectVisualState.entries) {
+            val encoded = json.encodeToString(state)
+            val decoded = json.decodeFromString<ConnectVisualState>(encoded)
+            assertEquals(state, decoded)
+        }
+    }
+}
