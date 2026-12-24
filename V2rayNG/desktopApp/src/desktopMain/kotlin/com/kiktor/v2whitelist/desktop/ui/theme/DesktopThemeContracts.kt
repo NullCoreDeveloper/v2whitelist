@@ -3,6 +3,7 @@ package com.kiktor.v2whitelist.desktop.ui.theme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontFamily
 import com.kiktor.v2whitelist.core.model.theme.AppVisualTheme
 import com.kiktor.v2whitelist.core.model.theme.ConnectVisualState
 import com.kiktor.v2whitelist.desktop.ui.i18n.AppStrings
@@ -15,6 +16,8 @@ interface DesktopThemeSpec {
     val theme: AppVisualTheme
     fun title(strings: AppStrings): String
     val colorScheme: ColorScheme?
+        get() = null
+    val fontFamily: FontFamily?
         get() = null
     val usesCustomBackdrop: Boolean
         get() = false

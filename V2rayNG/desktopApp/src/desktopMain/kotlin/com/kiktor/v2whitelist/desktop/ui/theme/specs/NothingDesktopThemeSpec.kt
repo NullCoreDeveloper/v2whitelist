@@ -53,6 +53,7 @@ import kotlin.math.sin
 object NothingDesktopThemeSpec : DesktopThemeSpec {
     override val theme: AppVisualTheme = AppVisualTheme.NOTHING
     override fun title(strings: AppStrings): String = strings.visualThemeNothing
+    override val fontFamily: FontFamily = FontFamily.Monospace
     override val usesCustomBackdrop: Boolean = true
     override val usesCustomHero: Boolean = true
 
