@@ -115,32 +115,49 @@ object SpeedtestManager {
             var totalRead = 0L
             var stream: InputStream? = null
             var firstByteTime = 0L
+            var failureReason: String? = null
 
             try {
                 conn.connect()
-                stream = conn.inputStream
-                val buf = ByteArray(8192)
-                var n: Int
-                while (stream.read(buf).also { n = it } != -1) {
-                    if (!isActive) break
-                    if (firstByteTime == 0L) {
-                        firstByteTime = SystemClock.elapsedRealtime()
+                val responseCode = conn.responseCode
+                if (responseCode !in 200..299) {
+                    failureReason = "HTTP $responseCode"
+                } else {
+                    stream = conn.inputStream
+                    val buf = ByteArray(8192)
+                    var n: Int
+                    while (stream.read(buf).also { n = it } != -1) {
+                        if (!isActive) break
+                        if (firstByteTime == 0L) {
+                            firstByteTime = SystemClock.elapsedRealtime()
+                        }
+                        totalRead += n
+                        if (SystemClock.elapsedRealtime() - start > timeoutMs) break
                     }
-                    totalRead += n
-                    if (SystemClock.elapsedRealtime() - start > timeoutMs) break
                 }
-            } catch (_: IOException) {
-                // Таймаут чтения считаем нормой — данные уже прочли частично
+            } catch (e: IOException) {
+                if (totalRead == 0L) {
+                    failureReason = "${e.javaClass.simpleName}: ${e.message ?: "no details"}"
+                }
+                // Если данные уже успели частично прочитаться, считаем таймаут чтения нормой
             } finally {
                 job.cancel()
                 try { stream?.close() } catch (e: Exception) {}
                 conn.disconnect()
             }
 
-            if (firstByteTime == 0L || totalRead == 0L) return@withContext null
+            val totalElapsedMs = SystemClock.elapsedRealtime() - start
+            if (firstByteTime == 0L || totalRead == 0L) {
+                val reason = failureReason ?: "empty response"
+                GeekModeLogger.log("SpeedTest", "Замер скорости не удался за ${totalElapsedMs}мс ($reason)")
+                return@withContext null
+            }
 
             val elapsedSec = (SystemClock.elapsedRealtime() - firstByteTime) / 1000.0
-            if (elapsedSec <= 0.05) return@withContext null
+            if (elapsedSec <= 0.05) {
+                GeekModeLogger.log("SpeedTest", "Замер скорости отклонён: слишком короткий интервал (%.3f сек, %d байт)".format(elapsedSec, totalRead))
+                return@withContext null
+            }
 
             val mbps = (totalRead.toDouble() / elapsedSec) * 8.0 / 1_000_000.0
             GeekModeLogger.log("SpeedTest", "Чистый замер: скачано $totalRead байт за %.2f сек → %.2f Мбит/с".format(elapsedSec, mbps))

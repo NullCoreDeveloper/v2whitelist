@@ -385,7 +385,7 @@ object NodeTesterManager {
                                 context.getString(R.string.status_profile_check_passed_speed, mbpsStr))
                         }
                     } else {
-                        GeekModeLogger.log("NodeTester", "verifyProfile: speed test failed for $guid (timeout or no data)")
+                        GeekModeLogger.log("NodeTester", "verifyProfile: speed test failed for $guid (see [SpeedTest] log for exact reason)")
                         if (minMbps > 0) {
                             GeekModeLogger.log("NodeTester", "verifyProfile: speed check failed and minMbps > 0, rejecting server $guid")
                             return false
