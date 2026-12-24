@@ -193,6 +193,7 @@ object SubscriptionFetcher {
 
         val client = createHttpClient(httpProxyHost, httpProxyPort, timeoutMs)
         var detectedHwidError: HwidResponseError? = null
+        var lastError: Throwable? = null
         try {
             for (url in urls) {
                 val res = fetchSingleWithMeta(client, url, userAgent, extraHeadersProvider)
@@ -203,11 +204,12 @@ object SubscriptionFetcher {
                 if (res.isSuccess && value != null && value.content.isNotBlank()) {
                     return@withContext Result.success(value)
                 }
+                res.exceptionOrNull()?.let { lastError = it }
             }
             if (detectedHwidError != null) {
                 return@withContext Result.success(SubscriptionFetchResult(content = "", hwidError = detectedHwidError))
             }
-            Result.failure(IllegalStateException("All mirrors failed (sequential)"))
+            Result.failure(lastError ?: IllegalStateException("All mirrors failed (sequential)"))
         } finally {
             client.close()
         }
@@ -246,6 +248,7 @@ object SubscriptionFetcher {
 
         val client = createHttpClient(httpProxyHost, httpProxyPort, timeoutMs)
         var detectedHwidError: HwidResponseError? = null
+        var lastRaceError: Throwable? = null
         try {
             coroutineScope {
                 val winnerDeferred = CompletableDeferred<SubscriptionFetchResult>()
@@ -260,11 +263,13 @@ object SubscriptionFetcher {
                             }
                             if (value != null && value.content.isNotBlank()) {
                                 winnerDeferred.complete(value)
+                            } else {
+                                res.exceptionOrNull()?.let { lastRaceError = it }
                             }
                         } catch (_: CancellationException) {
                             // Cancelled by winner
-                        } catch (_: Exception) {
-                            // Ignored mirror error
+                        } catch (e: Exception) {
+                            lastRaceError = e
                         }
                     }
                 }
@@ -276,7 +281,9 @@ object SubscriptionFetcher {
                         if (hwidErr != null) {
                             winnerDeferred.complete(SubscriptionFetchResult(content = "", hwidError = hwidErr))
                         } else {
-                            winnerDeferred.completeExceptionally(IllegalStateException("All mirrors failed (parallel race)"))
+                            winnerDeferred.completeExceptionally(
+                                lastRaceError ?: IllegalStateException("All mirrors failed (parallel race)")
+                            )
                         }
                     }
                 }
@@ -295,7 +302,12 @@ object SubscriptionFetcher {
                 if (winningResult != null && (winningResult.content.isNotBlank() || winningResult.hwidError != null)) {
                     Result.success(winningResult)
                 } else {
-                    fetchSequentialWithMeta(urls, userAgent, httpProxyHost, httpProxyPort, timeoutMs = 5_000L, extraHeadersProvider = extraHeadersProvider)
+                    val seqRes = fetchSequentialWithMeta(urls, userAgent, httpProxyHost, httpProxyPort, timeoutMs = 5_000L, extraHeadersProvider = extraHeadersProvider)
+                    if (seqRes.isSuccess) {
+                        seqRes
+                    } else {
+                        Result.failure(seqRes.exceptionOrNull() ?: lastRaceError ?: IllegalStateException("All mirrors failed (parallel race)"))
+                    }
                 }
             }
         } finally {

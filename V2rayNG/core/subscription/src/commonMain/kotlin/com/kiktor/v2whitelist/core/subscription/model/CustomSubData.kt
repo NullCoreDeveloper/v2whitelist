@@ -16,6 +16,7 @@ data class CustomSubData(
     var lastUpdated: Long = 0L,
     var sharePercent: Int? = null,
     var lastUpdateFailed: Boolean = false,
+    var lastUpdateError: String? = null,
     var targetScenarios: List<String> = emptyList(),
     var uploadBytes: Long = 0L,
     var downloadBytes: Long = 0L,
