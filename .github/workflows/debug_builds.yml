@@ -220,7 +220,11 @@ jobs:
           
           XRAY_VER="v26.10.31"
           curl -fsSL --proto '=https' --tlsv1.2 -o xray.zip "https://github.com/XTLS/Xray-core/releases/download/${XRAY_VER}/${{ matrix.xray_asset }}"
-          unzip -q xray.zip -d xray_tmp
+          if command -v unzip >/dev/null 2>&1; then
+            unzip -q xray.zip -d xray_tmp
+          else
+            powershell.exe -NoProfile -Command "Expand-Archive -LiteralPath 'xray.zip' -DestinationPath 'xray_tmp' -Force"
+          fi
           
           cp xray_tmp/xray${{ matrix.binary_ext }} V2rayNG/desktopApp/bin/
           cp xray_tmp/geoip.dat V2rayNG/desktopApp/assets/
@@ -237,14 +241,24 @@ jobs:
           TUN2SOCKS_VER="v2.5.2"
           curl -fsSL --proto '=https' --tlsv1.2 -o tun2socks.zip "https://github.com/xjasonlyu/tun2socks/releases/download/${TUN2SOCKS_VER}/${{ matrix.tun2socks_asset }}" || true
           if [ -f tun2socks.zip ]; then
-            unzip -q tun2socks.zip -d tun2socks_tmp || true
-            find tun2socks_tmp -name "tun2socks*" -type f -exec cp {} V2rayNG/desktopApp/bin/tun2socks${{ matrix.binary_ext }} \; || true
+            if command -v unzip >/dev/null 2>&1; then
+              unzip -q tun2socks.zip -d tun2socks_tmp || true
+            else
+              powershell.exe -NoProfile -Command "Expand-Archive -LiteralPath 'tun2socks.zip' -DestinationPath 'tun2socks_tmp' -Force" || true
+            fi
+            if [ -d tun2socks_tmp ]; then
+              find tun2socks_tmp -name "tun2socks*" -type f -exec cp {} V2rayNG/desktopApp/bin/tun2socks${{ matrix.binary_ext }} \; || true
+            fi
             rm -rf tun2socks.zip tun2socks_tmp
           fi
 
           if [ "${{ matrix.platform }}" == "windows" ]; then
             curl -fsSL --proto '=https' --tlsv1.2 -o wintun.zip "https://www.wintun.net/builds/wintun-0.14.1.zip"
-            unzip -q wintun.zip -d wintun_tmp
+            if command -v unzip >/dev/null 2>&1; then
+              unzip -q wintun.zip -d wintun_tmp
+            else
+              powershell.exe -NoProfile -Command "Expand-Archive -LiteralPath 'wintun.zip' -DestinationPath 'wintun_tmp' -Force"
+            fi
             cp wintun_tmp/wintun/bin/amd64/wintun.dll V2rayNG/desktopApp/bin/
             rm -rf wintun.zip wintun_tmp
           fi
