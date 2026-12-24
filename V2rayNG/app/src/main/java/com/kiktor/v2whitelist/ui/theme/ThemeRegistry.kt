@@ -3,6 +3,7 @@ package com.kiktor.v2whitelist.ui.theme
 import com.kiktor.v2whitelist.core.model.theme.AppVisualTheme
 import com.kiktor.v2whitelist.ui.theme.specs.MedievalThemeSpec
 import com.kiktor.v2whitelist.ui.theme.specs.NewYearThemeSpec
+import com.kiktor.v2whitelist.ui.theme.specs.NothingThemeSpec
 
 /**
  * Central registry mapping [AppVisualTheme] values to their Android [AppThemeSpec].
@@ -12,7 +13,8 @@ object ThemeRegistry {
     private val specs: Map<AppVisualTheme, AppThemeSpec> = linkedMapOf(
         AppVisualTheme.CLASSIC to ClassicThemeSpec,
         AppVisualTheme.NEW_YEAR to NewYearThemeSpec,
-        AppVisualTheme.MEDIEVAL to MedievalThemeSpec
+        AppVisualTheme.MEDIEVAL to MedievalThemeSpec,
+        AppVisualTheme.NOTHING to NothingThemeSpec
     )
 
     fun get(theme: AppVisualTheme): AppThemeSpec = specs[theme] ?: ClassicThemeSpec

@@ -848,6 +848,7 @@
     <string name="visual_theme_classic">Классический</string>
     <string name="visual_theme_new_year">Новогодний</string>
     <string name="visual_theme_medieval">Средневековье</string>
+    <string name="visual_theme_nothing">Nothing</string>
     <string name="summary_pref_classic_theme_only">Доступно в классической теме</string>
     <string name="title_pref_theme_palette">Цветовая палитра</string>
     <string name="theme_palette_material_you">Material You (Цвета системы)</string>

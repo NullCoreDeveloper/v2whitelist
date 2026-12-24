@@ -98,6 +98,27 @@
     <color name="med_outline">#78685B</color>
     <color name="med_outline_variant">#4A3E35</color>
 
+    <!-- Nothing visual theme colors -->
+    <color name="nth_bg_deep">#050505</color>
+    <color name="nth_surface">#0E0E0E</color>
+    <color name="nth_surface_variant">#171717</color>
+    <color name="nth_surface_container">#121212</color>
+    <color name="nth_surface_container_high">#1A1A1A</color>
+    <color name="nth_surface_container_highest">#242424</color>
+    <color name="nth_on_surface">#F4F4F5</color>
+    <color name="nth_on_surface_variant">#A1A1AA</color>
+    <color name="nth_primary">#D4D4D8</color>
+    <color name="nth_on_primary">#09090B</color>
+    <color name="nth_primary_container">#27272A</color>
+    <color name="nth_on_primary_container">#F4F4F5</color>
+    <color name="nth_secondary">#D71921</color>
+    <color name="nth_on_secondary">#FFFFFF</color>
+    <color name="nth_secondary_container">#2B1113</color>
+    <color name="nth_on_secondary_container">#FECACA</color>
+    <color name="nth_tertiary">#E4E4E7</color>
+    <color name="nth_outline">#52525B</color>
+    <color name="nth_outline_variant">#2E2E32</color>
+
     <!-- Other colors -->
     <color name="md_theme_inversePrimary">#FFFFFF</color>
     <color name="md_theme_shadow">#000000</color>
