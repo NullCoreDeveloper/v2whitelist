@@ -227,7 +227,11 @@ object SpaceDesktopThemeSpec : DesktopThemeSpec {
                             center = Offset.Zero
                         )
 
-                        // Tilted warp ring (back arc)
+                        val sx = cos(sim.satelliteAngleRad) * ringRx
+                        val sy = sin(sim.satelliteAngleRad) * ringRy
+                        val satGlow = if (stateRef == ConnectVisualState.ERROR) Color(0x66EF4444) else Color(0x7338BDF8)
+
+                        // Tilted warp ring (back arc) + satellite when behind planet
                         val backRingColor = when {
                             sim.errorGlow > 0.25f -> Color(0xB3EF4444)
                             sim.warp > 0.2f -> Color(0xFFA855F7)
@@ -247,6 +251,10 @@ object SpaceDesktopThemeSpec : DesktopThemeSpec {
                                     cap = StrokeCap.Round
                                 )
                             )
+                            if (sy < 0f) {
+                                drawCircle(color = satGlow, radius = base * 0.036f, center = Offset(sx, sy))
+                                drawCircle(color = Color(0xFFF8FAFC), radius = base * 0.017f, center = Offset(sx, sy))
+                            }
                         }
 
                         // Planet sphere
@@ -266,7 +274,7 @@ object SpaceDesktopThemeSpec : DesktopThemeSpec {
                             center = Offset.Zero
                         )
 
-                        // Tilted warp ring (front arc) + orbiting satellite
+                        // Tilted warp ring (front arc) + satellite when in front of planet
                         val frontRingColor = when {
                             sim.errorGlow > 0.25f -> Color(0xFFFCA5A5)
                             sim.warp > 0.2f -> Color(0xFF38BDF8)
@@ -286,12 +294,10 @@ object SpaceDesktopThemeSpec : DesktopThemeSpec {
                                     cap = StrokeCap.Round
                                 )
                             )
-
-                            val sx = cos(sim.satelliteAngleRad) * ringRx
-                            val sy = sin(sim.satelliteAngleRad) * ringRy
-                            val satGlow = if (stateRef == ConnectVisualState.ERROR) Color(0x66EF4444) else Color(0x7338BDF8)
-                            drawCircle(color = satGlow, radius = base * 0.036f, center = Offset(sx, sy))
-                            drawCircle(color = Color(0xFFF8FAFC), radius = base * 0.017f, center = Offset(sx, sy))
+                            if (sy >= 0f) {
+                                drawCircle(color = satGlow, radius = base * 0.036f, center = Offset(sx, sy))
+                                drawCircle(color = Color(0xFFF8FAFC), radius = base * 0.017f, center = Offset(sx, sy))
+                            }
                         }
                     }
                 }

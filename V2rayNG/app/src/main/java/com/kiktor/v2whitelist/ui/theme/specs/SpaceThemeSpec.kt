@@ -211,7 +211,11 @@ private class SpaceHeroRenderer : ThemeHeroRenderer {
         )
         canvas.drawCircle(0f, 0f, shieldR + base * 0.07f, shieldPaint)
 
-        // Tilted warp ring (back arc)
+        val sx = cos(sim.satelliteAngleRad) * ringRx
+        val sy = sin(sim.satelliteAngleRad) * ringRy
+        val satGlowColor = if (state == ConnectVisualState.ERROR) 0x66EF4444 else 0x7338BDF8
+
+        // Tilted warp ring (back arc) + satellite when behind planet
         ringRect.set(-ringRx, -ringRy, ringRx, ringRy)
         canvas.save()
         canvas.rotate(-20f)
@@ -223,6 +227,11 @@ private class SpaceHeroRenderer : ThemeHeroRenderer {
         }
         ringPaint.strokeWidth = base * (if (sim.warp > 0.2f) 0.015f else 0.010f)
         canvas.drawArc(ringRect, 180f, 180f, false, ringPaint)
+        if (sy < 0f) {
+            satGlowPaint.color = satGlowColor
+            canvas.drawCircle(sx, sy, base * 0.036f, satGlowPaint)
+            canvas.drawCircle(sx, sy, base * 0.017f, satPaint)
+        }
         canvas.restore()
 
         // Planet sphere
@@ -240,7 +249,7 @@ private class SpaceHeroRenderer : ThemeHeroRenderer {
         )
         canvas.drawCircle(0f, 0f, r, planetPaint)
 
-        // Tilted warp ring (front arc) + orbiting satellite
+        // Tilted warp ring (front arc) + satellite when in front of planet
         canvas.save()
         canvas.rotate(-20f)
         ringPaint.color = when {
@@ -252,12 +261,11 @@ private class SpaceHeroRenderer : ThemeHeroRenderer {
         ringPaint.strokeWidth = base * (if (sim.warp > 0.2f) 0.017f else 0.011f)
         canvas.drawArc(ringRect, 0f, 180f, false, ringPaint)
 
-        val sx = cos(sim.satelliteAngleRad) * ringRx
-        val sy = sin(sim.satelliteAngleRad) * ringRy
-        val satGlowColor = if (state == ConnectVisualState.ERROR) 0x66EF4444 else 0x7338BDF8
-        satGlowPaint.color = satGlowColor
-        canvas.drawCircle(sx, sy, base * 0.036f, satGlowPaint)
-        canvas.drawCircle(sx, sy, base * 0.017f, satPaint)
+        if (sy >= 0f) {
+            satGlowPaint.color = satGlowColor
+            canvas.drawCircle(sx, sy, base * 0.036f, satGlowPaint)
+            canvas.drawCircle(sx, sy, base * 0.017f, satPaint)
+        }
         canvas.restore()
 
         // Standard button label centered on the planet
