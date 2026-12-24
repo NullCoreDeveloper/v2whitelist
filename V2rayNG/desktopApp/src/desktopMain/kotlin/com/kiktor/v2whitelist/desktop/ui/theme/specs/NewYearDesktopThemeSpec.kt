@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kiktor.v2whitelist.core.model.theme.AppVisualTheme
 import com.kiktor.v2whitelist.core.model.theme.ConnectVisualState
+import com.kiktor.v2whitelist.desktop.ui.i18n.AppStrings
 import com.kiktor.v2whitelist.desktop.ui.theme.DesktopThemeSpec
 import kotlinx.coroutines.isActive
 import kotlin.math.PI
@@ -50,6 +51,7 @@ import kotlin.random.Random
  */
 object NewYearDesktopThemeSpec : DesktopThemeSpec {
     override val theme: AppVisualTheme = AppVisualTheme.NEW_YEAR
+    override fun title(strings: AppStrings): String = strings.visualThemeNewYear
     override val usesCustomBackdrop: Boolean = true
     override val usesCustomHero: Boolean = true
 

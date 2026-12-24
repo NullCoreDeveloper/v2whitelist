@@ -83,13 +83,8 @@ fun AppearanceScreen(
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 DesktopThemeRegistry.availableThemes().forEach { themeOption ->
-                    val label = when (themeOption) {
-                        AppVisualTheme.CLASSIC -> strings.visualThemeClassic
-                        AppVisualTheme.NEW_YEAR -> strings.visualThemeNewYear
-                        else -> themeOption.id
-                    }
                     OptionChip(
-                        label = label,
+                        label = DesktopThemeRegistry.get(themeOption).title(strings),
                         selected = visualTheme == themeOption,
                         onClick = { state.setVisualTheme(themeOption) }
                     )

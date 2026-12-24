@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.kiktor.v2whitelist.core.model.theme.AppVisualTheme
 import com.kiktor.v2whitelist.core.model.theme.ConnectVisualState
+import com.kiktor.v2whitelist.desktop.ui.i18n.AppStrings
 
 /**
  * Self-contained specification for a visual theme on Desktop (Jetpack Compose).
@@ -12,6 +13,7 @@ import com.kiktor.v2whitelist.core.model.theme.ConnectVisualState
  */
 interface DesktopThemeSpec {
     val theme: AppVisualTheme
+    fun title(strings: AppStrings): String
     val colorScheme: ColorScheme?
         get() = null
     val usesCustomBackdrop: Boolean
