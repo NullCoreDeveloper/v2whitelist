@@ -55,5 +55,18 @@ class GeekModeLoggerTest {
         val sanitizedUrl = GeekModeLogger.sanitizeLogLine(urlWithToken)
         assertTrue(sanitizedUrl.contains("token=***"))
         assertTrue(!sanitizedUrl.contains("abc123"))
+
+        val urlWithPathToken = "GET https://panel.example.com/sub/AbCdEf1234567890"
+        val sanitizedPath = GeekModeLogger.sanitizeLogLine(urlWithPathToken)
+        assertTrue(sanitizedPath.contains("/sub/***"))
+        assertTrue(!sanitizedPath.contains("AbCdEf1234567890"))
+
+        val publicUrl = "GET https://raw.githubusercontent.com/user/repo/main/sub.txt"
+        assertEquals(publicUrl, GeekModeLogger.sanitizeLogLine(publicUrl))
+
+        val urlWithPayload = "GET https://example.com/bypass?payload=zFIICxBtifDp123"
+        val sanitizedPayload = GeekModeLogger.sanitizeLogLine(urlWithPayload)
+        assertTrue(sanitizedPayload.contains("payload=***"))
+        assertTrue(!sanitizedPayload.contains("zFIICxBtifDp123"))
     }
 }

@@ -55,7 +55,11 @@ object GeekModeLogger {
         RegexOption.IGNORE_CASE
     )
     private val SECRET_QUERY_REGEX = Regex(
-        """([?&](?:token|key|secret|password|pass|auth|uuid|sid|pbk)=)[^&\s"']+""",
+        """([?&](?:token|access_token|auth_token|key|apikey|api_key|secret|password|pass|auth|uuid|sid|pbk|payload)=)[^&\s"']+""",
+        RegexOption.IGNORE_CASE
+    )
+    private val SUB_PATH_TOKEN_REGEX = Regex(
+        """(https?://[^\s"'/?#]+/(?:(?:api/v\d+/)?(?:client/)?(?:sub|subscribe|subscription|link|config)/))([^\s"'/?#]{8,})""",
         RegexOption.IGNORE_CASE
     )
     private val AUTH_HEADER_REGEX = Regex(
@@ -69,6 +73,7 @@ object GeekModeLogger {
     fun sanitizeLogLine(line: String): String {
         return line
             .replace(PROXY_URI_REGEX, "<redacted-proxy-uri>")
+            .replace(SUB_PATH_TOKEN_REGEX, "$1***")
             .replace(SECRET_QUERY_REGEX, "$1***")
             .replace(AUTH_HEADER_REGEX, "$1***")
     }
