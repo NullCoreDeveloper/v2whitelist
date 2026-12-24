@@ -316,6 +316,15 @@ object SubscriptionHelper {
         setupCustomSubscriptions(context, allowNetworkFetch = true)
     }
 
+    fun getRemoteDefaultsLastSyncMs(): Long {
+        return MmkvManager.decodeSettingsString(PREF_REMOTE_DEFAULTS_LAST_SYNC)?.toLongOrNull() ?: 0L
+    }
+
+    fun getRemoteDefaultsManifestUpdatedAt(): String {
+        return com.kiktor.v2whitelist.core.subscription.defaults.RemoteDefaultSubscriptionsSync
+            .extractManifestUpdatedAt(MmkvManager.decodeSettingsString(PREF_REMOTE_DEFAULTS_CACHE))
+    }
+
     /**
      * Раз в 24 часа фоново скачивает `subscriptions.json` с GitHub (или зеркал)
      * и применяет изменения для дефолтных подписок, не затронутых пользователем вручную.
@@ -323,31 +332,59 @@ object SubscriptionHelper {
     suspend fun syncRemoteDefaultsIfDue(
         context: Context,
         force: Boolean = false
-    ): Boolean = withContext(Dispatchers.IO) {
+    ): Boolean {
+        val outcome = syncRemoteDefaultsWithOutcome(context, force)
+        return outcome.syncedAtMs > 0L && (
+            outcome.status == com.kiktor.v2whitelist.core.subscription.defaults.RemoteDefaultsSyncStatus.UPDATED ||
+                outcome.status == com.kiktor.v2whitelist.core.subscription.defaults.RemoteDefaultsSyncStatus.UP_TO_DATE
+            )
+    }
+
+    /**
+     * Скачивает `subscriptions.json` с GitHub (или зеркал), применяет изменения
+     * и возвращает подробный результат для UI.
+     */
+    suspend fun syncRemoteDefaultsWithOutcome(
+        context: Context,
+        force: Boolean = false
+    ): com.kiktor.v2whitelist.core.subscription.defaults.RemoteDefaultsSyncOutcome = withContext(Dispatchers.IO) {
         val policy = NetworkControlManager.getPolicy()
         if (!force && !policy.remoteDefaultsSyncEnabled) {
-            return@withContext false
+            return@withContext com.kiktor.v2whitelist.core.subscription.defaults.RemoteDefaultsSyncOutcome(
+                status = com.kiktor.v2whitelist.core.subscription.defaults.RemoteDefaultsSyncStatus.UP_TO_DATE,
+                manifestUpdatedAt = getRemoteDefaultsManifestUpdatedAt(),
+                syncedAtMs = 0L
+            )
         }
         val nowMs = System.currentTimeMillis()
-        val lastSyncMs = MmkvManager.decodeSettingsString(PREF_REMOTE_DEFAULTS_LAST_SYNC)?.toLongOrNull() ?: 0L
+        val lastSyncMs = getRemoteDefaultsLastSyncMs()
         val intervalMs = policy.remoteDefaultsSyncIntervalDays.coerceAtLeast(1) * 24L * 60L * 60L * 1000L
         if (!force && lastSyncMs > 0L && (nowMs - lastSyncMs) < intervalMs) {
-            return@withContext false
+            return@withContext com.kiktor.v2whitelist.core.subscription.defaults.RemoteDefaultsSyncOutcome(
+                status = com.kiktor.v2whitelist.core.subscription.defaults.RemoteDefaultsSyncStatus.UP_TO_DATE,
+                manifestUpdatedAt = getRemoteDefaultsManifestUpdatedAt(),
+                syncedAtMs = 0L
+            )
         }
         if (!isSyncingRemoteDefaults.compareAndSet(false, true)) {
-            return@withContext false
+            return@withContext com.kiktor.v2whitelist.core.subscription.defaults.RemoteDefaultsSyncOutcome(
+                status = com.kiktor.v2whitelist.core.subscription.defaults.RemoteDefaultsSyncStatus.UP_TO_DATE,
+                manifestUpdatedAt = getRemoteDefaultsManifestUpdatedAt(),
+                syncedAtMs = 0L
+            )
         }
         try {
             val appCtx = context.applicationContext
             val routePolicy = policy.subRoutePolicy
+            var blockedByPolicy = false
             val fetched = if (routePolicy == com.kiktor.v2whitelist.core.model.network.ServiceRoutePolicy.DIRECT_ONLY) {
-                var found: Pair<String, List<CustomSubData>>? = null
+                var found: com.kiktor.v2whitelist.core.subscription.defaults.FetchedSubscriptionsManifest? = null
                 for (mirror in com.kiktor.v2whitelist.core.subscription.defaults.RemoteDefaultSubscriptionsSync.MANIFEST_MIRROR_URLS) {
                     val raw = runCatching {
                         com.kiktor.v2whitelist.util.HttpUtil.getUrlContentWithUserAgent(mirror, null, 8000, 0)
                     }.getOrNull().orEmpty()
                     val parsed = com.kiktor.v2whitelist.core.subscription.defaults.RemoteDefaultSubscriptionsSync
-                        .parseAndValidateManifest(raw)
+                        .parseAndValidateManifestWithMeta(raw)
                     NetworkControlManager.recordAttempt(
                         com.kiktor.v2whitelist.core.model.logger.ServiceNetworkModule.REMOTE_DEFAULTS,
                         mirror,
@@ -355,7 +392,11 @@ object SubscriptionHelper {
                         parsed != null
                     )
                     if (parsed != null) {
-                        found = raw to parsed
+                        found = com.kiktor.v2whitelist.core.subscription.defaults.FetchedSubscriptionsManifest(
+                            rawJson = raw,
+                            manifest = parsed,
+                            mirrorUrl = mirror
+                        )
                         break
                     }
                 }
@@ -366,6 +407,7 @@ object SubscriptionHelper {
                     if (routePolicy == com.kiktor.v2whitelist.core.model.network.ServiceRoutePolicy.VPN_ONLY &&
                         !canProceedOnlyViaVpn(isVpnActive, proxy.socksPort, proxy.allowDirectViaSystemVpn)
                     ) {
+                        blockedByPolicy = true
                         NetworkControlManager.recordBlocked(
                             com.kiktor.v2whitelist.core.model.logger.ServiceNetworkModule.REMOTE_DEFAULTS,
                             com.kiktor.v2whitelist.core.subscription.defaults.RemoteDefaultSubscriptionsSync.MANIFEST_MIRROR_URLS.first(),
@@ -373,7 +415,7 @@ object SubscriptionHelper {
                         )
                         return@withSubscriptionProxy null
                     }
-                    var found: Pair<String, List<CustomSubData>>? = null
+                    var found: com.kiktor.v2whitelist.core.subscription.defaults.FetchedSubscriptionsManifest? = null
                     for (mirror in com.kiktor.v2whitelist.core.subscription.defaults.RemoteDefaultSubscriptionsSync.MANIFEST_MIRROR_URLS) {
                         val usePort = if (proxy.socksPort > 0) proxy.socksPort else proxy.httpPort
                         val raw = runCatching {
@@ -384,7 +426,7 @@ object SubscriptionHelper {
                             }
                         }.getOrNull().orEmpty()
                         val parsed = com.kiktor.v2whitelist.core.subscription.defaults.RemoteDefaultSubscriptionsSync
-                            .parseAndValidateManifest(raw)
+                            .parseAndValidateManifestWithMeta(raw)
                         NetworkControlManager.recordAttempt(
                             com.kiktor.v2whitelist.core.model.logger.ServiceNetworkModule.REMOTE_DEFAULTS,
                             mirror,
@@ -392,15 +434,29 @@ object SubscriptionHelper {
                             parsed != null
                         )
                         if (parsed != null) {
-                            found = raw to parsed
+                            found = com.kiktor.v2whitelist.core.subscription.defaults.FetchedSubscriptionsManifest(
+                                rawJson = raw,
+                                manifest = parsed,
+                                mirrorUrl = mirror
+                            )
                             break
                         }
                     }
                     found
                 }
-            } ?: return@withContext false
+            }
+            if (fetched == null) {
+                return@withContext com.kiktor.v2whitelist.core.subscription.defaults.RemoteDefaultsSyncOutcome(
+                    status = if (blockedByPolicy) {
+                        com.kiktor.v2whitelist.core.subscription.defaults.RemoteDefaultsSyncStatus.BLOCKED_BY_POLICY
+                    } else {
+                        com.kiktor.v2whitelist.core.subscription.defaults.RemoteDefaultsSyncStatus.ERROR
+                    }
+                )
+            }
 
-            val (rawManifest, remoteDefaults) = fetched
+            val rawManifest = fetched.rawJson
+            val remoteDefaults = fetched.manifest.subscriptions
             MmkvManager.encodeSettings(PREF_REMOTE_DEFAULTS_CACHE, rawManifest)
             MmkvManager.encodeSettings(PREF_REMOTE_DEFAULTS_LAST_SYNC, nowMs.toString())
 
@@ -431,10 +487,25 @@ object SubscriptionHelper {
                     "Синхронизация subscriptions.json: всего=${mergeResult.subscriptions.size}, удалено=${mergeResult.deletedDefaultIds.size}"
                 )
             }
-            true
+            com.kiktor.v2whitelist.core.subscription.defaults.RemoteDefaultsSyncOutcome(
+                status = if (mergeResult.changed) {
+                    com.kiktor.v2whitelist.core.subscription.defaults.RemoteDefaultsSyncStatus.UPDATED
+                } else {
+                    com.kiktor.v2whitelist.core.subscription.defaults.RemoteDefaultsSyncStatus.UP_TO_DATE
+                },
+                addedCount = mergeResult.addedCount,
+                updatedCount = mergeResult.updatedCount,
+                removedCount = mergeResult.deletedDefaultIds.size,
+                manifestUpdatedAt = fetched.manifest.updatedAt,
+                syncedAtMs = nowMs,
+                mirrorUsed = fetched.mirrorUrl
+            )
         } catch (e: Exception) {
             GeekModeLogger.log("Subscriptions", "Не удалось синхронизировать subscriptions.json: ${e.message}")
-            false
+            com.kiktor.v2whitelist.core.subscription.defaults.RemoteDefaultsSyncOutcome(
+                status = com.kiktor.v2whitelist.core.subscription.defaults.RemoteDefaultsSyncStatus.ERROR,
+                errorMessage = e.message.orEmpty()
+            )
         } finally {
             isSyncingRemoteDefaults.set(false)
         }

@@ -716,6 +716,16 @@
 
     <!-- Custom Subscriptions -->
     <string name="custom_sub_empty">Нет добавленных подписок</string>
+    <string name="sub_catalog_title">Каталог подписок (GitHub)</string>
+    <string name="sub_catalog_version_prefix">от</string>
+    <string name="sub_catalog_synced_prefix">синхр.:</string>
+    <string name="sub_catalog_never_synced">встроенный (не синхронизировался)</string>
+    <string name="sub_catalog_refresh_btn">Обновить каталог</string>
+    <string name="sub_catalog_refreshing_btn">Проверка…</string>
+    <string name="sub_catalog_up_to_date">Каталог уже актуален</string>
+    <string name="sub_catalog_updated_fmt">Обновлено: +%1$d добавлено, -%2$d удалено, %3$d изменено</string>
+    <string name="sub_catalog_blocked_by_policy">Недоступно: в «Контроле сети» выбран режим «Только через VPN»</string>
+    <string name="sub_catalog_sync_failed">Не удалось загрузить каталог (попробуйте с включённым VPN)</string>
     <string name="custom_sub_added">Подписка добавлена</string>
     <string name="custom_sub_removed">Подписка удалена</string>
     <string name="custom_sub_duplicate_title">Подписка уже существует</string>

@@ -709,6 +709,16 @@
     <string name="custom_sub_group_regex_hint">Group/Location regex</string>
     <string name="custom_sub_group_regex_helper">Extract tags from name. Example: \\[(.*?)\\]</string>
     <string name="custom_sub_empty">No custom subscriptions</string>
+    <string name="sub_catalog_title">Subscriptions catalog (GitHub)</string>
+    <string name="sub_catalog_version_prefix">version</string>
+    <string name="sub_catalog_synced_prefix">synced:</string>
+    <string name="sub_catalog_never_synced">built-in (not synced yet)</string>
+    <string name="sub_catalog_refresh_btn">Refresh catalog</string>
+    <string name="sub_catalog_refreshing_btn">Checking…</string>
+    <string name="sub_catalog_up_to_date">Catalog is already up to date</string>
+    <string name="sub_catalog_updated_fmt">Updated: +%1$d added, -%2$d removed, %3$d modified</string>
+    <string name="sub_catalog_blocked_by_policy">Blocked: Network Control is set to VPN only</string>
+    <string name="sub_catalog_sync_failed">Failed to fetch catalog (try with VPN enabled)</string>
     <string name="custom_sub_added">Subscription added</string>
     <string name="custom_sub_removed">Subscription removed</string>
     <string name="custom_sub_duplicate_title">Subscription already exists</string>

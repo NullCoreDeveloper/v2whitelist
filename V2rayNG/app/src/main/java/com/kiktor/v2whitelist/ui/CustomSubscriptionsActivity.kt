@@ -20,6 +20,7 @@ import com.kiktor.v2whitelist.core.subscription.model.CustomSubData
 import com.kiktor.v2whitelist.extension.toast
 import com.kiktor.v2whitelist.handler.MmkvManager
 import com.kiktor.v2whitelist.handler.SmartConnectManager
+import com.kiktor.v2whitelist.handler.SubscriptionHelper
 import com.kiktor.v2whitelist.util.JsonUtil
 import com.kiktor.v2whitelist.util.MessageUtil
 import com.kiktor.v2whitelist.util.Utils
@@ -34,6 +35,9 @@ class CustomSubscriptionsActivity : BaseActivity() {
     private lateinit var tvEmpty: TextView
     private lateinit var rvSubscriptions: RecyclerView
     private lateinit var adapter: CustomSubscriptionAdapter
+    private lateinit var tvCatalogMeta: TextView
+    private lateinit var tvCatalogStatus: TextView
+    private lateinit var btnSyncCatalog: com.google.android.material.button.MaterialButton
 
     private var customSubs = mutableListOf<CustomSubItem>()
     private var displayedSubs = mutableListOf<CustomSubItem>()
@@ -45,8 +49,13 @@ class CustomSubscriptionsActivity : BaseActivity() {
 
         tvEmpty = findViewById(R.id.tv_empty)
         rvSubscriptions = findViewById(R.id.rv_subscriptions)
+        tvCatalogMeta = findViewById(R.id.tv_catalog_meta)
+        tvCatalogStatus = findViewById(R.id.tv_catalog_status)
+        btnSyncCatalog = findViewById(R.id.btn_sync_catalog)
 
         setupAddButton()
+        refreshCatalogMetaUi()
+        setupCatalogSyncButton()
         loadCustomSubs()
         setupRecyclerView()
     }
@@ -87,6 +96,74 @@ class CustomSubscriptionsActivity : BaseActivity() {
     private fun setupAddButton() {
         findViewById<View>(R.id.btn_add_sub).setOnClickListener {
             showAddDialog()
+        }
+    }
+
+    private fun refreshCatalogMetaUi() {
+        val version = SubscriptionHelper.getRemoteDefaultsManifestUpdatedAt()
+        val lastSyncMs = SubscriptionHelper.getRemoteDefaultsLastSyncMs()
+        val syncedText = if (lastSyncMs > 0L) {
+            java.text.SimpleDateFormat("dd.MM.yyyy HH:mm", java.util.Locale.getDefault())
+                .format(java.util.Date(lastSyncMs))
+        } else {
+            getString(R.string.sub_catalog_never_synced)
+        }
+        tvCatalogMeta.text = when {
+            version.isNotBlank() && lastSyncMs > 0L ->
+                "${getString(R.string.sub_catalog_version_prefix)} $version · ${getString(R.string.sub_catalog_synced_prefix)} $syncedText"
+            version.isNotBlank() ->
+                "${getString(R.string.sub_catalog_version_prefix)} $version · $syncedText"
+            lastSyncMs > 0L ->
+                "${getString(R.string.sub_catalog_synced_prefix)} $syncedText"
+            else ->
+                getString(R.string.sub_catalog_never_synced)
+        }
+    }
+
+    private fun setupCatalogSyncButton() {
+        btnSyncCatalog.setOnClickListener {
+            lifecycleScope.launch {
+                btnSyncCatalog.isEnabled = false
+                btnSyncCatalog.setText(R.string.sub_catalog_refreshing_btn)
+                tvCatalogStatus.visibility = View.GONE
+                try {
+                    val outcome = SubscriptionHelper.syncRemoteDefaultsWithOutcome(
+                        this@CustomSubscriptionsActivity,
+                        force = true
+                    )
+                    refreshCatalogMetaUi()
+                    if (outcome.status == com.kiktor.v2whitelist.core.subscription.defaults.RemoteDefaultsSyncStatus.UPDATED) {
+                        loadCustomSubs()
+                        applySearchFilter()
+                    }
+                    val (statusText, isError) = when (outcome.status) {
+                        com.kiktor.v2whitelist.core.subscription.defaults.RemoteDefaultsSyncStatus.UPDATED ->
+                            getString(
+                                R.string.sub_catalog_updated_fmt,
+                                outcome.addedCount,
+                                outcome.removedCount,
+                                outcome.updatedCount
+                            ) to false
+                        com.kiktor.v2whitelist.core.subscription.defaults.RemoteDefaultsSyncStatus.UP_TO_DATE ->
+                            getString(R.string.sub_catalog_up_to_date) to false
+                        com.kiktor.v2whitelist.core.subscription.defaults.RemoteDefaultsSyncStatus.BLOCKED_BY_POLICY ->
+                            getString(R.string.sub_catalog_blocked_by_policy) to true
+                        com.kiktor.v2whitelist.core.subscription.defaults.RemoteDefaultsSyncStatus.ERROR ->
+                            getString(R.string.sub_catalog_sync_failed) to true
+                    }
+                    tvCatalogStatus.text = statusText
+                    tvCatalogStatus.setTextColor(
+                        com.google.android.material.color.MaterialColors.getColor(
+                            tvCatalogStatus,
+                            if (isError) androidx.appcompat.R.attr.colorError else androidx.appcompat.R.attr.colorPrimary
+                        )
+                    )
+                    tvCatalogStatus.visibility = View.VISIBLE
+                } finally {
+                    btnSyncCatalog.isEnabled = true
+                    btnSyncCatalog.setText(R.string.sub_catalog_refresh_btn)
+                }
+            }
         }
     }
 

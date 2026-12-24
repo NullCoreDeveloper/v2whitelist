@@ -529,6 +529,16 @@
     <string name="custom_sub_group_regex_hint">Regex استخراج مکان/گروه</string>
     <string name="custom_sub_group_regex_helper">استخراج برچسب از نام. مثال: \[(.*?)\]</string>
     <string name="custom_sub_empty">هیچ اشتراک سفارشی وجود ندارد</string>
+    <string name="sub_catalog_title">فهرست اشتراک‌ها (GitHub)</string>
+    <string name="sub_catalog_version_prefix">نسخه</string>
+    <string name="sub_catalog_synced_prefix">همگام‌سازی:</string>
+    <string name="sub_catalog_never_synced">داخلی (هنوز همگام‌سازی نشده)</string>
+    <string name="sub_catalog_refresh_btn">به‌روزرسانی فهرست</string>
+    <string name="sub_catalog_refreshing_btn">در حال بررسی…</string>
+    <string name="sub_catalog_up_to_date">فهرست به‌روز است</string>
+    <string name="sub_catalog_updated_fmt">به‌روزرسانی شد: +%1$d افزوده، -%2$d حذف، %3$d تغییر</string>
+    <string name="sub_catalog_blocked_by_policy">مسدود: کنترل شبکه روی «فقط از طریق VPN» است</string>
+    <string name="sub_catalog_sync_failed">دریافت فهرست ناموفق بود (با VPN امتحان کنید)</string>
     <string name="custom_sub_added">اشتراک اضافه شد</string>
     <string name="custom_sub_removed">اشتراک حذف شد</string>
     <string name="title_last_update">آخرین به‌روزرسانی: %s</string>

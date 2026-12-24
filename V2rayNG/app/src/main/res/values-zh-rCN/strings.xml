@@ -522,6 +522,16 @@
     <string name="custom_sub_group_regex_hint">地区/分组提取正则</string>
     <string name="custom_sub_group_regex_helper">从名称中提取标签。例如: \[(.*?)\]</string>
     <string name="custom_sub_empty">暂无自定义订阅</string>
+    <string name="sub_catalog_title">默认订阅目录 (GitHub)</string>
+    <string name="sub_catalog_version_prefix">版本</string>
+    <string name="sub_catalog_synced_prefix">已同步：</string>
+    <string name="sub_catalog_never_synced">内置（尚未同步）</string>
+    <string name="sub_catalog_refresh_btn">更新目录</string>
+    <string name="sub_catalog_refreshing_btn">检查中…</string>
+    <string name="sub_catalog_up_to_date">目录已是最新</string>
+    <string name="sub_catalog_updated_fmt">已更新：+%1$d 新增，-%2$d 移除，%3$d 修改</string>
+    <string name="sub_catalog_blocked_by_policy">不可用：网络控制设为仅通过 VPN</string>
+    <string name="sub_catalog_sync_failed">无法获取目录（请尝试开启 VPN）</string>
     <string name="custom_sub_added">已添加订阅</string>
     <string name="custom_sub_removed">已删除订阅</string>
     <string name="custom_sub_duplicate_title">订阅已存在</string>
