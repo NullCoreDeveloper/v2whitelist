@@ -87,6 +87,16 @@ class MainActivity : HelperBaseActivity() {
         )
     }
 
+    private val importExportHelper: MainImportExportHelper by lazy {
+        MainImportExportHelper(
+            activity = this,
+            isRunning = { mainViewModel.isRunning.value == true },
+            onReloadServerList = { mainViewModel.reloadServerList() },
+            onStartV2Ray = { startV2Ray() },
+            onHandleConnectAction = { handleConnectAction() }
+        )
+    }
+
     private fun cancelWatchdog() {
         watchdogJob?.cancel()
         watchdogJob = null
@@ -124,55 +134,7 @@ class MainActivity : HelperBaseActivity() {
     private val scannerLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == RESULT_OK) {
             val scanResult = result.data?.getStringExtra("SCAN_RESULT") ?: return@registerForActivityResult
-
-            // Безопасный AI-патч настроек PROBEL-PATCH-V1
-            if (com.kiktor.v2whitelist.core.model.diagnostics.AiSettingsPatchParser.containsPatch(scanResult)) {
-                com.kiktor.v2whitelist.helper.AiDiagnosticsHelper.showApplyPatchDialog(this, scanResult)
-                return@registerForActivityResult
-            }
-
-            // Если это наш диплинк на подписку или пресет
-            if (processDeepLinkString(scanResult)) return@registerForActivityResult
-            
-            val oldServers = MmkvManager.decodeServerList()
-            val (count, _) = com.kiktor.v2whitelist.handler.AngConfigManager.importBatchConfig(scanResult, "", true)
-            if (count > 0) {
-                toast(getString(R.string.title_import_config_count, count))
-                mainViewModel.reloadServerList()
-                
-                // Авто-подключение после сканирования
-                val newServers = MmkvManager.decodeServerList()
-                val addedGuid = newServers.firstOrNull { !oldServers.contains(it) }
-
-                if (addedGuid != null) {
-                    MmkvManager.setSelectServer(addedGuid)
-                    MmkvManager.saveLastConnectedServer(addedGuid)
-                    if (mainViewModel.isRunning.value == true) {
-                        com.kiktor.v2whitelist.util.MessageUtil.sendMsg2Service(this, AppConfig.MSG_STATE_SWITCH_SERVER, "")
-                    } else {
-                        startV2Ray()
-                    }
-                } else {
-                    handleConnectAction()
-                }
-                
-                // Умный догруз подписок: если обычных серверов почти нет, обновляем их через новый туннель
-                val regularServers = MmkvManager.decodeServerList().count { guid ->
-                    val profile = MmkvManager.decodeServerConfig(guid)
-                    profile != null && !com.kiktor.v2whitelist.core.model.PersonalServersConfig.isPersonalServer(profile.subscriptionId)
-                }
-                if (regularServers <= count + 1) { // Если были пустыми или только этот сервер
-                    lifecycleScope.launch {
-                        delay(5000) // Ждем 5 сек, пока VPN поднимется
-                        if (mainViewModel.isRunning.value == true) {
-                            com.kiktor.v2whitelist.handler.SubscriptionHelper.updateSubscription(this@MainActivity)
-                            mainViewModel.reloadServerList()
-                        }
-                    }
-                }
-            } else {
-                toast(R.string.toast_incorrect_protocol)
-            }
+            importExportHelper.handleScanResult(scanResult)
         }
     }
 
@@ -180,7 +142,7 @@ class MainActivity : HelperBaseActivity() {
         super.onCreate(savedInstanceState)
         setContentView(binding.root)
 
-        processDeepLink(intent)
+        importExportHelper.processDeepLink(intent)
         if (intent?.getBooleanExtra(EXTRA_START_YANDEX_UPDATE, false) == true) {
             intent.removeExtra(EXTRA_START_YANDEX_UPDATE)
             handleUpdateSubscriptionViaYandex()
@@ -217,14 +179,14 @@ class MainActivity : HelperBaseActivity() {
         binding.btnLogcatQuick.setOnClickListener { startActivity(Intent(this, GeekModeActivity::class.java)) }
         binding.btnUpdateSubQuick.setOnClickListener { handleUpdateSubscription() }
         binding.btnFilterQuick.setOnClickListener { startActivity(Intent(this, LocationFilterActivity::class.java)) }
-        binding.btnShareQuick.setOnClickListener { handleShareApp() }
+        binding.btnShareQuick.setOnClickListener { importExportHelper.handleShareApp() }
         binding.btnOpenServerList.setOnClickListener { startActivity(Intent(this, ServerListActivity::class.java)) }
         findViewById<View>(R.id.layout_last_update)?.setOnClickListener {
             startActivity(Intent(this, CustomSubscriptionsActivity::class.java))
         }
 
         // QR-код текущего подключённого сервера
-        binding.btnShowQr.setOnClickListener { showCurrentServerQr() }
+        binding.btnShowQr.setOnClickListener { importExportHelper.showCurrentServerQr() }
 
         // Сканирование QR для добавления сервера (когда отключён)
         binding.btnScanAdd.setOnClickListener {
@@ -233,7 +195,7 @@ class MainActivity : HelperBaseActivity() {
         
         // Вставка из буфера обмена (по долгому нажатию на сканер)
         binding.btnScanAdd.setOnLongClickListener {
-            importConfigViaClipboard()
+            importExportHelper.importConfigViaClipboard()
             true
         }
 
@@ -652,69 +614,6 @@ class MainActivity : HelperBaseActivity() {
 
         if (isSubscriptionUpdating && message != null) {
             updateSubUpdatingHeader(message, orangeColor)
-        }
-    }
-
-    private fun showCurrentServerQr() {
-        val runningConfig = if (V2RayServiceManager.isRunning()) {
-            MmkvManager.decodeRunningServerConfig()
-        } else null
-
-        val selectedGuid = MmkvManager.getSelectServer()
-        val config = runningConfig
-            ?: (!selectedGuid.isNullOrBlank()).let { MmkvManager.decodeServerConfig(selectedGuid.orEmpty()) }
-            ?: run {
-                toast(R.string.toast_none_data)
-                return
-            }
-
-        val serverName = config.remarks.ifEmpty { V2RayServiceManager.getRunningServerName() }
-        val subName = com.kiktor.v2whitelist.handler.SubscriptionHelper.getSubscriptionName(config)
-        lifecycleScope.launch(Dispatchers.IO) {
-            val bitmap: Bitmap? = AngConfigManager.share2QRCode(config)
-            val configUrl: String = AngConfigManager.shareConfig(config)
-            withContext(Dispatchers.Main) {
-                if (bitmap == null) {
-                    toast(R.string.toast_failure)
-                    return@withContext
-                }
-                val dialogView = layoutInflater.inflate(R.layout.dialog_qr_code, null)
-                val tvSubtitle = dialogView.findViewById<android.widget.TextView>(R.id.tv_qr_subtitle)
-                val ivQrCode = dialogView.findViewById<ImageView>(R.id.iv_qr_code)
-                val btnCopy = dialogView.findViewById<com.google.android.material.button.MaterialButton>(R.id.btn_copy_clipboard)
-                val btnClose = dialogView.findViewById<com.google.android.material.button.MaterialButton>(R.id.btn_qr_close)
-
-                if (!serverName.isNullOrEmpty()) {
-                    val formattedSub = if (!subName.isNullOrBlank()) "\n${getString(R.string.subscription_label_prefix, subName)}" else ""
-                    tvSubtitle.text = "$serverName$formattedSub"
-                    tvSubtitle.visibility = View.VISIBLE
-                } else {
-                    tvSubtitle.visibility = View.GONE
-                }
-
-                ivQrCode.setImageBitmap(bitmap)
-                if (!serverName.isNullOrEmpty()) {
-                    ivQrCode.contentDescription = serverName
-                }
-
-                val dialog = com.google.android.material.dialog.MaterialAlertDialogBuilder(this@MainActivity)
-                    .setView(dialogView)
-                    .create()
-
-                btnCopy.setOnClickListener {
-                    if (configUrl.isNotEmpty()) {
-                        Utils.setClipboard(this@MainActivity, configUrl)
-                        toast(R.string.toast_link_copied)
-                        dialog.dismiss()
-                    }
-                }
-
-                btnClose.setOnClickListener {
-                    dialog.dismiss()
-                }
-
-                dialog.show()
-            }
         }
     }
 
@@ -1198,70 +1097,9 @@ class MainActivity : HelperBaseActivity() {
     }
 
 
-    private fun handleShareApp() {
-        val isFdroid = com.kiktor.v2whitelist.BuildConfig.APPLICATION_ID.endsWith(".fdroid")
-        val version = com.kiktor.v2whitelist.BuildConfig.VERSION_NAME
-
-        val apkName = if (isFdroid) {
-            "v2whitelist_${version}-fdroid_universal.apk"
-        } else {
-            "v2whitelist_${version}_universal.apk"
-        }
-        val directUrl = "https://github.com/NullCoreDeveloper/v2whitelist/releases/download/v$version/$apkName"
-        
-        val shareIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
-            type = "text/plain"
-            val shareText = getString(com.kiktor.v2whitelist.R.string.share_app_text, directUrl)
-            putExtra(android.content.Intent.EXTRA_SUBJECT, getString(com.kiktor.v2whitelist.R.string.app_name))
-            putExtra(android.content.Intent.EXTRA_TEXT, shareText)
-        }
-        startActivity(android.content.Intent.createChooser(shareIntent, getString(com.kiktor.v2whitelist.R.string.btn_label_share)))
-    }
-
-    private fun importConfigViaClipboard() {
-        try {
-            val content = com.kiktor.v2whitelist.util.Utils.getClipboard(this)
-            if (content.isNullOrEmpty()) {
-                toast(R.string.toast_none_data_clipboard)
-                return
-            }
-            if (com.kiktor.v2whitelist.core.model.diagnostics.AiSettingsPatchParser.containsPatch(content)) {
-                com.kiktor.v2whitelist.helper.AiDiagnosticsHelper.showApplyPatchDialog(this, content)
-                return
-            }
-            if (processDeepLinkString(content)) return
-
-            val oldServers = MmkvManager.decodeServerList()
-            val (count, _) = com.kiktor.v2whitelist.handler.AngConfigManager.importBatchConfig(content, "", true)
-            if (count > 0) {
-                toast(getString(R.string.title_import_config_count, count))
-                mainViewModel.reloadServerList()
-                
-                // Авто-подключение
-                val newServers = MmkvManager.decodeServerList()
-                val addedGuid = newServers.firstOrNull { !oldServers.contains(it) }
-                if (addedGuid != null) {
-                    MmkvManager.setSelectServer(addedGuid)
-                    MmkvManager.saveLastConnectedServer(addedGuid)
-                    if (mainViewModel.isRunning.value == true) {
-                        com.kiktor.v2whitelist.util.MessageUtil.sendMsg2Service(this, AppConfig.MSG_STATE_SWITCH_SERVER, "")
-                    } else {
-                        startV2Ray()
-                    }
-                } else {
-                    handleConnectAction()
-                }
-            } else {
-                toast(R.string.toast_incorrect_protocol)
-            }
-        } catch (e: Exception) {
-            e.printStackTrace()
-        }
-    }
-
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        processDeepLink(intent)
+        importExportHelper.processDeepLink(intent)
         if (intent.getBooleanExtra(EXTRA_START_YANDEX_UPDATE, false)) {
             intent.removeExtra(EXTRA_START_YANDEX_UPDATE)
             handleUpdateSubscriptionViaYandex()
@@ -1274,78 +1112,6 @@ class MainActivity : HelperBaseActivity() {
                 }
             }
         }
-    }
-
-    private fun processDeepLink(intent: Intent?) {
-        val dataString = intent?.dataString ?: return
-        processDeepLinkString(dataString)
-    }
-
-    private fun processDeepLinkString(dataString: String): Boolean {
-        if (!dataString.startsWith(com.kiktor.v2whitelist.handler.DeepLinkManager.SCHEME) &&
-            !dataString.startsWith(com.kiktor.v2whitelist.handler.DeepLinkManager.SCHEME_SUB) &&
-            !dataString.startsWith(com.kiktor.v2whitelist.handler.DeepLinkManager.SCHEME_SPLIT)
-        ) {
-            return false
-        }
-
-        try {
-            val uri = android.net.Uri.parse(dataString)
-            val data = uri.getQueryParameter("data") ?: return false
-            val host = uri.host
-
-            if (dataString.startsWith(com.kiktor.v2whitelist.handler.DeepLinkManager.SCHEME_SUB) || host == com.kiktor.v2whitelist.handler.DeepLinkManager.HOST_SUB) {
-                val sub = com.kiktor.v2whitelist.handler.DeepLinkManager.decodeFromDeepLinkData(data, com.kiktor.v2whitelist.handler.DeepLinkManager.SharedSubscription::class.java)
-                if (sub != null && com.kiktor.v2whitelist.handler.DeepLinkManager.validateSharedSubscription(sub)) {
-                    androidx.appcompat.app.AlertDialog.Builder(this)
-                        .setTitle(R.string.dialog_add_custom_sub_title)
-                        .setMessage(getString(R.string.dialog_add_custom_sub_msg, sub.name, sub.url))
-                        .setPositiveButton(android.R.string.ok) { _, _ ->
-                            val newItem = com.kiktor.v2whitelist.ui.CustomSubscriptionsActivity.CustomSubItem(
-                                id = System.currentTimeMillis().toString(),
-                                name = sub.name,
-                                url = sub.url,
-                                filter = sub.filter,
-                                groupRegex = sub.groupRegex,
-                                enabled = true,
-                                targetScenarios = sub.targetScenarios
-                            )
-                            // Читаем текущие подписки
-                            val json = MmkvManager.decodeSettingsString(AppConfig.PREF_CUSTOM_SUB_URLS)
-                            val customSubs = if (!json.isNullOrEmpty()) {
-                                com.kiktor.v2whitelist.util.JsonUtil.fromJson(json, Array<com.kiktor.v2whitelist.ui.CustomSubscriptionsActivity.CustomSubItem>::class.java)?.toMutableList() ?: mutableListOf()
-                            } else {
-                                mutableListOf()
-                            }
-                            customSubs.add(newItem)
-                            MmkvManager.encodeSettings(AppConfig.PREF_CUSTOM_SUB_URLS, com.kiktor.v2whitelist.util.JsonUtil.toJson(customSubs))
-                            toast(R.string.dialog_add_custom_sub_success)
-                        }
-                        .setNegativeButton(android.R.string.cancel, null)
-                        .show()
-                    return true
-                }
-            } else if (dataString.startsWith(com.kiktor.v2whitelist.handler.DeepLinkManager.SCHEME_SPLIT) || host == com.kiktor.v2whitelist.handler.DeepLinkManager.HOST_SPLIT) {
-                val split = com.kiktor.v2whitelist.handler.DeepLinkManager.decodeFromDeepLinkData(data, com.kiktor.v2whitelist.handler.DeepLinkManager.SharedSplitTunneling::class.java)
-                if (split != null && com.kiktor.v2whitelist.handler.DeepLinkManager.validateSharedSplitTunneling(split)) {
-                    androidx.appcompat.app.AlertDialog.Builder(this)
-                        .setTitle(R.string.dialog_apply_routing_preset_title)
-                        .setMessage(getString(R.string.dialog_apply_routing_preset_msg, split.name, split.packages.size))
-                        .setPositiveButton(android.R.string.ok) { _, _ ->
-                            MmkvManager.encodeSettings(AppConfig.PREF_PER_APP_PROXY, true)
-                            MmkvManager.encodeSettings(AppConfig.PREF_BYPASS_APPS, split.bypassMode)
-                            MmkvManager.encodeSettings(AppConfig.PREF_PER_APP_PROXY_SET, split.packages.toMutableSet())
-                            toast(R.string.dialog_apply_routing_preset_success)
-                        }
-                        .setNegativeButton(android.R.string.cancel, null)
-                        .show()
-                    return true
-                }
-            }
-        } catch(e: Exception) {
-            e.printStackTrace()
-        }
-        return false
     }
 
     override fun onDestroy() {
