@@ -194,4 +194,76 @@
         <item name="android:windowLightNavigationBar" tools:targetApi="27">false</item>
     </style>
 
+    <!-- Bonfire (Souls-inspired) Theme Overlay -->
+    <style name="ThemeOverlay.App.Souls" parent="">
+        <item name="colorPrimary">@color/souls_primary</item>
+        <item name="colorOnPrimary">@color/souls_on_primary</item>
+        <item name="colorPrimaryContainer">@color/souls_primary_container</item>
+        <item name="colorOnPrimaryContainer">@color/souls_on_primary_container</item>
+        <item name="colorSecondary">@color/souls_secondary</item>
+        <item name="colorOnSecondary">@color/souls_on_secondary</item>
+        <item name="colorSecondaryContainer">@color/souls_secondary_container</item>
+        <item name="colorOnSecondaryContainer">@color/souls_on_secondary_container</item>
+        <item name="colorTertiary">@color/souls_tertiary</item>
+        <item name="colorError">@color/souls_error</item>
+        <item name="colorOnError">@color/souls_on_error</item>
+        <item name="android:colorBackground">@color/souls_bg_deep</item>
+        <item name="colorOnBackground">@color/souls_on_surface</item>
+        <item name="colorSurface">@color/souls_surface</item>
+        <item name="colorOnSurface">@color/souls_on_surface</item>
+        <item name="colorSurfaceVariant">@color/souls_surface_variant</item>
+        <item name="colorOnSurfaceVariant">@color/souls_on_surface_variant</item>
+        <item name="colorSurfaceContainer">@color/souls_surface_container</item>
+        <item name="colorSurfaceContainerHigh">@color/souls_surface_container_high</item>
+        <item name="colorSurfaceContainerHighest">@color/souls_surface_container_highest</item>
+        <item name="colorSurfaceContainerLow">@color/souls_bg_deep</item>
+        <item name="colorSurfaceContainerLowest">@color/souls_bg_deep</item>
+        <item name="colorOutline">@color/souls_outline</item>
+        <item name="colorOutlineVariant">@color/souls_outline_variant</item>
+        <item name="android:windowBackground">@color/souls_bg_deep</item>
+        <item name="android:statusBarColor">@color/souls_bg_deep</item>
+        <item name="android:navigationBarColor">@color/souls_bg_deep</item>
+        <item name="android:textColorPrimary">@color/souls_on_surface</item>
+        <item name="android:textColorSecondary">@color/souls_on_surface_variant</item>
+        <item name="android:fontFamily">serif</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="27">false</item>
+    </style>
+
+    <!-- Netrunner (Cyberpunk-inspired) Theme Overlay -->
+    <style name="ThemeOverlay.App.Cyberpunk" parent="">
+        <item name="colorPrimary">@color/cp_primary</item>
+        <item name="colorOnPrimary">@color/cp_on_primary</item>
+        <item name="colorPrimaryContainer">@color/cp_primary_container</item>
+        <item name="colorOnPrimaryContainer">@color/cp_on_primary_container</item>
+        <item name="colorSecondary">@color/cp_secondary</item>
+        <item name="colorOnSecondary">@color/cp_on_secondary</item>
+        <item name="colorSecondaryContainer">@color/cp_secondary_container</item>
+        <item name="colorOnSecondaryContainer">@color/cp_on_secondary_container</item>
+        <item name="colorTertiary">@color/cp_tertiary</item>
+        <item name="colorError">@color/cp_error</item>
+        <item name="colorOnError">@color/cp_on_error</item>
+        <item name="android:colorBackground">@color/cp_bg_deep</item>
+        <item name="colorOnBackground">@color/cp_on_surface</item>
+        <item name="colorSurface">@color/cp_surface</item>
+        <item name="colorOnSurface">@color/cp_on_surface</item>
+        <item name="colorSurfaceVariant">@color/cp_surface_variant</item>
+        <item name="colorOnSurfaceVariant">@color/cp_on_surface_variant</item>
+        <item name="colorSurfaceContainer">@color/cp_surface_container</item>
+        <item name="colorSurfaceContainerHigh">@color/cp_surface_container_high</item>
+        <item name="colorSurfaceContainerHighest">@color/cp_surface_container_highest</item>
+        <item name="colorSurfaceContainerLow">@color/cp_bg_deep</item>
+        <item name="colorSurfaceContainerLowest">@color/cp_bg_deep</item>
+        <item name="colorOutline">@color/cp_outline</item>
+        <item name="colorOutlineVariant">@color/cp_outline_variant</item>
+        <item name="android:windowBackground">@color/cp_bg_deep</item>
+        <item name="android:statusBarColor">@color/cp_bg_deep</item>
+        <item name="android:navigationBarColor">@color/cp_bg_deep</item>
+        <item name="android:textColorPrimary">@color/cp_on_surface</item>
+        <item name="android:textColorSecondary">@color/cp_on_surface_variant</item>
+        <item name="android:fontFamily">monospace</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="27">false</item>
+    </style>
+
 </resources>

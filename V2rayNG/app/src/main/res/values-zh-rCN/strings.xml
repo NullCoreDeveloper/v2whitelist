@@ -1134,4 +1134,7 @@
     <string name="nc_url_net1">网络检测 URL #1（国际）</string>
     <string name="nc_url_net2">网络检测 URL #2（白名单）</string>
     <string name="nc_url_exit_ip">Exit IP API URL</string>
+    <string name="visual_theme_souls">篝火</string>
+    <string name="visual_theme_cyberpunk">黑客终端</string>
+    <string name="souls_banner_lit">隧道已点燃</string>
 </resources>

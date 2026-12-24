@@ -1130,4 +1130,7 @@
     <string name="nc_url_net1">نشانی بررسی شبکه ۱ (بین‌المللی)</string>
     <string name="nc_url_net2">نشانی بررسی شبکه ۲ (لیست سفید)</string>
     <string name="nc_url_exit_ip">نشانی API دریافت Exit IP</string>
+    <string name="visual_theme_souls">آتشگاه</string>
+    <string name="visual_theme_cyberpunk">نت‌رانر</string>
+    <string name="souls_banner_lit">تونل روشن شد</string>
 </resources>

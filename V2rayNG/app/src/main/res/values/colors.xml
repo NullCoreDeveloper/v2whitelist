@@ -119,6 +119,52 @@
     <color name="nth_outline">#52525B</color>
     <color name="nth_outline_variant">#2E2E32</color>
 
+    <!-- Bonfire (Souls-inspired) visual theme colors -->
+    <color name="souls_bg_deep">#0E0D0C</color>
+    <color name="souls_surface">#171412</color>
+    <color name="souls_surface_variant">#231E1A</color>
+    <color name="souls_surface_container">#1C1815</color>
+    <color name="souls_surface_container_high">#27211C</color>
+    <color name="souls_surface_container_highest">#332B24</color>
+    <color name="souls_on_surface">#F0E6D2</color>
+    <color name="souls_on_surface_variant">#C9B89C</color>
+    <color name="souls_primary">#D4A359</color>
+    <color name="souls_on_primary">#1A1205</color>
+    <color name="souls_primary_container">#3D2C16</color>
+    <color name="souls_on_primary_container">#F7DFB0</color>
+    <color name="souls_secondary">#B44418</color>
+    <color name="souls_on_secondary">#FFFFFF</color>
+    <color name="souls_secondary_container">#381E14</color>
+    <color name="souls_on_secondary_container">#FFDCC8</color>
+    <color name="souls_tertiary">#E5C178</color>
+    <color name="souls_outline">#6E5D46</color>
+    <color name="souls_outline_variant">#3E352A</color>
+    <color name="souls_error">#B91C1C</color>
+    <color name="souls_on_error">#FFFFFF</color>
+
+    <!-- Netrunner (Cyberpunk-inspired) visual theme colors -->
+    <color name="cp_bg_deep">#0A0A12</color>
+    <color name="cp_surface">#12121F</color>
+    <color name="cp_surface_variant">#1B1B2E</color>
+    <color name="cp_surface_container">#151526</color>
+    <color name="cp_surface_container_high">#1F1F36</color>
+    <color name="cp_surface_container_highest">#282844</color>
+    <color name="cp_on_surface">#EBF4FF</color>
+    <color name="cp_on_surface_variant">#A3B1CC</color>
+    <color name="cp_primary">#22B8C9</color>
+    <color name="cp_on_primary">#061318</color>
+    <color name="cp_primary_container">#0E3A44</color>
+    <color name="cp_on_primary_container">#B8F2FA</color>
+    <color name="cp_secondary">#D61945</color>
+    <color name="cp_on_secondary">#FFFFFF</color>
+    <color name="cp_secondary_container">#3A0E1B</color>
+    <color name="cp_on_secondary_container">#FFD0DC</color>
+    <color name="cp_tertiary">#E5D220</color>
+    <color name="cp_outline">#44506E</color>
+    <color name="cp_outline_variant">#272F47</color>
+    <color name="cp_error">#C81E42</color>
+    <color name="cp_on_error">#FFFFFF</color>
+
     <!-- Other colors -->
     <color name="md_theme_inversePrimary">#FFFFFF</color>
     <color name="md_theme_shadow">#000000</color>

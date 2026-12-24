@@ -17,7 +17,9 @@ class AndroidThemeContrastTest {
             AppVisualTheme.CLASSIC,
             AppVisualTheme.NEW_YEAR,
             AppVisualTheme.MEDIEVAL,
-            AppVisualTheme.NOTHING
+            AppVisualTheme.NOTHING,
+            AppVisualTheme.SOULS,
+            AppVisualTheme.CYBERPUNK
         )
         val registered = ThemeRegistry.availableThemes().toSet()
         assertEquals(
@@ -39,6 +41,8 @@ class AndroidThemeContrastTest {
         checkNewYearPalette("NEW_YEAR", baseColors, failures)
         checkMedievalPalette("MEDIEVAL", baseColors, failures)
         checkNothingPalette("NOTHING", baseColors, failures)
+        checkSoulsPalette("SOULS", baseColors, failures)
+        checkCyberpunkPalette("CYBERPUNK", baseColors, failures)
 
         if (failures.isNotEmpty()) {
             fail("WCAG AA contrast violations:\n" + failures.joinToString("\n"))
@@ -263,6 +267,110 @@ class AndroidThemeContrastTest {
             )
         )
         pairs.add("btnSwitchServer_text/btnSwitchServer_bg" to (0xFFF4F4F5.toInt() to 0xFF1A1A1D.toInt()))
+
+        checkPairs(themeName, pairs, failures)
+    }
+
+    private fun checkSoulsPalette(
+        themeName: String,
+        colors: Map<String, String>,
+        failures: MutableList<String>
+    ) {
+        val bgDeep = resolveArgb("souls_bg_deep", colors)
+        val surfaces = mapOf(
+            "souls_bg_deep" to bgDeep,
+            "souls_surface" to resolveArgb("souls_surface", colors),
+            "souls_surface_variant" to resolveArgb("souls_surface_variant", colors),
+            "souls_surface_container" to resolveArgb("souls_surface_container", colors),
+            "souls_surface_container_high" to resolveArgb("souls_surface_container_high", colors),
+            "souls_surface_container_highest" to resolveArgb("souls_surface_container_highest", colors),
+            "statusCard_translucent" to ThemeContrastUtils.compositeOver(0xE01C1815.toInt(), bgDeep)
+        )
+        val onSurface = resolveArgb("souls_on_surface", colors)
+        val onSurfaceVariant = resolveArgb("souls_on_surface_variant", colors)
+        val primary = resolveArgb("souls_primary", colors)
+
+        val pairs = mutableListOf<Pair<String, Pair<Int, Int>>>()
+        for ((surfName, surfArgb) in surfaces) {
+            pairs.add("souls_on_surface/$surfName" to (onSurface to surfArgb))
+            pairs.add("souls_on_surface_variant/$surfName" to (onSurfaceVariant to surfArgb))
+            pairs.add("souls_primary/$surfName" to (primary to surfArgb))
+        }
+
+        pairs.add("souls_on_primary/souls_primary" to (resolveArgb("souls_on_primary", colors) to primary))
+        pairs.add(
+            "souls_on_primary_container/souls_primary_container" to (
+                resolveArgb("souls_on_primary_container", colors) to resolveArgb("souls_primary_container", colors)
+            )
+        )
+        pairs.add(
+            "souls_on_secondary/souls_secondary" to (
+                resolveArgb("souls_on_secondary", colors) to resolveArgb("souls_secondary", colors)
+            )
+        )
+        pairs.add(
+            "souls_on_secondary_container/souls_secondary_container" to (
+                resolveArgb("souls_on_secondary_container", colors) to resolveArgb("souls_secondary_container", colors)
+            )
+        )
+        pairs.add(
+            "souls_on_error/souls_error" to (
+                resolveArgb("souls_on_error", colors) to resolveArgb("souls_error", colors)
+            )
+        )
+        pairs.add("btnSwitchServer_text/btnSwitchServer_bg" to (0xFFF0E6D2.toInt() to 0xFF332B24.toInt()))
+
+        checkPairs(themeName, pairs, failures)
+    }
+
+    private fun checkCyberpunkPalette(
+        themeName: String,
+        colors: Map<String, String>,
+        failures: MutableList<String>
+    ) {
+        val bgDeep = resolveArgb("cp_bg_deep", colors)
+        val surfaces = mapOf(
+            "cp_bg_deep" to bgDeep,
+            "cp_surface" to resolveArgb("cp_surface", colors),
+            "cp_surface_variant" to resolveArgb("cp_surface_variant", colors),
+            "cp_surface_container" to resolveArgb("cp_surface_container", colors),
+            "cp_surface_container_high" to resolveArgb("cp_surface_container_high", colors),
+            "cp_surface_container_highest" to resolveArgb("cp_surface_container_highest", colors),
+            "statusCard_translucent" to ThemeContrastUtils.compositeOver(0xE612121F.toInt(), bgDeep)
+        )
+        val onSurface = resolveArgb("cp_on_surface", colors)
+        val onSurfaceVariant = resolveArgb("cp_on_surface_variant", colors)
+        val primary = resolveArgb("cp_primary", colors)
+
+        val pairs = mutableListOf<Pair<String, Pair<Int, Int>>>()
+        for ((surfName, surfArgb) in surfaces) {
+            pairs.add("cp_on_surface/$surfName" to (onSurface to surfArgb))
+            pairs.add("cp_on_surface_variant/$surfName" to (onSurfaceVariant to surfArgb))
+            pairs.add("cp_primary/$surfName" to (primary to surfArgb))
+        }
+
+        pairs.add("cp_on_primary/cp_primary" to (resolveArgb("cp_on_primary", colors) to primary))
+        pairs.add(
+            "cp_on_primary_container/cp_primary_container" to (
+                resolveArgb("cp_on_primary_container", colors) to resolveArgb("cp_primary_container", colors)
+            )
+        )
+        pairs.add(
+            "cp_on_secondary/cp_secondary" to (
+                resolveArgb("cp_on_secondary", colors) to resolveArgb("cp_secondary", colors)
+            )
+        )
+        pairs.add(
+            "cp_on_secondary_container/cp_secondary_container" to (
+                resolveArgb("cp_on_secondary_container", colors) to resolveArgb("cp_secondary_container", colors)
+            )
+        )
+        pairs.add(
+            "cp_on_error/cp_error" to (
+                resolveArgb("cp_on_error", colors) to resolveArgb("cp_error", colors)
+            )
+        )
+        pairs.add("btnSwitchServer_text/btnSwitchServer_bg" to (0xFFB8F2FA.toInt() to 0xFF0E3A44.toInt()))
 
         checkPairs(themeName, pairs, failures)
     }
