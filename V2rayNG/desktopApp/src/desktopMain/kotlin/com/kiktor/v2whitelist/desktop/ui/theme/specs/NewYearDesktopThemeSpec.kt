@@ -54,9 +54,9 @@ object NewYearDesktopThemeSpec : DesktopThemeSpec {
     override val usesCustomHero: Boolean = true
 
     override val colorScheme: ColorScheme = darkColorScheme(
-        primary = Color(0xFFF8FAFC),
-        onPrimary = Color(0xFF0C1F36),
-        secondary = Color(0xFFEF5350),
+        primary = Color(0xFF5BB8F5),
+        onPrimary = Color(0xFF061322),
+        secondary = Color(0xFFC62828),
         onSecondary = Color.White,
         tertiary = Color(0xFF4ADE80),
         background = Color(0xFF071324),
@@ -66,7 +66,7 @@ object NewYearDesktopThemeSpec : DesktopThemeSpec {
         surfaceVariant = Color(0xFF132D4A),
         onSurfaceVariant = Color(0xFFB8CCE0),
         outline = Color(0xFF2B4C70),
-        error = Color(0xFFFF5252),
+        error = Color(0xFFD32F2F),
         onError = Color.White
     )
 
@@ -195,7 +195,7 @@ object NewYearDesktopThemeSpec : DesktopThemeSpec {
             val sagY = 26.dp.toPx()
             garlandPath.reset()
             garlandPath.moveTo(0f, startY)
-            garlandPath.quadraticBezierTo(w * 0.5f, sagY, w, startY)
+            garlandPath.quadraticTo(w * 0.5f, sagY, w, startY)
             drawPath(
                 path = garlandPath,
                 color = Color(0x5594A3B8),
@@ -396,12 +396,12 @@ object NewYearDesktopThemeSpec : DesktopThemeSpec {
                     }) {
                         hatPath.reset()
                         hatPath.moveTo(-54f * unit, 4f * unit)
-                        hatPath.quadraticBezierTo(-24f * unit, -68f * unit, 22f * unit, -62f * unit)
-                        hatPath.quadraticBezierTo(
+                        hatPath.quadraticTo(-24f * unit, -68f * unit, 22f * unit, -62f * unit)
+                        hatPath.quadraticTo(
                             56f * unit, -56f * unit,
                             (72f + anim.pomAng * 22f) * unit, (-16f + abs(anim.pomAng) * 14f) * unit
                         )
-                        hatPath.quadraticBezierTo(36f * unit, -34f * unit, 48f * unit, 4f * unit)
+                        hatPath.quadraticTo(36f * unit, -34f * unit, 48f * unit, 4f * unit)
                         hatPath.close()
 
                         drawPath(

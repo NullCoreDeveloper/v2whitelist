@@ -15,7 +15,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import com.kiktor.v2whitelist.core.model.theme.AppVisualTheme
+import com.kiktor.v2whitelist.core.model.theme.ThemeContrastUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -60,13 +62,45 @@ val TextTertiary = Color(0xFF6E7681)
 
 fun getAccentColor(palette: String): Color {
     return when (palette.uppercase()) {
-        "BLUE" -> AccentBlue
+        "BLUE" -> Color(0xFF4D94FF)
         "MINT" -> AccentMint
-        "PURPLE" -> AccentPurple
+        "PURPLE" -> Color(0xFFC084FC)
         "AMBER" -> AccentAmber
         "ROSE" -> AccentRose
         else -> AccentCyan
     }
+}
+
+fun getLightAccentColor(palette: String): Color {
+    return when (palette.uppercase()) {
+        "BLUE" -> Color(0xFF1565C0)
+        "MINT" -> Color(0xFF00796B)
+        "PURPLE" -> Color(0xFF6A1B9A)
+        "AMBER" -> Color(0xFFA14607)
+        "ROSE" -> Color(0xFFBE123C)
+        else -> Color(0xFF006E8C)
+    }
+}
+
+/**
+ * Runtime safety helper: returns [accent] if it meets [minRatio] WCAG 2.1 contrast against
+ * [surface] composited over [background], otherwise falls back to [fallbackLabel].
+ */
+fun accentTextOn(
+    surface: Color,
+    background: Color,
+    accent: Color,
+    fallbackLabel: Color,
+    minRatio: Double = ThemeContrastUtils.WCAG_AA_NORMAL_TEXT
+): Color {
+    val chosen = ThemeContrastUtils.accentTextOn(
+        surfaceArgb = surface.toArgb(),
+        backgroundArgb = background.toArgb(),
+        accentArgb = accent.toArgb(),
+        fallbackArgb = fallbackLabel.toArgb(),
+        minRatio = minRatio
+    )
+    return Color(chosen)
 }
 
 fun buildDarkScheme(palette: String, isAmoled: Boolean): androidx.compose.material3.ColorScheme {
@@ -94,20 +128,20 @@ fun buildDarkScheme(palette: String, isAmoled: Boolean): androidx.compose.materi
         surfaceVariant = elevated,
         onSurfaceVariant = TextSecondary,
         outline = border,
-        error = AccentRed,
-        onError = Color.White
+        error = Color(0xFFFF5C77),
+        onError = Color.Black
     )
 }
 
 fun buildLightScheme(palette: String): androidx.compose.material3.ColorScheme {
-    val accent = getAccentColor(palette)
+    val accent = getLightAccentColor(palette)
 
     return lightColorScheme(
         primary = accent,
         onPrimary = Color.White,
-        secondary = AccentBlue,
+        secondary = Color(0xFF1565C0),
         onSecondary = Color.White,
-        tertiary = AccentAmber,
+        tertiary = Color(0xFFA14607),
         background = LightBg,
         onBackground = LightTextPrimary,
         surface = LightSurface,
@@ -115,7 +149,7 @@ fun buildLightScheme(palette: String): androidx.compose.material3.ColorScheme {
         surfaceVariant = LightSurfaceElevated,
         onSurfaceVariant = LightTextSecondary,
         outline = LightBorder,
-        error = AccentRed,
+        error = Color(0xFFC62828),
         onError = Color.White
     )
 }
