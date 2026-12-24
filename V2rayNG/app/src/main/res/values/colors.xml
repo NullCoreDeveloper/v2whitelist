@@ -56,6 +56,27 @@
     <color name="color_amoled_surface_container_highest">#282828</color>
     <color name="color_amoled_surface_variant">#1E1E1E</color>
 
+    <!-- New Year visual theme colors -->
+    <color name="ny_bg_deep">#071324</color>
+    <color name="ny_surface">#0C1F36</color>
+    <color name="ny_surface_variant">#132D4A</color>
+    <color name="ny_surface_container">#10263D</color>
+    <color name="ny_surface_container_high">#173352</color>
+    <color name="ny_surface_container_highest">#1F4066</color>
+    <color name="ny_on_surface">#F1F5F9</color>
+    <color name="ny_on_surface_variant">#B8CCE0</color>
+    <color name="ny_primary">#FFD54F</color>
+    <color name="ny_on_primary">#1A1400</color>
+    <color name="ny_primary_container">#2B3B1E</color>
+    <color name="ny_on_primary_container">#FFE082</color>
+    <color name="ny_secondary">#EF5350</color>
+    <color name="ny_on_secondary">#FFFFFF</color>
+    <color name="ny_secondary_container">#1B3B5A</color>
+    <color name="ny_on_secondary_container">#FFD54F</color>
+    <color name="ny_tertiary">#4ADE80</color>
+    <color name="ny_outline">#476687</color>
+    <color name="ny_outline_variant">#23415F</color>
+
     <!-- Other colors -->
     <color name="md_theme_inversePrimary">#FFFFFF</color>
     <color name="md_theme_shadow">#000000</color>

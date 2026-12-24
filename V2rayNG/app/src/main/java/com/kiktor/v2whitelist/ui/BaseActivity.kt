@@ -43,7 +43,8 @@ abstract class BaseActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
 
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
-        val isDark = Utils.getDarkModeStatus(this)
+        val themeSpec = ThemeRegistry.get(SettingsManager.getVisualTheme())
+        val isDark = themeSpec.prefersDarkSystemBars ?: Utils.getDarkModeStatus(this)
         WindowCompat.getInsetsController(window, window.decorView).apply {
             isAppearanceLightStatusBars = !isDark
             isAppearanceLightNavigationBars = !isDark
