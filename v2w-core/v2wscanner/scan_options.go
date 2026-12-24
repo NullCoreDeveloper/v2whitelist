@@ -36,6 +36,7 @@ type ScanOptions struct {
 	DialStartsPerSec  int                     `json:"dial_starts_per_sec,omitempty"` // 0 = авто max(60, VerifyConcurrency*2), <0 = выключен
 	DialBurst         int                     `json:"dial_burst,omitempty"`          // размер стартового всплеска dialPacer (по умолчанию 8)
 	HedgeDelayMs      int                     `json:"hedge_delay_ms,omitempty"`      // 0 = 900ms, <0 = выключить staggered hedging
+	PreferredStrategy string                  `json:"preferred_strategy,omitempty"`  // "direct", "tcp", "record" (тёплый старт ранжирования стратегий)
 	EndpointURL       string                  `json:"endpoint_url"`
 	EndpointE2E       bool                    `json:"endpoint_e2e"`
 	ServiceCheck      bool                    `json:"service_check"`
@@ -363,11 +364,7 @@ type hedgedOutcome[T any] struct {
 	err     error
 }
 
-// runHedgedVerify реализует Staggered Hedging (Happy Eyeballs):
-// 1) T=0 стартует только direct (1 сокет).
-// 2) Если direct отвечает успешно — фрагментация вообще не запускается.
-// 3) Если direct упал с ошибкой, пригодной для фрагментации, или молчит hedgeDelay —
-//    параллельно запускаются FragmentTCP и FragmentRecord; первый успех отменяет остальные.
+// runHedgedVerify запускает Staggered Hedging в дефолтном порядке [direct, tcp, record].
 func runHedgedVerify[T any](
 	ctx context.Context,
 	directTimeout time.Duration,
@@ -378,46 +375,123 @@ func runHedgedVerify[T any](
 	directFn func(context.Context) (T, error),
 	fragFn func(context.Context, internet.FragmentMode) (T, error),
 ) hedgedOutcome[T] {
+	return runHedgedVerifyOrdered(
+		ctx,
+		defaultStrategyOrder,
+		nil,
+		directTimeout,
+		fragTimeout,
+		hedgeDelay,
+		canFrag,
+		shouldRetry,
+		directFn,
+		fragFn,
+		nil,
+	)
+}
+
+// runHedgedVerifyOrdered реализует Staggered Hedging (Happy Eyeballs) с произвольным порядком стратегий
+// от strategyRanker:
+// 1) T=0 стартует primary (order[0]).
+// 2) Если primary отвечает успешно — хеджи вообще не запускаются, обновляется ranker.
+// 3) Если primary упал с ошибкой, пригодной для фрагментации, или молчит hedgeDelay —
+//    параллельно запускаются order[1] и order[2]; первый успех отменяет остальные.
+func runHedgedVerifyOrdered[T any](
+	ctx context.Context,
+	order [strategyCount]scanStrategy,
+	ranker *strategyRanker,
+	directTimeout time.Duration,
+	fragTimeout time.Duration,
+	hedgeDelay time.Duration,
+	canFrag bool,
+	shouldRetry func(error) bool,
+	directFn func(context.Context) (T, error),
+	fragFn func(context.Context, internet.FragmentMode) (T, error),
+	delayOf func(T) int64,
+) hedgedOutcome[T] {
 	if directTimeout <= 0 {
 		directTimeout = 6 * time.Second
 	}
 	if fragTimeout <= 0 {
 		fragTimeout = 4 * time.Second
 	}
-	if !canFrag || hedgeDelay <= 0 {
+
+	callStrat := func(sCtx context.Context, st scanStrategy) (T, error) {
+		if st == strategyDirect {
+			return directFn(sCtx)
+		}
+		return fragFn(internet.ContextWithFragment(sCtx, st.mode()), st.mode())
+	}
+
+	recordOutcome := func(st scanStrategy, ok bool, val T) {
+		if ranker == nil {
+			return
+		}
+		var dMs int64
+		if ok && delayOf != nil {
+			dMs = delayOf(val)
+		}
+		ranker.Record(st, ok, dMs)
+	}
+
+	if !canFrag {
 		dCtx, cancelD := context.WithTimeout(ctx, directTimeout)
 		val, err := directFn(dCtx)
 		cancelD()
 		if err == nil {
 			return hedgedOutcome[T]{value: val}
 		}
-		if canFrag && ctx.Err() == nil && (shouldRetry == nil || shouldRetry(err)) {
-			fCtx, cancelF := context.WithTimeout(ctx, fragTimeout)
-			defer cancelF()
-			steps := []struct {
-				mode internet.FragmentMode
-				tag  string
-			}{
-				{internet.FragmentTCP, "tcp"},
-				{internet.FragmentRecord, "record"},
+		return hedgedOutcome[T]{err: err}
+	}
+
+	if hedgeDelay <= 0 {
+		primary := order[0]
+		pTimeout := directTimeout
+		if primary != strategyDirect {
+			pTimeout = fragTimeout
+		}
+		pCtx, cancelP := context.WithTimeout(ctx, pTimeout)
+		startT := time.Now()
+		val, err := callStrat(pCtx, primary)
+		cancelP()
+		if err == nil {
+			recordOutcome(primary, true, val)
+			return hedgedOutcome[T]{value: val, fragTag: primary.fragTag(), mode: primary.mode()}
+		}
+		recordOutcome(primary, false, val)
+		if ctx.Err() == nil && (shouldRetry == nil || shouldRetry(err)) {
+			hTimeout := fragTimeout
+			if order[1] == strategyDirect || order[2] == strategyDirect {
+				if directTimeout > hTimeout {
+					hTimeout = directTimeout
+				}
 			}
-			resCh := make(chan hedgedOutcome[T], len(steps))
-			for _, st := range steps {
+			hCtx, cancelH := context.WithTimeout(ctx, hTimeout)
+			defer cancelH()
+			resCh := make(chan hedgedOutcome[T], 2)
+			for _, st := range []scanStrategy{order[1], order[2]} {
 				st := st
 				go func() {
-					sCtx := internet.ContextWithFragment(fCtx, st.mode)
-					v, fErr := fragFn(sCtx, st.mode)
-					resCh <- hedgedOutcome[T]{value: v, fragTag: st.tag, mode: st.mode, err: fErr}
+					v, sErr := callStrat(hCtx, st)
+					resCh <- hedgedOutcome[T]{value: v, fragTag: st.fragTag(), mode: st.mode(), err: sErr}
 				}()
 			}
-			for i := 0; i < len(steps); i++ {
+			for i := 0; i < 2; i++ {
 				res := <-resCh
 				if res.err == nil {
-					cancelF()
+					cancelH()
+					st := strategyDirect
+					if res.fragTag == "tcp" {
+						st = strategyFragTCP
+					} else if res.fragTag == "record" {
+						st = strategyFragRecord
+					}
+					recordOutcome(st, true, res.value)
 					return res
 				}
 			}
 		}
+		_ = startT
 		return hedgedOutcome[T]{err: err}
 	}
 
@@ -425,39 +499,40 @@ func runHedgedVerify[T any](
 	defer cancelAll()
 
 	type taggedResult struct {
-		isDirect bool
-		out      hedgedOutcome[T]
+		strat scanStrategy
+		out   hedgedOutcome[T]
 	}
-	resCh := make(chan taggedResult, 3)
+	resCh := make(chan taggedResult, strategyCount)
 
-	directCtx, cancelDirect := context.WithTimeout(allCtx, directTimeout)
+	primary := order[0]
+	primaryTimeout := directTimeout
+	if primary != strategyDirect && fragTimeout > primaryTimeout {
+		primaryTimeout = fragTimeout
+	}
 	go func() {
-		v, dErr := directFn(directCtx)
-		cancelDirect()
+		pCtx, cancelP := context.WithTimeout(allCtx, primaryTimeout)
+		defer cancelP()
+		v, pErr := callStrat(pCtx, primary)
 		resCh <- taggedResult{
-			isDirect: true,
-			out:      hedgedOutcome[T]{value: v, err: dErr},
+			strat: primary,
+			out:   hedgedOutcome[T]{value: v, fragTag: primary.fragTag(), mode: primary.mode(), err: pErr},
 		}
 	}()
 
-	launchFrag := func() {
-		steps := []struct {
-			mode internet.FragmentMode
-			tag  string
-		}{
-			{internet.FragmentTCP, "tcp"},
-			{internet.FragmentRecord, "record"},
-		}
-		for _, st := range steps {
+	launchHedges := func() {
+		for _, st := range []scanStrategy{order[1], order[2]} {
 			st := st
+			stTimeout := fragTimeout
+			if st == strategyDirect {
+				stTimeout = directTimeout
+			}
 			go func() {
-				fCtx, cancelF := context.WithTimeout(allCtx, fragTimeout)
-				defer cancelF()
-				fCtx = internet.ContextWithFragment(fCtx, st.mode)
-				v, fErr := fragFn(fCtx, st.mode)
+				hCtx, cancelH := context.WithTimeout(allCtx, stTimeout)
+				defer cancelH()
+				v, hErr := callStrat(hCtx, st)
 				resCh <- taggedResult{
-					isDirect: false,
-					out:      hedgedOutcome[T]{value: v, fragTag: st.tag, mode: st.mode, err: fErr},
+					strat: st,
+					out:   hedgedOutcome[T]{value: v, fragTag: st.fragTag(), mode: st.mode(), err: hErr},
 				}
 			}()
 		}
@@ -468,39 +543,46 @@ func runHedgedVerify[T any](
 
 	expected := 1
 	received := 0
-	fragLaunched := false
+	hedgesLaunched := false
 	var directErr error
 	var lastErr error
 
 	for {
-		if !fragLaunched {
+		if !hedgesLaunched {
 			select {
 			case tr := <-resCh:
 				received++
 				if tr.out.err == nil {
 					cancelAll()
+					recordOutcome(tr.strat, true, tr.out.value)
 					return tr.out
 				}
-				directErr = tr.out.err
+				recordOutcome(tr.strat, false, tr.out.value)
+				if tr.strat == strategyDirect {
+					directErr = tr.out.err
+				}
 				lastErr = tr.out.err
-				if shouldRetry != nil && !shouldRetry(tr.out.err) {
+				if tr.strat == strategyDirect && shouldRetry != nil && !shouldRetry(tr.out.err) {
 					cancelAll()
 					return hedgedOutcome[T]{err: directErr}
 				}
 				if allCtx.Err() != nil {
-					return hedgedOutcome[T]{err: directErr}
+					if directErr != nil {
+						return hedgedOutcome[T]{err: directErr}
+					}
+					return hedgedOutcome[T]{err: lastErr}
 				}
 				timer.Stop()
-				fragLaunched = true
+				hedgesLaunched = true
 				expected += 2
-				launchFrag()
+				launchHedges()
 			case <-timer.C:
 				if allCtx.Err() != nil {
 					return hedgedOutcome[T]{err: allCtx.Err()}
 				}
-				fragLaunched = true
+				hedgesLaunched = true
 				expected += 2
-				launchFrag()
+				launchHedges()
 			case <-ctx.Done():
 				cancelAll()
 				return hedgedOutcome[T]{err: ctx.Err()}
@@ -512,9 +594,11 @@ func runHedgedVerify[T any](
 		received++
 		if tr.out.err == nil {
 			cancelAll()
+			recordOutcome(tr.strat, true, tr.out.value)
 			return tr.out
 		}
-		if tr.isDirect {
+		recordOutcome(tr.strat, false, tr.out.value)
+		if tr.strat == strategyDirect {
 			directErr = tr.out.err
 		}
 		lastErr = tr.out.err
@@ -678,6 +762,9 @@ func ParseConfigsWithOptions(rawConfigs string, fallbackConcurrency int) (ScanOp
 					}
 					if parsed.HedgeDelayMs != 0 {
 						opts.HedgeDelayMs = parsed.HedgeDelayMs
+					}
+					if strings.TrimSpace(parsed.PreferredStrategy) != "" {
+						opts.PreferredStrategy = strings.TrimSpace(parsed.PreferredStrategy)
 					}
 					if strings.TrimSpace(parsed.DestURL) != "" {
 						opts.DestURL = parsed.DestURL
@@ -950,6 +1037,7 @@ func RunScanPipeline(ctx context.Context, links []string, opts ScanOptions, cb S
 	}
 	pacer := newDialPacer(opts.EffectiveDialRate(), opts.EffectiveDialBurst())
 	hedgeDelay := opts.EffectiveHedgeDelay()
+	ranker := newStrategyRanker(opts.PreferredStrategy)
 
 	for i := 0; i < verifyWorkers; i++ {
 		verifyWg.Add(1)
@@ -971,8 +1059,10 @@ func RunScanPipeline(ctx context.Context, links []string, opts ScanOptions, cb S
 
 				canFrag := cand.stream != nil && cand.dest.Network == net.Network_TCP &&
 					(cand.stream.SecurityType == "tls" || cand.stream.SecurityType == "reality")
-				out := runHedgedVerify(
+				out := runHedgedVerifyOrdered(
 					ctx,
+					ranker.PickOrder(),
+					ranker,
 					time.Duration(opts.TimeoutSec)*time.Second,
 					time.Duration(opts.FragTimeoutSec)*time.Second,
 					hedgeDelay,
@@ -984,6 +1074,7 @@ func RunScanPipeline(ctx context.Context, links []string, opts ScanOptions, cb S
 					func(fCtx context.Context, _ internet.FragmentMode) (int64, error) {
 						return verifyNode(fCtx, cand, handler, dialer)
 					},
+					func(d int64) int64 { return d },
 				)
 
 				if out.err == nil {

@@ -110,7 +110,22 @@ func InspectNode(
 	targetDest net.Destination,
 	enabledServices []core.ServiceCheckSpec,
 ) FullScanNodeResult {
-	// Шаг A: Живость + Exit IP + авто-фрагментация (Staggered Hedging / Happy Eyeballs).
+	return inspectNodeWithRanker(ctx, scanner, cand, handler, dialer, opts, exitCompiled, targetDest, enabledServices, nil)
+}
+
+func inspectNodeWithRanker(
+	ctx context.Context,
+	scanner *core.Scanner,
+	cand parsedCandidate,
+	handler core.ProxyHandler,
+	dialer internet.Dialer,
+	opts ScanOptions,
+	exitCompiled *exitNodeCompiled,
+	targetDest net.Destination,
+	enabledServices []core.ServiceCheckSpec,
+	ranker *strategyRanker,
+) FullScanNodeResult {
+	// Шаг A: Живость + Exit IP + авто-фрагментация (Staggered Hedging + адаптивный порядок от ranker).
 	canFrag := cand.stream != nil && cand.dest.Network == net.Network_TCP &&
 		(cand.stream.SecurityType == "tls" || cand.stream.SecurityType == "reality")
 
@@ -119,8 +134,15 @@ func InspectNode(
 		delayMs  int64
 	}
 
-	out := runHedgedVerify(
+	order := defaultStrategyOrder
+	if ranker != nil {
+		order = ranker.PickOrder()
+	}
+
+	out := runHedgedVerifyOrdered(
 		ctx,
+		order,
+		ranker,
 		time.Duration(opts.TimeoutSec)*time.Second,
 		time.Duration(opts.FragTimeoutSec)*time.Second,
 		opts.EffectiveHedgeDelay(),
@@ -133,7 +155,11 @@ func InspectNode(
 		},
 		func(dCtx context.Context) (probePayload, error) {
 			info, pErr := scanner.ProbeExitIP(dCtx, handler, dialer)
-			return probePayload{exitInfo: info}, pErr
+			var ms int64
+			if info != nil {
+				ms = info.Latency.Milliseconds()
+			}
+			return probePayload{exitInfo: info, delayMs: ms}, pErr
 		},
 		func(fCtx context.Context, _ internet.FragmentMode) (probePayload, error) {
 			fRes := scanner.TestNode(fCtx, handler, dialer, targetDest)
@@ -142,6 +168,7 @@ func InspectNode(
 			}
 			return probePayload{delayMs: fRes.Latency.Milliseconds()}, nil
 		},
+		func(p probePayload) int64 { return p.delayMs },
 	)
 
 	var exitInfo *core.ExitIPInfo
@@ -535,6 +562,7 @@ func RunFullScanPipeline(
 	notify := make(chan struct{}, 1)
 	go dispatchCandidates(ctx, aliveChan, dispatchChan, hostGates, sniGates, notify)
 	pacer := newDialPacer(opts.EffectiveDialRate(), opts.EffectiveDialBurst())
+	ranker := newStrategyRanker(opts.PreferredStrategy)
 
 	for i := 0; i < verifyWorkers; i++ {
 		verifyWg.Add(1)
@@ -573,7 +601,7 @@ func RunFullScanPipeline(
 					}
 					dialer := &customDialer{streamSettings: cand.stream}
 
-					res := InspectNode(ctx, coreScanner, cand, handler, dialer, opts, exitCompiled, targetDest, enabledServices)
+					res := inspectNodeWithRanker(ctx, coreScanner, cand, handler, dialer, opts, exitCompiled, targetDest, enabledServices, ranker)
 
 					if res.Alive {
 						atomic.AddInt64(&successCount, 1)
