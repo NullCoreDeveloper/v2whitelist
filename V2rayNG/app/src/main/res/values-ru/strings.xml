@@ -852,6 +852,12 @@
     <string name="visual_theme_souls">Костёр</string>
     <string name="visual_theme_cyberpunk">Нетраннер</string>
     <string name="souls_banner_lit">ТУННЕЛЬ ЗАЖЖЁН</string>
+    <string name="visual_theme_stalker">Зона / ПДА</string>
+    <string name="visual_theme_bubble">Пузырьковая</string>
+    <string name="stalker_detector_ready">ДЕТЕКТОР ГОТОВ</string>
+    <string name="stalker_detector_scanning">СКАНИРОВАНИЕ…</string>
+    <string name="stalker_detector_locked">АРТЕФАКТ ПОЙМАН</string>
+    <string name="stalker_detector_error">СБОЙ СИГНАЛА</string>
     <string name="summary_pref_classic_theme_only">Доступно в классической теме</string>
     <string name="title_pref_theme_palette">Цветовая палитра</string>
     <string name="theme_palette_material_you">Material You (Цвета системы)</string>

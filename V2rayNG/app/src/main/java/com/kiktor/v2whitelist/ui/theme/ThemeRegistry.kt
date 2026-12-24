@@ -1,11 +1,13 @@
 package com.kiktor.v2whitelist.ui.theme
 
 import com.kiktor.v2whitelist.core.model.theme.AppVisualTheme
+import com.kiktor.v2whitelist.ui.theme.specs.BubbleThemeSpec
 import com.kiktor.v2whitelist.ui.theme.specs.CyberpunkThemeSpec
 import com.kiktor.v2whitelist.ui.theme.specs.MedievalThemeSpec
 import com.kiktor.v2whitelist.ui.theme.specs.NewYearThemeSpec
 import com.kiktor.v2whitelist.ui.theme.specs.NothingThemeSpec
 import com.kiktor.v2whitelist.ui.theme.specs.SoulsThemeSpec
+import com.kiktor.v2whitelist.ui.theme.specs.StalkerThemeSpec
 
 /**
  * Central registry mapping [AppVisualTheme] values to their Android [AppThemeSpec].
@@ -18,7 +20,9 @@ object ThemeRegistry {
         AppVisualTheme.MEDIEVAL to MedievalThemeSpec,
         AppVisualTheme.NOTHING to NothingThemeSpec,
         AppVisualTheme.SOULS to SoulsThemeSpec,
-        AppVisualTheme.CYBERPUNK to CyberpunkThemeSpec
+        AppVisualTheme.CYBERPUNK to CyberpunkThemeSpec,
+        AppVisualTheme.STALKER to StalkerThemeSpec,
+        AppVisualTheme.BUBBLE to BubbleThemeSpec
     )
 
     fun get(theme: AppVisualTheme): AppThemeSpec = specs[theme] ?: ClassicThemeSpec

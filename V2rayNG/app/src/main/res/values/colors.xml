@@ -165,6 +165,52 @@
     <color name="cp_error">#C81E42</color>
     <color name="cp_on_error">#FFFFFF</color>
 
+    <!-- Zone / PDA (Stalker-inspired) visual theme colors -->
+    <color name="stalker_bg_deep">#141914</color>
+    <color name="stalker_surface">#1A2018</color>
+    <color name="stalker_surface_variant">#242C21</color>
+    <color name="stalker_surface_container">#1E251C</color>
+    <color name="stalker_surface_container_high">#293225</color>
+    <color name="stalker_surface_container_highest">#333E2E</color>
+    <color name="stalker_on_surface">#E5ECD6</color>
+    <color name="stalker_on_surface_variant">#B6C2A3</color>
+    <color name="stalker_primary">#9BB848</color>
+    <color name="stalker_on_primary">#101609</color>
+    <color name="stalker_primary_container">#32401A</color>
+    <color name="stalker_on_primary_container">#E2F3B2</color>
+    <color name="stalker_secondary">#D9A008</color>
+    <color name="stalker_on_secondary">#171002</color>
+    <color name="stalker_secondary_container">#3D2F0D</color>
+    <color name="stalker_on_secondary_container">#FCE29B</color>
+    <color name="stalker_tertiary">#4ADE80</color>
+    <color name="stalker_outline">#5C694C</color>
+    <color name="stalker_outline_variant">#343D2C</color>
+    <color name="stalker_error">#C83228</color>
+    <color name="stalker_on_error">#FFFFFF</color>
+
+    <!-- Bubble Glass visual theme colors -->
+    <color name="bub_bg_deep">#0B1C2E</color>
+    <color name="bub_surface">#10263D</color>
+    <color name="bub_surface_variant">#193552</color>
+    <color name="bub_surface_container">#132B45</color>
+    <color name="bub_surface_container_high">#1C3A5B</color>
+    <color name="bub_surface_container_highest">#25486E</color>
+    <color name="bub_on_surface">#EEF7FF</color>
+    <color name="bub_on_surface_variant">#B4CCE3</color>
+    <color name="bub_primary">#60C7E8</color>
+    <color name="bub_on_primary">#051622</color>
+    <color name="bub_primary_container">#13445C</color>
+    <color name="bub_on_primary_container">#D4F3FF</color>
+    <color name="bub_secondary">#B886F5</color>
+    <color name="bub_on_secondary">#1A092E</color>
+    <color name="bub_secondary_container">#351F54</color>
+    <color name="bub_on_secondary_container">#EEDBFF</color>
+    <color name="bub_tertiary">#72EFDD</color>
+    <color name="bub_outline">#456A8F</color>
+    <color name="bub_outline_variant">#244363</color>
+    <color name="bub_error">#C2294B</color>
+    <color name="bub_on_error">#FFFFFF</color>
+
     <!-- Other colors -->
     <color name="md_theme_inversePrimary">#FFFFFF</color>
     <color name="md_theme_shadow">#000000</color>

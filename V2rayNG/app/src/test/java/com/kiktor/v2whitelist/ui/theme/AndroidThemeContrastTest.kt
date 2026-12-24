@@ -19,7 +19,9 @@ class AndroidThemeContrastTest {
             AppVisualTheme.MEDIEVAL,
             AppVisualTheme.NOTHING,
             AppVisualTheme.SOULS,
-            AppVisualTheme.CYBERPUNK
+            AppVisualTheme.CYBERPUNK,
+            AppVisualTheme.STALKER,
+            AppVisualTheme.BUBBLE
         )
         val registered = ThemeRegistry.availableThemes().toSet()
         assertEquals(
@@ -43,6 +45,8 @@ class AndroidThemeContrastTest {
         checkNothingPalette("NOTHING", baseColors, failures)
         checkSoulsPalette("SOULS", baseColors, failures)
         checkCyberpunkPalette("CYBERPUNK", baseColors, failures)
+        checkStalkerPalette("STALKER", baseColors, failures)
+        checkBubblePalette("BUBBLE", baseColors, failures)
 
         if (failures.isNotEmpty()) {
             fail("WCAG AA contrast violations:\n" + failures.joinToString("\n"))
@@ -371,6 +375,114 @@ class AndroidThemeContrastTest {
             )
         )
         pairs.add("btnSwitchServer_text/btnSwitchServer_bg" to (0xFFB8F2FA.toInt() to 0xFF0E3A44.toInt()))
+
+        checkPairs(themeName, pairs, failures)
+    }
+
+    private fun checkStalkerPalette(
+        themeName: String,
+        colors: Map<String, String>,
+        failures: MutableList<String>
+    ) {
+        val bgDeep = resolveArgb("stalker_bg_deep", colors)
+        val surfaces = mapOf(
+            "stalker_bg_deep" to bgDeep,
+            "stalker_surface" to resolveArgb("stalker_surface", colors),
+            "stalker_surface_variant" to resolveArgb("stalker_surface_variant", colors),
+            "stalker_surface_container" to resolveArgb("stalker_surface_container", colors),
+            "stalker_surface_container_high" to resolveArgb("stalker_surface_container_high", colors),
+            "stalker_surface_container_highest" to resolveArgb("stalker_surface_container_highest", colors),
+            "statusCard_translucent" to ThemeContrastUtils.compositeOver(0xE01E251C.toInt(), bgDeep)
+        )
+        val onSurface = resolveArgb("stalker_on_surface", colors)
+        val onSurfaceVariant = resolveArgb("stalker_on_surface_variant", colors)
+        val primary = resolveArgb("stalker_primary", colors)
+
+        val pairs = mutableListOf<Pair<String, Pair<Int, Int>>>()
+        for ((surfName, surfArgb) in surfaces) {
+            pairs.add("stalker_on_surface/$surfName" to (onSurface to surfArgb))
+            pairs.add("stalker_on_surface_variant/$surfName" to (onSurfaceVariant to surfArgb))
+            pairs.add("stalker_primary/$surfName" to (primary to surfArgb))
+        }
+
+        pairs.add("stalker_on_primary/stalker_primary" to (resolveArgb("stalker_on_primary", colors) to primary))
+        pairs.add(
+            "stalker_on_primary_container/stalker_primary_container" to (
+                resolveArgb("stalker_on_primary_container", colors) to resolveArgb("stalker_primary_container", colors)
+            )
+        )
+        pairs.add(
+            "stalker_on_secondary/stalker_secondary" to (
+                resolveArgb("stalker_on_secondary", colors) to resolveArgb("stalker_secondary", colors)
+            )
+        )
+        pairs.add(
+            "stalker_on_secondary_container/stalker_secondary_container" to (
+                resolveArgb("stalker_on_secondary_container", colors) to resolveArgb("stalker_secondary_container", colors)
+            )
+        )
+        pairs.add(
+            "stalker_on_error/stalker_error" to (
+                resolveArgb("stalker_on_error", colors) to resolveArgb("stalker_error", colors)
+            )
+        )
+        pairs.add("btnSwitchServer_text/btnSwitchServer_bg" to (0xFFE2F3B2.toInt() to 0xFF2F3E20.toInt()))
+
+        checkPairs(themeName, pairs, failures)
+    }
+
+    private fun checkBubblePalette(
+        themeName: String,
+        colors: Map<String, String>,
+        failures: MutableList<String>
+    ) {
+        val bgDeep = resolveArgb("bub_bg_deep", colors)
+        val surfaces = mapOf(
+            "bub_bg_deep" to bgDeep,
+            "bub_surface" to resolveArgb("bub_surface", colors),
+            "bub_surface_variant" to resolveArgb("bub_surface_variant", colors),
+            "bub_surface_container" to resolveArgb("bub_surface_container", colors),
+            "bub_surface_container_high" to resolveArgb("bub_surface_container_high", colors),
+            "bub_surface_container_highest" to resolveArgb("bub_surface_container_highest", colors),
+            "statusCard_translucent" to ThemeContrastUtils.compositeOver(0x8A173654.toInt(), bgDeep)
+        )
+        val onSurface = resolveArgb("bub_on_surface", colors)
+        val onSurfaceVariant = resolveArgb("bub_on_surface_variant", colors)
+        val primary = resolveArgb("bub_primary", colors)
+
+        val pairs = mutableListOf<Pair<String, Pair<Int, Int>>>()
+        for ((surfName, surfArgb) in surfaces) {
+            pairs.add("bub_on_surface/$surfName" to (onSurface to surfArgb))
+            pairs.add("bub_on_surface_variant/$surfName" to (onSurfaceVariant to surfArgb))
+            pairs.add("bub_primary/$surfName" to (primary to surfArgb))
+        }
+
+        pairs.add("bub_on_primary/bub_primary" to (resolveArgb("bub_on_primary", colors) to primary))
+        pairs.add(
+            "bub_on_primary_container/bub_primary_container" to (
+                resolveArgb("bub_on_primary_container", colors) to resolveArgb("bub_primary_container", colors)
+            )
+        )
+        pairs.add(
+            "bub_on_secondary/bub_secondary" to (
+                resolveArgb("bub_on_secondary", colors) to resolveArgb("bub_secondary", colors)
+            )
+        )
+        pairs.add(
+            "bub_on_secondary_container/bub_secondary_container" to (
+                resolveArgb("bub_on_secondary_container", colors) to resolveArgb("bub_secondary_container", colors)
+            )
+        )
+        pairs.add(
+            "bub_on_error/bub_error" to (
+                resolveArgb("bub_on_error", colors) to resolveArgb("bub_error", colors)
+            )
+        )
+        pairs.add(
+            "btnSwitchServer_text/btnSwitchServer_bg" to (
+                0xFFE0FBFC.toInt() to ThemeContrastUtils.compositeOver(0x801C4C66.toInt(), bgDeep)
+            )
+        )
 
         checkPairs(themeName, pairs, failures)
     }

@@ -1137,4 +1137,10 @@
     <string name="visual_theme_souls">篝火</string>
     <string name="visual_theme_cyberpunk">黑客终端</string>
     <string name="souls_banner_lit">隧道已点燃</string>
+    <string name="visual_theme_stalker">禁区 / PDA</string>
+    <string name="visual_theme_bubble">气泡玻璃</string>
+    <string name="stalker_detector_ready">探测器就绪</string>
+    <string name="stalker_detector_scanning">扫描中…</string>
+    <string name="stalker_detector_locked">已锁定神器</string>
+    <string name="stalker_detector_error">信号中断</string>
 </resources>

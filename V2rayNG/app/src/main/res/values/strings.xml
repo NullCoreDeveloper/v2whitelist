@@ -859,6 +859,12 @@
     <string name="visual_theme_souls">Bonfire</string>
     <string name="visual_theme_cyberpunk">Netrunner</string>
     <string name="souls_banner_lit">TUNNEL LIT</string>
+    <string name="visual_theme_stalker">Zone / PDA</string>
+    <string name="visual_theme_bubble">Bubble Glass</string>
+    <string name="stalker_detector_ready">DETECTOR READY</string>
+    <string name="stalker_detector_scanning">SCANNING…</string>
+    <string name="stalker_detector_locked">ARTIFACT LOCKED</string>
+    <string name="stalker_detector_error">SIGNAL LOST</string>
     <string name="summary_pref_classic_theme_only">Available in the Classic theme</string>
     <string name="title_pref_theme_palette">Color Palette</string>
     <string name="theme_palette_material_you">Material You (Dynamic Colors)</string>

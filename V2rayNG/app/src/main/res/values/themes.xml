@@ -266,4 +266,75 @@
         <item name="android:windowLightNavigationBar" tools:targetApi="27">false</item>
     </style>
 
+    <!-- Zone / PDA (Stalker-inspired) Theme Overlay -->
+    <style name="ThemeOverlay.App.Stalker" parent="">
+        <item name="colorPrimary">@color/stalker_primary</item>
+        <item name="colorOnPrimary">@color/stalker_on_primary</item>
+        <item name="colorPrimaryContainer">@color/stalker_primary_container</item>
+        <item name="colorOnPrimaryContainer">@color/stalker_on_primary_container</item>
+        <item name="colorSecondary">@color/stalker_secondary</item>
+        <item name="colorOnSecondary">@color/stalker_on_secondary</item>
+        <item name="colorSecondaryContainer">@color/stalker_secondary_container</item>
+        <item name="colorOnSecondaryContainer">@color/stalker_on_secondary_container</item>
+        <item name="colorTertiary">@color/stalker_tertiary</item>
+        <item name="colorError">@color/stalker_error</item>
+        <item name="colorOnError">@color/stalker_on_error</item>
+        <item name="android:colorBackground">@color/stalker_bg_deep</item>
+        <item name="colorOnBackground">@color/stalker_on_surface</item>
+        <item name="colorSurface">@color/stalker_surface</item>
+        <item name="colorOnSurface">@color/stalker_on_surface</item>
+        <item name="colorSurfaceVariant">@color/stalker_surface_variant</item>
+        <item name="colorOnSurfaceVariant">@color/stalker_on_surface_variant</item>
+        <item name="colorSurfaceContainer">@color/stalker_surface_container</item>
+        <item name="colorSurfaceContainerHigh">@color/stalker_surface_container_high</item>
+        <item name="colorSurfaceContainerHighest">@color/stalker_surface_container_highest</item>
+        <item name="colorSurfaceContainerLow">@color/stalker_bg_deep</item>
+        <item name="colorSurfaceContainerLowest">@color/stalker_bg_deep</item>
+        <item name="colorOutline">@color/stalker_outline</item>
+        <item name="colorOutlineVariant">@color/stalker_outline_variant</item>
+        <item name="android:windowBackground">@color/stalker_bg_deep</item>
+        <item name="android:statusBarColor">@color/stalker_bg_deep</item>
+        <item name="android:navigationBarColor">@color/stalker_bg_deep</item>
+        <item name="android:textColorPrimary">@color/stalker_on_surface</item>
+        <item name="android:textColorSecondary">@color/stalker_on_surface_variant</item>
+        <item name="android:fontFamily">monospace</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="27">false</item>
+    </style>
+
+    <!-- Bubble Glass Theme Overlay -->
+    <style name="ThemeOverlay.App.Bubble" parent="">
+        <item name="colorPrimary">@color/bub_primary</item>
+        <item name="colorOnPrimary">@color/bub_on_primary</item>
+        <item name="colorPrimaryContainer">@color/bub_primary_container</item>
+        <item name="colorOnPrimaryContainer">@color/bub_on_primary_container</item>
+        <item name="colorSecondary">@color/bub_secondary</item>
+        <item name="colorOnSecondary">@color/bub_on_secondary</item>
+        <item name="colorSecondaryContainer">@color/bub_secondary_container</item>
+        <item name="colorOnSecondaryContainer">@color/bub_on_secondary_container</item>
+        <item name="colorTertiary">@color/bub_tertiary</item>
+        <item name="colorError">@color/bub_error</item>
+        <item name="colorOnError">@color/bub_on_error</item>
+        <item name="android:colorBackground">@color/bub_bg_deep</item>
+        <item name="colorOnBackground">@color/bub_on_surface</item>
+        <item name="colorSurface">@color/bub_surface</item>
+        <item name="colorOnSurface">@color/bub_on_surface</item>
+        <item name="colorSurfaceVariant">@color/bub_surface_variant</item>
+        <item name="colorOnSurfaceVariant">@color/bub_on_surface_variant</item>
+        <item name="colorSurfaceContainer">@color/bub_surface_container</item>
+        <item name="colorSurfaceContainerHigh">@color/bub_surface_container_high</item>
+        <item name="colorSurfaceContainerHighest">@color/bub_surface_container_highest</item>
+        <item name="colorSurfaceContainerLow">@color/bub_bg_deep</item>
+        <item name="colorSurfaceContainerLowest">@color/bub_bg_deep</item>
+        <item name="colorOutline">@color/bub_outline</item>
+        <item name="colorOutlineVariant">@color/bub_outline_variant</item>
+        <item name="android:windowBackground">@color/bub_bg_deep</item>
+        <item name="android:statusBarColor">@color/bub_bg_deep</item>
+        <item name="android:navigationBarColor">@color/bub_bg_deep</item>
+        <item name="android:textColorPrimary">@color/bub_on_surface</item>
+        <item name="android:textColorSecondary">@color/bub_on_surface_variant</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="27">false</item>
+    </style>
+
 </resources>

@@ -1133,4 +1133,10 @@
     <string name="visual_theme_souls">آتشگاه</string>
     <string name="visual_theme_cyberpunk">نت‌رانر</string>
     <string name="souls_banner_lit">تونل روشن شد</string>
+    <string name="visual_theme_stalker">منطقه / PDA</string>
+    <string name="visual_theme_bubble">شیشه حبابی</string>
+    <string name="stalker_detector_ready">آشکارساز آماده</string>
+    <string name="stalker_detector_scanning">در حال اسکن…</string>
+    <string name="stalker_detector_locked">آرتیفکت قفل شد</string>
+    <string name="stalker_detector_error">قطع سیگنال</string>
 </resources>
