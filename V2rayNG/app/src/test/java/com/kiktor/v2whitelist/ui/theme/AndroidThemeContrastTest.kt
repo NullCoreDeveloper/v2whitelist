@@ -13,7 +13,7 @@ class AndroidThemeContrastTest {
 
     @Test
     fun testAllRegisteredThemesCoveredInContrastAudit() {
-        val audited = setOf(AppVisualTheme.CLASSIC, AppVisualTheme.NEW_YEAR)
+        val audited = setOf(AppVisualTheme.CLASSIC, AppVisualTheme.NEW_YEAR, AppVisualTheme.MEDIEVAL)
         val registered = ThemeRegistry.availableThemes().toSet()
         assertEquals(
             "Update AndroidThemeContrastTest when registering a new theme in ThemeRegistry",
@@ -32,6 +32,7 @@ class AndroidThemeContrastTest {
         checkMaterialPalette("CLASSIC_DARK", nightColors, failures)
         checkAmoledPalette("CLASSIC_AMOLED", nightColors, failures)
         checkNewYearPalette("NEW_YEAR", baseColors, failures)
+        checkMedievalPalette("MEDIEVAL", baseColors, failures)
 
         if (failures.isNotEmpty()) {
             fail("WCAG AA contrast violations:\n" + failures.joinToString("\n"))
@@ -156,6 +157,57 @@ class AndroidThemeContrastTest {
         pairs.add(
             "btnSwitchServer_text/btnSwitchServer_bg" to (
                 0xFFE8F5E9.toInt() to ThemeContrastUtils.compositeOver(0x5C2E7D32, bgDeep)
+            )
+        )
+
+        checkPairs(themeName, pairs, failures)
+    }
+
+    private fun checkMedievalPalette(
+        themeName: String,
+        colors: Map<String, String>,
+        failures: MutableList<String>
+    ) {
+        val bgDeep = resolveArgb("med_bg_deep", colors)
+        val surfaces = mapOf(
+            "med_bg_deep" to bgDeep,
+            "med_surface" to resolveArgb("med_surface", colors),
+            "med_surface_variant" to resolveArgb("med_surface_variant", colors),
+            "med_surface_container" to resolveArgb("med_surface_container", colors),
+            "med_surface_container_high" to resolveArgb("med_surface_container_high", colors),
+            "med_surface_container_highest" to resolveArgb("med_surface_container_highest", colors),
+            "statusCard_translucent" to ThemeContrastUtils.compositeOver(0xD9241E1A.toInt(), bgDeep)
+        )
+        val onSurface = resolveArgb("med_on_surface", colors)
+        val onSurfaceVariant = resolveArgb("med_on_surface_variant", colors)
+        val primary = resolveArgb("med_primary", colors)
+
+        val pairs = mutableListOf<Pair<String, Pair<Int, Int>>>()
+        for ((surfName, surfArgb) in surfaces) {
+            pairs.add("med_on_surface/$surfName" to (onSurface to surfArgb))
+            pairs.add("med_on_surface_variant/$surfName" to (onSurfaceVariant to surfArgb))
+            pairs.add("med_primary/$surfName" to (primary to surfArgb))
+        }
+
+        pairs.add("med_on_primary/med_primary" to (resolveArgb("med_on_primary", colors) to primary))
+        pairs.add(
+            "med_on_primary_container/med_primary_container" to (
+                resolveArgb("med_on_primary_container", colors) to resolveArgb("med_primary_container", colors)
+            )
+        )
+        pairs.add(
+            "med_on_secondary/med_secondary" to (
+                resolveArgb("med_on_secondary", colors) to resolveArgb("med_secondary", colors)
+            )
+        )
+        pairs.add(
+            "med_on_secondary_container/med_secondary_container" to (
+                resolveArgb("med_on_secondary_container", colors) to resolveArgb("med_secondary_container", colors)
+            )
+        )
+        pairs.add(
+            "btnSwitchServer_text/btnSwitchServer_bg" to (
+                0xFFECFDF5.toInt() to ThemeContrastUtils.compositeOver(0x66166534, bgDeep)
             )
         )
 

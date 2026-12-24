@@ -77,6 +77,27 @@
     <color name="ny_outline">#476687</color>
     <color name="ny_outline_variant">#23415F</color>
 
+    <!-- Medieval visual theme colors -->
+    <color name="med_bg_deep">#181412</color>
+    <color name="med_surface">#211B18</color>
+    <color name="med_surface_variant">#2D2520</color>
+    <color name="med_surface_container">#241E1A</color>
+    <color name="med_surface_container_high">#2F2722</color>
+    <color name="med_surface_container_highest">#3A302A</color>
+    <color name="med_on_surface">#F5EFE6</color>
+    <color name="med_on_surface_variant">#D4C3AE</color>
+    <color name="med_primary">#E5A93C</color>
+    <color name="med_on_primary">#1A1205</color>
+    <color name="med_primary_container">#4A3418</color>
+    <color name="med_on_primary_container">#FDE6B0</color>
+    <color name="med_secondary">#8D321B</color>
+    <color name="med_on_secondary">#FFFFFF</color>
+    <color name="med_secondary_container">#3B2820</color>
+    <color name="med_on_secondary_container">#FDE0B2</color>
+    <color name="med_tertiary">#4ADE80</color>
+    <color name="med_outline">#78685B</color>
+    <color name="med_outline_variant">#4A3E35</color>
+
     <!-- Other colors -->
     <color name="md_theme_inversePrimary">#FFFFFF</color>
     <color name="md_theme_shadow">#000000</color>

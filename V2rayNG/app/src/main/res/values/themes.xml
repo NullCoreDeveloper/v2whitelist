@@ -127,4 +127,37 @@
         <item name="android:windowLightNavigationBar" tools:targetApi="27">false</item>
     </style>
 
+    <!-- Medieval Siege Theme Overlay -->
+    <style name="ThemeOverlay.App.Medieval" parent="">
+        <item name="colorPrimary">@color/med_primary</item>
+        <item name="colorOnPrimary">@color/med_on_primary</item>
+        <item name="colorPrimaryContainer">@color/med_primary_container</item>
+        <item name="colorOnPrimaryContainer">@color/med_on_primary_container</item>
+        <item name="colorSecondary">@color/med_secondary</item>
+        <item name="colorOnSecondary">@color/med_on_secondary</item>
+        <item name="colorSecondaryContainer">@color/med_secondary_container</item>
+        <item name="colorOnSecondaryContainer">@color/med_on_secondary_container</item>
+        <item name="colorTertiary">@color/med_tertiary</item>
+        <item name="android:colorBackground">@color/med_bg_deep</item>
+        <item name="colorOnBackground">@color/med_on_surface</item>
+        <item name="colorSurface">@color/med_surface</item>
+        <item name="colorOnSurface">@color/med_on_surface</item>
+        <item name="colorSurfaceVariant">@color/med_surface_variant</item>
+        <item name="colorOnSurfaceVariant">@color/med_on_surface_variant</item>
+        <item name="colorSurfaceContainer">@color/med_surface_container</item>
+        <item name="colorSurfaceContainerHigh">@color/med_surface_container_high</item>
+        <item name="colorSurfaceContainerHighest">@color/med_surface_container_highest</item>
+        <item name="colorSurfaceContainerLow">@color/med_bg_deep</item>
+        <item name="colorSurfaceContainerLowest">@color/med_bg_deep</item>
+        <item name="colorOutline">@color/med_outline</item>
+        <item name="colorOutlineVariant">@color/med_outline_variant</item>
+        <item name="android:windowBackground">@color/med_bg_deep</item>
+        <item name="android:statusBarColor">@color/med_bg_deep</item>
+        <item name="android:navigationBarColor">@color/med_bg_deep</item>
+        <item name="android:textColorPrimary">@color/med_on_surface</item>
+        <item name="android:textColorSecondary">@color/med_on_surface_variant</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="27">false</item>
+    </style>
+
 </resources>

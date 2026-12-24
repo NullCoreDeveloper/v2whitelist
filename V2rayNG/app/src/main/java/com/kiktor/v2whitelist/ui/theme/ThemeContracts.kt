@@ -2,6 +2,7 @@ package com.kiktor.v2whitelist.ui.theme
 
 import android.content.Context
 import android.graphics.Canvas
+import androidx.annotation.StringRes
 import androidx.annotation.StyleRes
 import com.kiktor.v2whitelist.core.model.theme.AppVisualTheme
 import com.kiktor.v2whitelist.core.model.theme.ConnectVisualState
@@ -40,6 +41,9 @@ interface ThemeHeroRenderer {
  */
 interface AppThemeSpec {
     val theme: AppVisualTheme
+
+    @get:StringRes
+    val titleRes: Int
 
     @get:StyleRes
     val themeOverlayRes: Int?

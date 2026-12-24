@@ -197,11 +197,8 @@ class AppearanceActivity : BaseActivity() {
             updateVisualThemeDependencies(currentTheme)
         }
 
-        private fun getVisualThemeLabel(theme: AppVisualTheme): String = when (theme) {
-            AppVisualTheme.CLASSIC -> getString(R.string.visual_theme_classic)
-            AppVisualTheme.NEW_YEAR -> getString(R.string.visual_theme_new_year)
-            else -> theme.id
-        }
+        private fun getVisualThemeLabel(theme: AppVisualTheme): String =
+            getString(ThemeRegistry.get(theme).titleRes)
 
         private fun initSummaries() {
             findPreference<ListPreference>(AppConfig.PREF_VISUAL_THEME)?.let { lp ->

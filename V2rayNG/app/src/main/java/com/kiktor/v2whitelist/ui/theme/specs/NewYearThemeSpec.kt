@@ -31,6 +31,7 @@ import kotlin.random.Random
  */
 object NewYearThemeSpec : AppThemeSpec {
     override val theme: AppVisualTheme = AppVisualTheme.NEW_YEAR
+    override val titleRes: Int = R.string.visual_theme_new_year
     override val themeOverlayRes: Int = R.style.ThemeOverlay_App_NewYear
     override val prefersDarkSystemBars: Boolean = true
     override val usesCustomHero: Boolean = true
@@ -53,10 +54,10 @@ object NewYearThemeSpec : AppThemeSpec {
         binding.statusCard.strokeWidth = oneDp
         binding.statusCard.strokeColor = 0x47FFD54F
 
-        binding.btnOpenServerList.backgroundTintList = ColorStateList.valueOf(0x33FFD54F)
-        binding.btnOpenServerList.iconTint = ColorStateList.valueOf(0xFFFFD54F.toInt())
+        binding.btnOpenServerList.backgroundTintList = ColorStateList.valueOf(0x28FFFFFF)
+        binding.btnOpenServerList.iconTint = ColorStateList.valueOf(0xFFF8FAFC.toInt())
         binding.btnOpenServerList.strokeWidth = oneDp
-        binding.btnOpenServerList.strokeColor = ColorStateList.valueOf(0x59FFD54F)
+        binding.btnOpenServerList.strokeColor = ColorStateList.valueOf(0x4DFFFFFF)
 
         binding.btnSwitchServer.backgroundTintList = ColorStateList.valueOf(0x5C2E7D32)
         binding.btnSwitchServer.setTextColor(0xFFE8F5E9.toInt())
