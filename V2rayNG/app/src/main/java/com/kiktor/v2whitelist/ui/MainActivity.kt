@@ -78,7 +78,14 @@ class MainActivity : HelperBaseActivity() {
     private var isShowingError = false
     private var watchdogJob: Job? = null
     private var resumeSyncJob: Job? = null
-    private var pendingInstallApkFile: java.io.File? = null
+
+    private val appUpdater: MainAppUpdater by lazy {
+        MainAppUpdater(
+            activity = this,
+            onConnectButtonEnabledChanged = { enabled -> binding.btnBigConnect.isEnabled = enabled },
+            onRequestInstallPermission = { intent -> requestInstallPackagesPermission.launch(intent) }
+        )
+    }
 
     private fun cancelWatchdog() {
         watchdogJob?.cancel()
@@ -93,17 +100,7 @@ class MainActivity : HelperBaseActivity() {
     private var activeModeBottomSheet: ModeSettingsBottomSheet? = null
 
     private val requestInstallPackagesPermission = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        val pendingFile = pendingInstallApkFile
-        if (pendingFile != null && pendingFile.exists()) {
-            val canInstall = android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.O ||
-                packageManager.canRequestPackageInstalls()
-            if (canInstall) {
-                pendingInstallApkFile = null
-                installApk(pendingFile)
-            } else {
-                toast(R.string.update_install_permission_required)
-            }
-        }
+        appUpdater.onInstallPermissionResult()
     }
 
     private val serviceCheckLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -300,7 +297,7 @@ class MainActivity : HelperBaseActivity() {
         }
         
         checkBatteryOptimization()
-        checkAppUpdate()
+        appUpdater.checkAppUpdate()
 
         // Периодически обновляем отображение прошедшего времени ("прошло X мин") пока экран активен
         lifecycleScope.launch {
@@ -320,145 +317,6 @@ class MainActivity : HelperBaseActivity() {
             else -> getString(R.string.mode_option_auto)
         }
         binding.btnModeQuick.text = getString(R.string.btn_mode_label, label)
-    }
-
-    private fun checkAppUpdate() {
-        val policy = com.kiktor.v2whitelist.handler.NetworkControlManager.getPolicy()
-        if (!policy.appUpdateCheckEnabled || !policy.appUpdateCheckOnStartup) return
-        
-        val includePreRelease = com.kiktor.v2whitelist.handler.MmkvManager.decodeSettingsBool(AppConfig.PREF_CHECK_UPDATE_PRE_RELEASE, false)
-        
-        lifecycleScope.launch {
-            try {
-                val result = com.kiktor.v2whitelist.handler.UpdateCheckerManager.checkForUpdate(includePreRelease)
-                if (result.hasUpdate && !result.downloadUrl.isNullOrEmpty()) {
-                    showUpdateNotification(result)
-                }
-            } catch (e: Exception) {
-                Log.d(AppConfig.TAG, "Auto update check failed: ${e.message}")
-            }
-        }
-    }
-
-    private fun showUpdateNotification(result: com.kiktor.v2whitelist.dto.CheckUpdateResult) {
-        if (isUpdateInteractionActive || isFinishing || isDestroyed) return
-        isUpdateInteractionActive = true
-        binding.btnBigConnect.isEnabled = false
-
-        val dialogView = layoutInflater.inflate(R.layout.layout_update_dialog, null)
-        val tvTitle = dialogView.findViewById<android.widget.TextView>(R.id.tv_update_title)
-        val tvToggle = dialogView.findViewById<android.widget.TextView>(R.id.tv_update_changelog_toggle)
-        val scrollChangelog = dialogView.findViewById<android.view.View>(R.id.scroll_changelog)
-        val tvChangelog = dialogView.findViewById<android.widget.TextView>(R.id.tv_update_changelog)
-
-        tvTitle.text = getString(R.string.update_new_version_found, result.latestVersion)
-        com.kiktor.v2whitelist.util.MarkdownUtil.applyToTextView(tvChangelog, result.releaseNotes)
-
-        var isExpanded = false
-        tvToggle.setOnClickListener {
-            isExpanded = !isExpanded
-            scrollChangelog.visibility = if (isExpanded) android.view.View.VISIBLE else android.view.View.GONE
-            tvToggle.text = if (isExpanded) getString(R.string.changelog_hide) else getString(R.string.changelog_show)
-        }
-
-        var startingDownload = false
-        val dialog = androidx.appcompat.app.AlertDialog.Builder(this)
-            .setView(dialogView)
-            .setCancelable(false)
-            .setPositiveButton(R.string.update_now) { _, _ ->
-                if (result.downloadUrl != null) {
-                    startingDownload = true
-                    downloadAndInstall(result)
-                }
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .create()
-        dialog.setCanceledOnTouchOutside(false)
-        dialog.setOnDismissListener {
-            if (!startingDownload) {
-                isUpdateInteractionActive = false
-                binding.btnBigConnect.isEnabled = true
-            }
-        }
-        dialog.show()
-    }
-
-    private fun downloadAndInstall(result: com.kiktor.v2whitelist.dto.CheckUpdateResult) {
-        isUpdateInteractionActive = true
-        binding.btnBigConnect.isEnabled = false
-        val progressBar = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
-            max = 100
-            val pad = (24 * resources.displayMetrics.density).toInt()
-            setPadding(pad, pad, pad, pad)
-        }
-        val progressDialog = androidx.appcompat.app.AlertDialog.Builder(this)
-            .setTitle(R.string.title_downloading_update)
-            .setView(progressBar)
-            .setCancelable(false)
-            .create()
-        progressDialog.show()
-
-        lifecycleScope.launch {
-            try {
-                val apkFile = com.kiktor.v2whitelist.handler.UpdateCheckerManager.downloadApk(this@MainActivity, result.downloadUrl!!) { progress ->
-                    runOnUiThread {
-                        progressBar.progress = progress
-                    }
-                }
-                progressDialog.dismiss()
-                if (apkFile != null && apkFile.exists()) {
-                    toast(R.string.update_verifying_signature)
-                    val isValid = com.kiktor.v2whitelist.handler.UpdateCheckerManager.verifyDownloadedUpdate(
-                        this@MainActivity,
-                        apkFile,
-                        result.checksumUrl,
-                        result.apkFileName
-                    )
-                    if (!isValid) {
-                        apkFile.delete()
-                        toast(R.string.update_signature_failed)
-                        return@launch
-                    }
-                    installApk(apkFile)
-                } else {
-                    toast(R.string.update_failed_download)
-                }
-            } catch (e: Exception) {
-                progressDialog.dismiss()
-                Log.e(AppConfig.TAG, "Update failed: ${e.message}")
-                toast(e.message ?: getString(R.string.update_failed_download))
-            } finally {
-                isUpdateInteractionActive = false
-                binding.btnBigConnect.isEnabled = true
-            }
-        }
-    }
-
-    private fun installApk(apkFile: java.io.File) {
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
-            pendingInstallApkFile = apkFile
-            toast(R.string.update_install_permission_required)
-            val permIntent = Intent(
-                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                Uri.parse("package:$packageName")
-            )
-            requestInstallPackagesPermission.launch(permIntent)
-            return
-        }
-        try {
-            val intent = Intent(Intent.ACTION_VIEW)
-            val apkUri = androidx.core.content.FileProvider.getUriForFile(
-                this,
-                "${com.kiktor.v2whitelist.BuildConfig.APPLICATION_ID}.cache",
-                apkFile
-            )
-            intent.setDataAndType(apkUri, "application/vnd.android.package-archive")
-            intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION
-            startActivity(intent)
-        } catch (e: Exception) {
-            Log.e(AppConfig.TAG, "Failed to start install intent: ${e.message}")
-            toast(R.string.update_failed_installer)
-        }
     }
 
     private fun handleUpdateSubscription() {
@@ -618,10 +476,8 @@ class MainActivity : HelperBaseActivity() {
         mainViewModel.initAssets(assets)
     }
 
-    private var isUpdateInteractionActive = false
-
     private fun handleConnectAction() {
-        if (isUpdateInteractionActive) return
+        if (appUpdater.isInteractionActive) return
         if (com.kiktor.v2whitelist.handler.MmkvManager.decodeSettingsBool(AppConfig.PREF_PREMIUM_HAPTIC, true)) {
             binding.btnBigConnect.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
         }
