@@ -218,6 +218,7 @@ interface AppStrings {
     val visualThemeClassic: String
     val visualThemeNewYear: String
     val visualThemeMedieval: String
+    val visualThemeNothing: String
     val visualThemeClassicOnlyHint: String
     val themeCardTitle: String
     val themeCardDesc: String
@@ -887,6 +888,7 @@ object StringsRu : AppStrings {
     override val visualThemeClassic: String = "Классический"
     override val visualThemeNewYear: String = "Новогодний"
     override val visualThemeMedieval: String = "Средневековье"
+    override val visualThemeNothing: String = "Nothing"
     override val visualThemeClassicOnlyHint: String = "Доступно в классической теме"
     override val themeCardTitle: String = "Тема интерфейса"
     override val themeCardDesc: String = "Выберите режим отображения интерфейса:"
@@ -1541,6 +1543,7 @@ object StringsEn : AppStrings {
     override val visualThemeClassic: String = "Classic"
     override val visualThemeNewYear: String = "New Year"
     override val visualThemeMedieval: String = "Medieval"
+    override val visualThemeNothing: String = "Nothing"
     override val visualThemeClassicOnlyHint: String = "Available in the Classic theme"
     override val themeCardTitle: String = "Interface Theme"
     override val themeCardDesc: String = "Choose interface appearance mode:"
@@ -2195,6 +2198,7 @@ object StringsZh : AppStrings {
     override val visualThemeClassic: String = "经典"
     override val visualThemeNewYear: String = "新年"
     override val visualThemeMedieval: String = "中世纪"
+    override val visualThemeNothing: String = "Nothing"
     override val visualThemeClassicOnlyHint: String = "仅在经典主题下可用"
     override val themeCardTitle: String = "界面主题"
     override val themeCardDesc: String = "选择应用显示模式："
@@ -2792,6 +2796,7 @@ object StringsFa : AppStrings {
     override val visualThemeClassic: String = "کلاسیک"
     override val visualThemeNewYear: String = "سال نو"
     override val visualThemeMedieval: String = "قرون وسطی"
+    override val visualThemeNothing: String = "Nothing"
     override val visualThemeClassicOnlyHint: String = "فقط در پوسته کلاسیک در دسترس است"
     override val themeCardTitle: String = "پوسته برنامه"
     override val themeCardDesc: String = "انتخاب حالت نمایش رابط کاربری:"
