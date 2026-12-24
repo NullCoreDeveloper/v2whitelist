@@ -1,0 +1,220 @@
+package com.kiktor.v2whitelist.ui.theme
+
+import com.kiktor.v2whitelist.core.model.theme.AppVisualTheme
+import com.kiktor.v2whitelist.core.model.theme.ThemeContrastUtils
+import org.junit.Assert.assertEquals
+import org.junit.Assert.fail
+import org.junit.Test
+import org.w3c.dom.Element
+import java.io.File
+import javax.xml.parsers.DocumentBuilderFactory
+
+class AndroidThemeContrastTest {
+
+    @Test
+    fun testAllRegisteredThemesCoveredInContrastAudit() {
+        val audited = setOf(AppVisualTheme.CLASSIC, AppVisualTheme.NEW_YEAR)
+        val registered = ThemeRegistry.availableThemes().toSet()
+        assertEquals(
+            "Update AndroidThemeContrastTest when registering a new theme in ThemeRegistry",
+            audited,
+            registered
+        )
+    }
+
+    @Test
+    fun testAndroidColorPalettesMeetWcagAA() {
+        val baseColors = parseColorsXml(resolveResFile("src/main/res/values/colors.xml"))
+        val nightColors = baseColors + parseColorsXml(resolveResFile("src/main/res/values-night/colors.xml"))
+        val failures = mutableListOf<String>()
+
+        checkMaterialPalette("CLASSIC_LIGHT", baseColors, failures)
+        checkMaterialPalette("CLASSIC_DARK", nightColors, failures)
+        checkAmoledPalette("CLASSIC_AMOLED", nightColors, failures)
+        checkNewYearPalette("NEW_YEAR", baseColors, failures)
+
+        if (failures.isNotEmpty()) {
+            fail("WCAG AA contrast violations:\n" + failures.joinToString("\n"))
+        }
+    }
+
+    private fun checkMaterialPalette(
+        themeName: String,
+        colors: Map<String, String>,
+        failures: MutableList<String>
+    ) {
+        val bg = resolveArgb("md_theme_background", colors)
+        val surface = resolveArgb("md_theme_surface", colors)
+        val surfaceVariant = resolveArgb("md_theme_surfaceVariant", colors)
+        val onBg = resolveArgb("md_theme_onBackground", colors)
+        val onSurface = resolveArgb("md_theme_onSurface", colors)
+        val onSurfaceVariant = resolveArgb("md_theme_onSurfaceVariant", colors)
+        val primary = resolveArgb("md_theme_primary", colors)
+
+        val pairs = listOf(
+            "onBackground/background" to (onBg to bg),
+            "onSurface/background" to (onSurface to bg),
+            "onSurface/surface" to (onSurface to surface),
+            "onSurface/surfaceVariant" to (onSurface to surfaceVariant),
+            "onSurfaceVariant/background" to (onSurfaceVariant to bg),
+            "onSurfaceVariant/surface" to (onSurfaceVariant to surface),
+            "onSurfaceVariant/surfaceVariant" to (onSurfaceVariant to surfaceVariant),
+            "primary/background" to (primary to bg),
+            "primary/surface" to (primary to surface),
+            "primary/surfaceVariant" to (primary to surfaceVariant),
+            "onPrimary/primary" to (resolveArgb("md_theme_onPrimary", colors) to primary),
+            "onPrimaryContainer/primaryContainer" to (
+                resolveArgb("md_theme_onPrimaryContainer", colors) to resolveArgb("md_theme_primaryContainer", colors)
+            ),
+            "onSecondaryContainer/secondaryContainer" to (
+                resolveArgb("md_theme_onSecondaryContainer", colors) to resolveArgb("md_theme_secondaryContainer", colors)
+            ),
+            "onTertiaryContainer/tertiaryContainer" to (
+                resolveArgb("md_theme_onTertiaryContainer", colors) to resolveArgb("md_theme_tertiaryContainer", colors)
+            ),
+            "onError/error" to (resolveArgb("md_theme_onError", colors) to resolveArgb("md_theme_error", colors)),
+            "onErrorContainer/errorContainer" to (
+                resolveArgb("md_theme_onErrorContainer", colors) to resolveArgb("md_theme_errorContainer", colors)
+            )
+        )
+
+        checkPairs(themeName, pairs, failures)
+    }
+
+    private fun checkAmoledPalette(
+        themeName: String,
+        colors: Map<String, String>,
+        failures: MutableList<String>
+    ) {
+        val amoledSurfaces = listOf(
+            "color_amoled_black",
+            "color_amoled_surface_container",
+            "color_amoled_surface_container_high",
+            "color_amoled_surface_container_highest",
+            "color_amoled_surface_variant"
+        )
+        val onBg = resolveArgb("md_theme_onBackground", colors)
+        val onSurface = resolveArgb("md_theme_onSurface", colors)
+        val onSurfaceVariant = resolveArgb("md_theme_onSurfaceVariant", colors)
+        val primary = resolveArgb("md_theme_primary", colors)
+
+        val pairs = mutableListOf(
+            "onBackground/color_amoled_black" to (onBg to resolveArgb("color_amoled_black", colors))
+        )
+        for (surfName in amoledSurfaces) {
+            val surf = resolveArgb(surfName, colors)
+            pairs.add("onSurface/$surfName" to (onSurface to surf))
+            pairs.add("onSurfaceVariant/$surfName" to (onSurfaceVariant to surf))
+            pairs.add("primary/$surfName" to (primary to surf))
+        }
+
+        checkPairs(themeName, pairs, failures)
+    }
+
+    private fun checkNewYearPalette(
+        themeName: String,
+        colors: Map<String, String>,
+        failures: MutableList<String>
+    ) {
+        val bgDeep = resolveArgb("ny_bg_deep", colors)
+        val surfaces = mapOf(
+            "ny_bg_deep" to bgDeep,
+            "ny_surface" to resolveArgb("ny_surface", colors),
+            "ny_surface_variant" to resolveArgb("ny_surface_variant", colors),
+            "ny_surface_container" to resolveArgb("ny_surface_container", colors),
+            "ny_surface_container_high" to resolveArgb("ny_surface_container_high", colors),
+            "ny_surface_container_highest" to resolveArgb("ny_surface_container_highest", colors),
+            "statusCard_translucent" to ThemeContrastUtils.compositeOver(0xBF10263D.toInt(), bgDeep)
+        )
+        val onSurface = resolveArgb("ny_on_surface", colors)
+        val onSurfaceVariant = resolveArgb("ny_on_surface_variant", colors)
+        val primary = resolveArgb("ny_primary", colors)
+
+        val pairs = mutableListOf<Pair<String, Pair<Int, Int>>>()
+        for ((surfName, surfArgb) in surfaces) {
+            pairs.add("ny_on_surface/$surfName" to (onSurface to surfArgb))
+            pairs.add("ny_on_surface_variant/$surfName" to (onSurfaceVariant to surfArgb))
+            pairs.add("ny_primary/$surfName" to (primary to surfArgb))
+        }
+
+        pairs.add("ny_on_primary/ny_primary" to (resolveArgb("ny_on_primary", colors) to primary))
+        pairs.add(
+            "ny_on_primary_container/ny_primary_container" to (
+                resolveArgb("ny_on_primary_container", colors) to resolveArgb("ny_primary_container", colors)
+            )
+        )
+        pairs.add(
+            "ny_on_secondary/ny_secondary" to (
+                resolveArgb("ny_on_secondary", colors) to resolveArgb("ny_secondary", colors)
+            )
+        )
+        pairs.add(
+            "ny_on_secondary_container/ny_secondary_container" to (
+                resolveArgb("ny_on_secondary_container", colors) to resolveArgb("ny_secondary_container", colors)
+            )
+        )
+        pairs.add(
+            "btnSwitchServer_text/btnSwitchServer_bg" to (
+                0xFFE8F5E9.toInt() to ThemeContrastUtils.compositeOver(0x5C2E7D32, bgDeep)
+            )
+        )
+
+        checkPairs(themeName, pairs, failures)
+    }
+
+    private fun checkPairs(
+        themeName: String,
+        pairs: List<Pair<String, Pair<Int, Int>>>,
+        failures: MutableList<String>
+    ) {
+        for ((pairName, pairColors) in pairs) {
+            val failure = ThemeContrastUtils.checkPair(
+                themeName = themeName,
+                pairName = pairName,
+                foregroundArgb = pairColors.first,
+                backgroundArgb = pairColors.second,
+                minRatio = ThemeContrastUtils.WCAG_AA_NORMAL_TEXT
+            )
+            if (failure != null) {
+                failures.add(failure)
+            }
+        }
+    }
+
+    private fun resolveResFile(relativePath: String): File {
+        val direct = File(relativePath)
+        if (direct.exists()) return direct
+        val fromRoot = File("app/$relativePath")
+        if (fromRoot.exists()) return fromRoot
+        error("Could not find resource file: $relativePath (cwd=${File(".").absolutePath})")
+    }
+
+    private fun parseColorsXml(file: File): Map<String, String> {
+        val doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(file)
+        val nodes = doc.getElementsByTagName("color")
+        val map = LinkedHashMap<String, String>()
+        for (i in 0 until nodes.length) {
+            val element = nodes.item(i) as? Element ?: continue
+            val name = element.getAttribute("name").trim()
+            val value = element.textContent.trim()
+            if (name.isNotEmpty() && value.isNotEmpty()) {
+                map[name] = value
+            }
+        }
+        return map
+    }
+
+    private fun resolveArgb(name: String, colors: Map<String, String>, depth: Int = 0): Int {
+        require(depth < 8) { "Circular @color reference involving $name" }
+        val raw = colors[name] ?: error("Color '$name' not found in colors.xml")
+        if (raw.startsWith("@color/")) {
+            return resolveArgb(raw.removePrefix("@color/"), colors, depth + 1)
+        }
+        val hex = raw.removePrefix("#")
+        return when (hex.length) {
+            6 -> (0xFF000000L or hex.toLong(16)).toInt()
+            8 -> hex.toLong(16).toInt()
+            else -> error("Unsupported color format for '$name': $raw")
+        }
+    }
+}
