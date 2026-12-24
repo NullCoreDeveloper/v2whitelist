@@ -52,6 +52,8 @@ import libv2ray.CoreController
 
 class ScanningStateHolder {
     private val activeInProcess = AtomicBoolean(false)
+    private val tokenSeq = java.util.concurrent.atomic.AtomicLong(0L)
+    private val ownerToken = java.util.concurrent.atomic.AtomicLong(0L)
     private val _flow = MutableStateFlow(false)
     val flow: StateFlow<Boolean> = _flow.asStateFlow()
 
@@ -73,6 +75,9 @@ class ScanningStateHolder {
         }
     }
     fun set(value: Boolean) {
+        if (!value) {
+            ownerToken.set(0L)
+        }
         activeInProcess.set(value)
         _flow.value = value
         MmkvManager.encodeSettings(AppConfig.PREF_IS_SCANNING, value)
@@ -82,8 +87,34 @@ class ScanningStateHolder {
             MmkvManager.encodeSettings("pref_scanning_start_time", 0L)
         }
     }
+    fun acquireToken(): Long {
+        synchronized(this) {
+            if (get()) return 0L
+            val token = tokenSeq.incrementAndGet()
+            ownerToken.set(token)
+            activeInProcess.set(true)
+            _flow.value = true
+            MmkvManager.encodeSettings(AppConfig.PREF_IS_SCANNING, true)
+            MmkvManager.encodeSettings("pref_scanning_start_time", System.currentTimeMillis())
+            return token
+        }
+    }
+    fun releaseToken(token: Long): Boolean {
+        synchronized(this) {
+            if (token <= 0L || !ownerToken.compareAndSet(token, 0L)) {
+                return false
+            }
+            activeInProcess.set(false)
+            _flow.value = false
+            MmkvManager.encodeSettings(AppConfig.PREF_IS_SCANNING, false)
+            MmkvManager.encodeSettings("pref_scanning_start_time", 0L)
+            return true
+        }
+    }
     fun forceReset() {
-        set(false)
+        synchronized(this) {
+            set(false)
+        }
     }
     fun compareAndSet(expect: Boolean, update: Boolean): Boolean {
         synchronized(this) {
@@ -262,7 +293,8 @@ object SmartConnectManager {
         networkContext: com.kiktor.v2whitelist.core.domain.esap.EsapNetworkContext? = null,
         internetStatus: Int? = null,
         useSwitchCooldown: Boolean = false,
-        allowCooledFallback: Boolean = true
+        allowCooledFallback: Boolean = true,
+        scanToken: Long = 0L
     ): Boolean {
         val vipGuids = MmkvManager.getVipCache()
         if (vipGuids.isEmpty()) return false
@@ -319,7 +351,7 @@ object SmartConnectManager {
                 internetStatus = resolvedNetStatus,
                 sendStatus = { status -> sendStatus(context, status) },
                 connectToBest = { best, startup ->
-                    connectToBest(context, best, startup, isFromVipCache = true, networkContext = resolvedCtx)
+                    connectToBest(context, best, startup, isFromVipCache = true, networkContext = resolvedCtx, scanToken = scanToken)
                 },
                 showInitStatus = false,
                 showNoServersStatus = false,
@@ -356,7 +388,7 @@ object SmartConnectManager {
             for (candidate in validResults) {
                 if (NodeTesterManager.verifyProfile(context, candidate.first)) {
                     vipFailCounters[candidate.first] = 0
-                    connectToBest(context, candidate, isStartup, isFromVipCache = true, networkContext = resolvedCtx)
+                    connectToBest(context, candidate, isStartup, isFromVipCache = true, networkContext = resolvedCtx, scanToken = scanToken)
                     val leftovers = validResults.filter { it.first != candidate.first }
                     if (leftovers.isNotEmpty()) {
                         NodeTesterManager.verifyAndCacheLeftovers(context.applicationContext, leftovers)
@@ -370,7 +402,7 @@ object SmartConnectManager {
             val candidate = validResults.firstOrNull()
             if (candidate != null) {
                 vipFailCounters[candidate.first] = 0
-                connectToBest(context, candidate, isStartup, isFromVipCache = true, networkContext = resolvedCtx)
+                connectToBest(context, candidate, isStartup, isFromVipCache = true, networkContext = resolvedCtx, scanToken = scanToken)
                 val leftovers = validResults.filter { it.first != candidate.first }
                 if (leftovers.isNotEmpty()) {
                     NodeTesterManager.verifyAndCacheLeftovers(context.applicationContext, leftovers)
@@ -390,7 +422,8 @@ object SmartConnectManager {
         best: Triple<String, ProfileItem, Long>,
         isStartup: Boolean = false,
         isFromVipCache: Boolean = false,
-        networkContext: com.kiktor.v2whitelist.core.domain.esap.EsapNetworkContext = AndroidEsapManager.resolveNetworkContext()
+        networkContext: com.kiktor.v2whitelist.core.domain.esap.EsapNetworkContext = AndroidEsapManager.resolveNetworkContext(),
+        scanToken: Long = 0L
     ) {
         val subId = best.second.subscriptionId
         val esapCtx = networkContext
@@ -424,8 +457,10 @@ object SmartConnectManager {
         GeekModeLogger.log("SmartConnect", "SmartConnect: server ${best.second.remarks} saved to top cache")
 
         // Завершаем фазу сканирования до запуска/переключения сервиса, чтобы MSG_STATE_START_SUCCESS
-        // сразу переключил главный экран в статус "Подключено"
-        isScanning.set(false)
+        // сразу переключил главный экран в статус "Подключено" (освобождаем только свой токен)
+        if (scanToken > 0L) {
+            isScanning.releaseToken(scanToken)
+        }
         NotificationManager.cancelScanningNotification(context)
 
         val isRunning = V2RayServiceManager.isRunning() || V2RayServiceManager.isKillswitchHoldActive()
@@ -482,7 +517,8 @@ object SmartConnectManager {
      * Logic for "Smart Connect" - filter, sort by RealPing, and connect to best.
      */
     suspend fun smartConnect(context: Context): Boolean = withContext(Dispatchers.IO) {
-        if (!isScanning.compareAndSet(false, true)) {
+        val scanToken = isScanning.acquireToken()
+        if (scanToken <= 0L) {
             GeekModeLogger.log("SmartConnect", "smartConnect: already scanning, ignoring duplicate call")
             return@withContext false
         }
@@ -516,7 +552,7 @@ object SmartConnectManager {
                     is com.kiktor.v2whitelist.core.domain.personal.PersonalConnectDecision.ConnectPersonalDirect -> {
                         GeekModeLogger.log("SmartConnect", "PersonalServers: Direct connect to ${decision.profile.remarks}")
                         sendStatus(context, context.getString(R.string.status_connecting_to, decision.profile.remarks))
-                        connectToBest(context, Triple(decision.guid, decision.profile, 0L), isStartup = true)
+                        connectToBest(context, Triple(decision.guid, decision.profile, 0L), isStartup = true, scanToken = scanToken)
                         NotificationManager.cancelFailoverNotification()
                         return@withContext true
                     }
@@ -533,7 +569,7 @@ object SmartConnectManager {
                         val bestPersonal = valid.firstOrNull()
                         if (bestPersonal != null) {
                             GeekModeLogger.log("SmartConnect", "PersonalServers: Found working personal server: ${bestPersonal.second.remarks}")
-                            connectToBest(context, bestPersonal, isStartup = true)
+                            connectToBest(context, bestPersonal, isStartup = true, scanToken = scanToken)
                             NotificationManager.cancelFailoverNotification()
                             return@withContext true
                         }
@@ -564,7 +600,7 @@ object SmartConnectManager {
             activeEsapMode = esapMode
 
             // ── Быстрый путь: кэш проверенных VIP-серверов ──────────────────────────────
-            if (checkVipCacheAndConnect(context, isStartup = true, networkContext = esapCtx, internetStatus = internetStatus)) {
+            if (checkVipCacheAndConnect(context, isStartup = true, networkContext = esapCtx, internetStatus = internetStatus, scanToken = scanToken)) {
                 NotificationManager.cancelFailoverNotification()
                 return@withContext true
             }
@@ -608,7 +644,7 @@ object SmartConnectManager {
                     isStartup = true,
                     internetStatus = internetStatus,
                     sendStatus = { status -> sendStatus(context, status) },
-                    connectToBest = { candidate, startup -> connectToBest(context, candidate, startup, networkContext = esapCtx) }
+                    connectToBest = { candidate, startup -> connectToBest(context, candidate, startup, networkContext = esapCtx, scanToken = scanToken) }
                 )
                 if (v2wSuccess) {
                     return@withContext true
@@ -670,7 +706,7 @@ object SmartConnectManager {
             }
 
             if (best != null) {
-                connectToBest(context, best, isStartup = true, networkContext = esapCtx)
+                connectToBest(context, best, isStartup = true, networkContext = esapCtx, scanToken = scanToken)
                 NotificationManager.cancelFailoverNotification()
                 return@withContext true
             }
@@ -694,8 +730,9 @@ object SmartConnectManager {
             return@withContext false
         } finally {
             AndroidEsapManager.flushSmartConnectReport(context, activeEsapCtx, activeEsapMode)
-            isScanning.set(false)
-            NotificationManager.cancelScanningNotification(context)
+            if (isScanning.releaseToken(scanToken)) {
+                NotificationManager.cancelScanningNotification(context)
+            }
         }
     }
 
@@ -707,7 +744,8 @@ object SmartConnectManager {
         networkContext: com.kiktor.v2whitelist.core.domain.esap.EsapNetworkContext? = null,
         isFailover: Boolean = false
     ): Boolean = withContext(Dispatchers.IO) {
-        if (!isScanning.compareAndSet(false, true)) {
+        val scanToken = isScanning.acquireToken()
+        if (scanToken <= 0L) {
             GeekModeLogger.log("SmartConnect", "switchServer: already scanning, ignoring duplicate call")
             return@withContext false
         }
@@ -811,7 +849,7 @@ object SmartConnectManager {
                     if (bestPersonal != null) {
                         GeekModeLogger.log("SmartConnect", "PersonalServers: Switched to next personal server: ${bestPersonal.second.remarks}")
                         PersonalServersManager.setSelectedServer(bestPersonal.first)
-                        connectToBest(context, bestPersonal, isStartup = false)
+                        connectToBest(context, bestPersonal, isStartup = false, scanToken = scanToken)
                         NotificationManager.cancelFailoverNotification()
                         return@withContext true
                     }
@@ -823,7 +861,7 @@ object SmartConnectManager {
                     val currentAlive = NodeTesterManager.verifyProfile(context, currentGuid, showStatus = false)
                     if (currentAlive) {
                         GeekModeLogger.log("SmartConnect", "PersonalServers: Current personal server ${currentProfile.remarks} is alive and no other personal servers available; staying on it")
-                        connectToBest(context, Triple(currentGuid, currentProfile, 0L), isStartup = false)
+                        connectToBest(context, Triple(currentGuid, currentProfile, 0L), isStartup = false, scanToken = scanToken)
                         NotificationManager.cancelFailoverNotification()
                         return@withContext true
                     }
@@ -887,7 +925,8 @@ object SmartConnectManager {
                     networkContext = esapCtx,
                     internetStatus = switchInternetStatus,
                     useSwitchCooldown = true,
-                    allowCooledFallback = false
+                    allowCooledFallback = false,
+                    scanToken = scanToken
                 )
             ) {
                 NotificationManager.cancelFailoverNotification()
@@ -909,7 +948,7 @@ object SmartConnectManager {
                         isStartup = false,
                         internetStatus = switchInternetStatus,
                         sendStatus = { status -> sendStatus(context, status) },
-                        connectToBest = { candidate, startup -> connectToBest(context, candidate, startup, networkContext = esapCtx) }
+                        connectToBest = { candidate, startup -> connectToBest(context, candidate, startup, networkContext = esapCtx, scanToken = scanToken) }
                     )
                     if (v2wSuccess) {
                         return@withContext true
@@ -965,7 +1004,7 @@ object SmartConnectManager {
                 }
 
                 if (nextBest != null) {
-                    connectToBest(context, nextBest, isStartup = false, networkContext = esapCtx)
+                    connectToBest(context, nextBest, isStartup = false, networkContext = esapCtx, scanToken = scanToken)
                     NotificationManager.cancelFailoverNotification()
                     return@withContext true
                 }
@@ -990,8 +1029,9 @@ object SmartConnectManager {
             return@withContext false
         } finally {
             AndroidEsapManager.flushSmartConnectReport(context, activeEsapCtx, activeEsapMode)
-            isScanning.set(false)
-            NotificationManager.cancelScanningNotification(context)
+            if (isScanning.releaseToken(scanToken)) {
+                NotificationManager.cancelScanningNotification(context)
+            }
         }
     }
 

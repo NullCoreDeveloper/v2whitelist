@@ -309,6 +309,7 @@ object V2WScannerEngine {
         }
 
         var connected = false
+        val stoppedAfterMatch = java.util.concurrent.atomic.AtomicBoolean(false)
         
         try {
             coroutineScope {
@@ -317,7 +318,11 @@ object V2WScannerEngine {
                         kotlinx.coroutines.suspendCancellableCoroutine<Unit> { cont ->
                             scanContinuation.set(cont)
                             cont.invokeOnCancellation {
-                                GeekModeLogger.log("v2w-core", "Scan cancelled by user, forcing stop...")
+                                if (stoppedAfterMatch.get()) {
+                                    GeekModeLogger.log("v2w-core", "Scan stopped after finding a working node")
+                                } else {
+                                    GeekModeLogger.log("v2w-core", "Scan cancelled, forcing stop...")
+                                }
                                 Libv2ray.stopV2WScanner()
                             }
                             
@@ -355,6 +360,7 @@ object V2WScannerEngine {
                         ) {
                             GeekModeLogger.log("v2w-core", "Connecting to verified node: ${candidate.profile.remarks}")
                             onCandidateConnected?.invoke(candidate.guid, candidate.profile)
+                            stoppedAfterMatch.set(true)
                             scannerJob.cancel()
                             connectToBest(candidateTriple, isStartup)
                             connected = true
@@ -380,6 +386,7 @@ object V2WScannerEngine {
                     } else {
                         GeekModeLogger.log("v2w-core", "Connecting to node (no profile check): ${candidate.profile.remarks}")
                         onCandidateConnected?.invoke(candidate.guid, candidate.profile)
+                        stoppedAfterMatch.set(true)
                         scannerJob.cancel()
                         connectToBest(candidateTriple, isStartup)
                         connected = true
